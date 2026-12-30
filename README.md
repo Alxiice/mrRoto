@@ -21,6 +21,13 @@ mrRoto needs Meshroom with AliceVision, Python 3.10 to 3.12, and [uv](https://do
 
 2. Add this folder to the `MESHROOM_PLUGINS_PATH` environment variable, and start Meshroom.
 
+## Tests
+
+```
+uv pip install --python venv --group dev
+uv run --no-project --python venv python -m pytest
+```
+
 ## Licence
 
 mrRoto is released under the [Mozilla Public License 2.0](LICENSE).

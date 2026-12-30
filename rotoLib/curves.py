@@ -1,0 +1,93 @@
+"""Animated values: keys, and what happens between them."""
+from dataclasses import dataclass, field
+
+import numpy as np
+
+CONSTANT = "constant"  # Hold the value until the next key.
+LINEAR = "linear"      # Aim straight at the keys on each side.
+SMOOTH = "smooth"      # Follow the direction from the previous key to the next one.
+BEZIER = "bezier"      # Follow the two handles of the key.
+INTERPOLATIONS = (CONSTANT, LINEAR, SMOOTH, BEZIER)
+
+
+@dataclass
+class Handle:
+    """One side of a bezier key: its length in frames, and one slope per value."""
+    length: float
+    slopes: np.ndarray
+
+
+@dataclass
+class Key:
+    """The values at one frame, in an array of any shape. All the values share the same timing."""
+    values: np.ndarray
+    interpolation: str = SMOOTH
+    # Only used by bezier keys. A side without a handle behaves like a smooth key.
+    handleIn: Handle | None = None
+    handleOut: Handle | None = None
+
+
+@dataclass
+class Curve:
+    """Keys by frame. A curve needs at least one key to have a value."""
+    keys: dict[int, Key] = field(default_factory=dict)
+
+    def valueAt(self, frame):
+        """Return the values at a frame. They hold before the first key and after the last one."""
+        frames = sorted(self.keys)
+        previous = max((f for f in frames if f <= frame), default=frames[0])
+        following = min((f for f in frames if f > frame), default=frames[-1])
+        start, end = self.keys[previous], self.keys[following]
+        if frame <= previous or previous == following or start.interpolation == CONSTANT:
+            return start.values
+
+        # Between two keys, the curve is a cubic bezier, both in time and in value.
+        handleOut = self._handle(previous, following)
+        handleIn = self._handle(following, previous)
+        position = _solveTime(frame, previous, previous + handleOut.length,
+                              following - handleIn.length, following)
+        return _bezier(position, start.values, start.values + handleOut.length * handleOut.slopes,
+                       end.values - handleIn.length * handleIn.slopes, end.values)
+
+    def _handle(self, frame, neighbour):
+        """Return the handle of a key, on the side of a neighbour key."""
+        key = self.keys[frame]
+        gap = abs(neighbour - frame)
+        if key.interpolation == BEZIER:
+            handle = key.handleOut if neighbour > frame else key.handleIn
+            if handle:
+                # Going past the neighbour would give two values to the same frame.
+                return Handle(min(handle.length, gap), handle.slopes)
+        # A third of the gap keeps a constant speed when the slopes are those of a straight line.
+        if key.interpolation in (SMOOTH, BEZIER):
+            return Handle(gap / 3, self._smoothSlopes(frame))
+        return Handle(gap / 3, self._slopes(frame, neighbour))
+
+    def _smoothSlopes(self, frame):
+        """Return the slopes from the previous key to the next one."""
+        before = max((f for f in self.keys if f < frame), default=frame)
+        after = min((f for f in self.keys if f > frame), default=frame)
+        return self._slopes(before, after)
+
+    def _slopes(self, first, second):
+        """Return the slopes of the straight line between two keys."""
+        return (self.keys[second].values - self.keys[first].values) / (second - first)
+
+
+def _bezier(position, a, b, c, d):
+    """Return the point of a cubic bezier, at a position from 0 to 1."""
+    rest = 1 - position
+    return (rest ** 3 * a + 3 * rest ** 2 * position * b
+            + 3 * rest * position ** 2 * c + position ** 3 * d)
+
+
+def _solveTime(frame, a, b, c, d):
+    """Return the position where a bezier in time reaches a frame. Time never goes back."""
+    low, high = 0.0, 1.0
+    for _ in range(40):  # Each step halves the error.
+        middle = (low + high) / 2
+        if _bezier(middle, a, b, c, d) < frame:
+            low = middle
+        else:
+            high = middle
+    return (low + high) / 2
