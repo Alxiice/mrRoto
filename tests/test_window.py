@@ -119,6 +119,39 @@ def testGainAndGammaBoxes(editor, name, typed, value):
     assert editor.find(f"{name}Slider").property("value") == 1
 
 
+def readPixel(editor):
+    """Return the position and the color that the top bar shows."""
+    return [editor.find(name).property("text")
+            for name in ("xValue", "yValue", "redValue", "greenValue", "blueValue")]
+
+
+def testPixelUnderTheCursor(editor):
+    image = editor.backend.imageProvider.image.copy()
+    image[20, 10] = (0.25, 0.5, 20)
+    editor.backend.imageProvider.image = image
+    editor.enter("GainBox", "2")
+    assert readPixel(editor) == ["--"] * 5
+    QTest.mouseMove(editor.window, editor.toWindow(editor.content, 10.5, 20.5))
+    assert readPixel(editor) == ["10", "20", "0.250", "0.500", "20.0"]
+    swatch = editor.find("swatch").property("color")
+    assert swatch.getRgb() == (136, 186, 255, 255)
+    # The cursor does not move, but another pixel is under it.
+    editor.press(Qt.Key_Right)
+    assert readPixel(editor) == ["10", "20"] + ["0.133"] * 3
+    editor.press(Qt.Key_2)
+    assert readPixel(editor)[2:] == ["1.000"] * 3
+    editor.press(Qt.Key_Plus)
+    assert readPixel(editor)[:2] == ["14", "21"]
+
+
+def testPixelInfoOutsideTheImage(editor):
+    corner = editor.toWindow(editor.content, 64, 48)
+    for offset in range(-2, 2):
+        QTest.mouseMove(editor.window, corner + QPoint(offset, offset))
+        assert readPixel(editor)[:2] in (["63", "47"], ["--", "--"])
+    assert readPixel(editor) == ["--"] * 5
+
+
 def testImageFitsUntilTheUserZooms(editor):
     view = editor.content.parentItem()
     assert editor.content.scale() == min(view.width() / 64, view.height() / 48)
@@ -133,6 +166,14 @@ def testImageFitsUntilTheUserZooms(editor):
     assert editor.content.scale() == zoomed
     editor.press(Qt.Key_F)
     assert editor.content.scale() == min(view.width() / 64, view.height() / 48)
+
+
+def testBarFitsInTheSmallestWindow(editor):
+    editor.window.resize(editor.window.minimumWidth(), 500)
+    QTest.qWait(1)
+    button = editor.find("saveButton")
+    right = editor.toWindow(button, button.width(), 0).x()
+    assert right == pytest.approx(editor.window.width() - 10, abs=1)
 
 
 def testZoomButtonShowsTheZoomAndFits(editor):
@@ -155,12 +196,14 @@ def testWheelKeepsThePointUnderTheMouse(editor):
 
 
 def testMiddleButtonPans(editor):
-    before, start = editor.content.position(), editor.toWindow(editor.content, 32, 24)
+    before, start = editor.content.position(), editor.toWindow(editor.content, 32.5, 24.5)
     QTest.mousePress(editor.window, Qt.MiddleButton, pos=start)
     for step in (10, 20, 30):
         QTest.mouseMove(editor.window, start + QPoint(step, -step))
+        assert readPixel(editor)[:2] == ["32", "24"]
     QTest.mouseRelease(editor.window, Qt.MiddleButton, pos=start + QPoint(30, -30))
     assert editor.content.position() - before == QPointF(30, -30)
+    assert readPixel(editor)[:2] == ["32", "24"]
 
 
 def testArrowKeysGoThroughTheImages(editor):
@@ -253,6 +296,7 @@ def testBlockedEditorDoesNotPlay(editor):
 @pytest.mark.parametrize("last, step", [(1002, 1), (1030, 2), (1200, 20), (7001, 500)])
 def testLabelsDoNotOverlap(editor, last, step):
     timeline = editor.find("timeline")
+    timeline.setProperty("width", 1080)
     timeline.setProperty("frames", [1001, last])
     assert timeline.property("labelStep") == step
 

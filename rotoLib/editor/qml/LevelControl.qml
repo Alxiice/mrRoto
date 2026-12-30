@@ -29,7 +29,7 @@ RowLayout {
         value: root.value
         decimals: 2
         onEntered: value => root.value = Math.max(root.minimum, Math.min(value, 1000))
-        Layout.preferredWidth: 56
+        Layout.preferredWidth: 50
     }
 
     // The fourth power goes from 0 to 16 with 1 in the center, like in Meshroom.

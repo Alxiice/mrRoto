@@ -18,7 +18,11 @@ Bar {
     readonly property alias gain: gainControl.value
     readonly property alias gamma: gammaControl.value
 
+    /// Width that shows everything. It depends on the font.
+    readonly property real minimumWidth: row.Layout.minimumWidth + leftPadding + rightPadding
+
     RowLayout {
+        id: row
         anchors.fill: parent
         spacing: 8
 
@@ -78,14 +82,26 @@ Bar {
             minimum: 0.01
         }
 
+        PixelInfo {
+            viewport: root.viewport
+            Layout.leftMargin: 8
+        }
+
         Label {
             text: root.backend.saveStatus
             horizontalAlignment: Text.AlignRight
+            verticalAlignment: Text.AlignVCenter
+            wrapMode: Text.Wrap  // Two lines, to leave room for the image controls.
+            maximumLineCount: 2
             elide: Text.ElideRight
             Layout.fillWidth: true
+            Layout.preferredWidth: 110
+            Layout.minimumWidth: 110
+            Layout.preferredHeight: 28
         }
 
         BarButton {
+            objectName: "saveButton"
             text: "Save to Meshroom"
             icon.source: "icons/save.svg"
             description: "Put the shapes in the node"

@@ -13,7 +13,7 @@ ApplicationWindow {
     title: `${backend.nodeLabel} - mrRoto`
     width: 1280
     height: 820
-    minimumWidth: 920
+    minimumWidth: viewBar.minimumWidth
     minimumHeight: 320
     visible: true
 

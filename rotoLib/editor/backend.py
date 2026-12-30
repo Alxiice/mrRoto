@@ -76,6 +76,13 @@ class Backend(QObject):
         if 0 <= index < len(frames):
             self.showFrame(frames[index])
 
+    @Slot(int, int, bool, result=list)
+    def pixelAt(self, x, y, inMask):
+        """Return the red, green and blue values of a pixel, in the image or in the mask."""
+        if inMask:
+            return [float(self.imageProvider.mask[y, x])] * 3
+        return self.imageProvider.image[y, x].tolist()
+
     @Slot()
     def save(self):
         """Send the shapes to Meshroom."""

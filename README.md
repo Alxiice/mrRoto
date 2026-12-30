@@ -40,6 +40,7 @@ Undo the change to continue, or close the editor and open it again.
 | Play or stop | Space |
 | Zoom, pan | Mouse wheel, middle button |
 | Reset the gain or the gamma | Click its name |
+| Position and color of a pixel | Move the mouse over it, and read the top bar |
 | Fit the image | F, or click the zoom level |
 | Image with its mask, mask only, image only | 1, 2, 4 |
 | Save to Meshroom | Ctrl+S |
