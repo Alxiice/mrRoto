@@ -20,7 +20,9 @@ Row {
     /// Return a channel of the pixel as the screen shows it. A mask has no sRGB curve.
     function toScreen(index) {
         const value = Math.max(0, Math.min(pixel[index], 1))
-        return viewport.matte ? value : Math.pow(value, 1 / 2.2)
+        if (viewport.matte)
+            return value
+        return value <= 0.0031308 ? value * 12.92 : 1.055 * Math.pow(value, 1 / 2.4) - 0.055
     }
 
     Name { text: "x" }
