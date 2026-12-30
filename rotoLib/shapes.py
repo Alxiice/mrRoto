@@ -1,0 +1,173 @@
+"""Shapes that correct a mask, and the JSON text that stores them."""
+import json
+from dataclasses import dataclass, field
+
+import numpy as np
+
+from rotoLib.curves import BEZIER, INTERPOLATIONS, Curve, Handle, Key
+
+# Number of values per point, for each kind of shape.
+# bezier: x, y, then the incoming and outgoing tangents, relative to the point.
+# bspline: x, y. The outline passes near the points.
+POINT_SIZES = {"bezier": 6, "bspline": 2}
+
+OPERATIONS = ("add", "subtract")
+MIN_POINTS = 3
+JSON_VERSION = 1
+
+
+@dataclass
+class Shape:
+    """A closed outline with its settings. Positions are in pixels of the full size image."""
+    name: str
+    path: Curve  # Values: one row per point.
+    kind: str = "bezier"
+    operation: str = "add"
+    enabled: bool = True
+    range: tuple[int, int] | None = None  # First and last frames, or None for all the frames.
+    feather: Curve = field(default_factory=lambda: Curve({0: Key(np.zeros((1, 1)))}))
+
+    @property
+    def pointCount(self):
+        """Return the number of points, which is the same in all the keys."""
+        return len(next(iter(self.path.keys.values())).values)
+
+    def isActive(self, frame):
+        """Return True if the shape changes the mask of this frame."""
+        return self.enabled and (self.range is None or self.range[0] <= frame <= self.range[1])
+
+    def outlineAt(self, frame):
+        """Return the bezier points of the outline at a frame, whatever the kind of the shape."""
+        points = self.path.valueAt(frame)
+        return bsplineToBezier(points) if self.kind == "bspline" else points
+
+
+@dataclass
+class RotoData:
+    """Everything the editor saves in the node. The first shape of the list is applied first."""
+    useIncomingMask: bool = True
+    shapes: list[Shape] = field(default_factory=list)
+
+
+def bsplineToBezier(points):
+    """Return the bezier points that draw exactly the same closed outline as a B-spline."""
+    before, after = np.roll(points, 1, axis=0), np.roll(points, -1, axis=0)
+    tangents = (after - before) / 6
+    return np.hstack([(before + 4 * points + after) / 6, -tangents, tangents])
+
+
+def toJson(data):
+    """Return the JSON text of a RotoData."""
+    content = {
+        "version": JSON_VERSION,
+        "useIncomingMask": data.useIncomingMask,
+        "shapes": [_writeShape(shape) for shape in data.shapes],
+    }
+    return json.dumps(content, separators=(",", ":"))
+
+
+def fromJson(text):
+    """Return the RotoData of a JSON text. An empty text gives no shapes.
+
+    Raise a ValueError that names the problem if the text is not valid.
+    """
+    if not text.strip():
+        return RotoData()
+    try:
+        content = json.loads(text)
+        version = content["version"]
+        if version != JSON_VERSION:
+            raise ValueError(f"version {version} is not supported by this version of mrRoto")
+        shapes = [_readShape(shape) for shape in content["shapes"]]
+        return RotoData(bool(content["useIncomingMask"]), shapes)
+    except KeyError as error:
+        raise ValueError(f"Invalid shapes: {error} is missing.") from error
+    except (AttributeError, TypeError, ValueError) as error:
+        raise ValueError(f"Invalid shapes: {error}.") from error
+
+
+def _writeShape(shape):
+    """Return a shape as JSON content."""
+    return {
+        "name": shape.name,
+        "kind": shape.kind,
+        "operation": shape.operation,
+        "enabled": shape.enabled,
+        "range": shape.range,
+        "path": _writeCurve(shape.path),
+        "feather": _writeCurve(shape.feather),
+    }
+
+
+def _readShape(content):
+    """Return the shape of a JSON content."""
+    kind = _readChoice(content["kind"], POINT_SIZES)
+    frameRange = content["range"]
+    if frameRange is not None:
+        first, last = frameRange
+        frameRange = (int(first), int(last))
+    shape = Shape(
+        name=str(content["name"]),
+        path=_readCurve(content["path"], POINT_SIZES[kind]),
+        kind=kind,
+        operation=_readChoice(content["operation"], OPERATIONS),
+        enabled=bool(content["enabled"]),
+        range=frameRange,
+        feather=_readCurve(content["feather"], 1),
+    )
+    if shape.pointCount < MIN_POINTS:
+        raise ValueError(f"a shape needs at least {MIN_POINTS} points")
+    return shape
+
+
+def _writeCurve(curve):
+    """Return a curve as JSON content, in the order of the frames."""
+    return {str(frame): _writeKey(key) for frame, key in sorted(curve.keys.items())}
+
+
+def _writeKey(key):
+    """Return a key as JSON content. Only bezier keys have handles."""
+    content = {"interpolation": key.interpolation, "values": _writeArray(key.values)}
+    if key.interpolation == BEZIER:
+        for side, handle in (("in", key.handleIn), ("out", key.handleOut)):
+            if handle:
+                slopes = _writeArray(handle.slopes)
+                content[side] = {"length": round(handle.length, 4), "slopes": slopes}
+    return content
+
+
+def _readCurve(content, pointSize):
+    """Return the curve of a JSON content. All its keys must have the same number of values."""
+    if not content:
+        raise ValueError("a curve needs at least one key")
+    count = len(next(iter(content.values()))["values"])
+    shape = (count, pointSize)
+    return Curve({int(frame): _readKey(key, shape) for frame, key in content.items()})
+
+
+def _readKey(content, shape):
+    """Return the key of a JSON content."""
+    handles = [Handle(float(content[side]["length"]), _readArray(content[side]["slopes"], shape))
+               if side in content else None for side in ("in", "out")]
+    interpolation = _readChoice(content["interpolation"], INTERPOLATIONS)
+    return Key(_readArray(content["values"], shape), interpolation, *handles)
+
+
+def _writeArray(values):
+    """Return an array as lists. Four decimals are far below what can be seen."""
+    return np.round(values, 4).tolist()
+
+
+def _readArray(content, shape):
+    """Return the array of a JSON content, if it has the expected shape."""
+    values = np.array(content, dtype=float)
+    if values.shape != shape or not np.isfinite(values).all():
+        raise ValueError(f"expected {shape[0]} rows of {shape[1]} numbers in each key")
+    return values
+
+
+def _readChoice(value, choices):
+    """Return the value if it is one of the choices."""
+    if value not in choices:
+        raise ValueError(f"'{value}' is not one of: {', '.join(choices)}")
+    return value

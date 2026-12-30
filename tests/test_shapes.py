@@ -1,0 +1,97 @@
+"""Tests of the shapes and their JSON."""
+import json
+
+import numpy as np
+import pytest
+
+from rotoLib.curves import BEZIER, LINEAR, Curve, Handle, Key
+from rotoLib.shapes import RotoData, Shape, bsplineToBezier, fromJson, toJson
+
+TRIANGLE = np.array([[0.0, 0.0], [90.0, 0.0], [0.0, 60.0]])
+
+
+def makeShape(**settings):
+    """Return a bezier triangle that moves 100 pixels to the right in 10 frames."""
+    start = np.hstack([TRIANGLE, np.zeros((3, 4))])
+    end = start + [100, 0, 0, 0, 0, 0]
+    return Shape("triangle", Curve({0: Key(start, LINEAR), 10: Key(end, LINEAR)}), **settings)
+
+
+def makeContent():
+    """Return the JSON content of a valid shape, to break it in the tests."""
+    return json.loads(toJson(RotoData(shapes=[makeShape()])))
+
+
+def drawSide(outline, index, positions):
+    """Return positions along one side of an outline."""
+    start, end = outline[index], outline[(index + 1) % len(outline)]
+    t = np.reshape(positions, (-1, 1))
+    return ((1 - t) ** 3 * start[:2] + 3 * (1 - t) ** 2 * t * (start[:2] + start[4:])
+            + 3 * (1 - t) * t ** 2 * (end[:2] + end[2:4]) + t ** 3 * end[:2])
+
+
+def testJsonKeepsEverything():
+    slopes = np.full((3, 6), 1.5)
+    shape = makeShape(operation="subtract", enabled=False, range=(2, 8))
+    shape.path.keys[10] = Key(shape.path.keys[10].values, BEZIER, Handle(2.5, slopes))
+    shape.feather = Curve({4: Key(np.array([[12.5]]))})
+    bspline = Shape("spline", Curve({-5: Key(TRIANGLE)}), kind="bspline")
+    text = toJson(RotoData(useIncomingMask=False, shapes=[shape, bspline]))
+
+    data = fromJson(text)
+    assert toJson(data) == text
+    assert data.useIncomingMask is False
+    assert [s.name for s in data.shapes] == ["triangle", "spline"]
+    assert data.shapes[0].range == (2, 8)
+    assert data.shapes[0].path.keys[10].handleIn.length == 2.5
+    assert data.shapes[0].path.keys[10].handleOut is None
+    assert data.shapes[1].path.keys[-5].values == pytest.approx(TRIANGLE)
+
+
+def testEmptyTextGivesNoShapes():
+    assert fromJson("") == RotoData(useIncomingMask=True, shapes=[])
+
+
+@pytest.mark.parametrize("change, message", [
+    (lambda content: content.update(version=2), "version 2"),
+    (lambda content: content.pop("shapes"), "'shapes' is missing"),
+    (lambda content: content["shapes"][0].update(kind="brush"), "'brush' is not one of"),
+    (lambda content: content["shapes"][0].update(operation="blur"), "'blur' is not one of"),
+    (lambda content: content["shapes"][0].update(path={}), "at least one key"),
+    (lambda content: content["shapes"][0]["path"]["0"]["values"].pop(), "rows of 6 numbers"),
+    (lambda content: content["shapes"][0].update(range=5), "Invalid shapes"),
+])
+def testInvalidContentIsRefused(change, message):
+    content = makeContent()
+    change(content)
+    with pytest.raises(ValueError, match=message):
+        fromJson(json.dumps(content))
+
+
+@pytest.mark.parametrize("text", ["not json", "[]", "3", '{"version": 1, "shapes": [4]}'])
+def testOtherTextIsRefused(text):
+    with pytest.raises(ValueError, match="Invalid shapes"):
+        fromJson(text)
+
+
+def testRangeAndCheckboxDecideTheActiveFrames():
+    assert makeShape().isActive(1000)
+    ranged = makeShape(range=(5, 7))
+    assert [ranged.isActive(frame) for frame in (4, 5, 7, 8)] == [False, True, True, False]
+    assert not makeShape(enabled=False).isActive(5)
+
+
+def testOutlineFollowsTheKeys():
+    assert makeShape().outlineAt(5)[:, :2] == pytest.approx(TRIANGLE + [50, 0])
+
+
+def testBsplineIsDrawnExactlyByItsBezier():
+    points = np.random.default_rng(0).uniform(0, 100, (7, 2))
+    outline = bsplineToBezier(points)
+    for index in range(7):
+        # The four points that shape this part of the B-spline, and their standard weights.
+        a, b, c, d = points[[index - 1, index, (index + 1) % 7, (index + 2) % 7]]
+        for t in np.linspace(0, 1, 5):
+            expected = ((1 - t) ** 3 * a + (3 * t ** 3 - 6 * t ** 2 + 4) * b
+                        + (-3 * t ** 3 + 3 * t ** 2 + 3 * t + 1) * c + t ** 3 * d) / 6
+            assert drawSide(outline, index, t)[0] == pytest.approx(expected)
