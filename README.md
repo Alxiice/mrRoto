@@ -39,6 +39,7 @@ Undo the change to continue, or close the editor and open it again.
 | Go to an image | Type its frame number, then Enter |
 | Play or stop | Space |
 | Zoom, pan | Mouse wheel, middle button |
+| Reset the exposure | Click **Exposure** |
 | Fit the image | F, or click the zoom level |
 | Image with its mask, mask only, image only | 1, 2, 4 |
 | Save to Meshroom | Ctrl+S |

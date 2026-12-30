@@ -109,6 +109,10 @@ def testExposureBox(editor, typed, exposure):
     editor.enter("exposureBox", typed)
     assert float(editor.find("exposureBox").property("text")) == exposure
     assert editor.find("exposureBox").property("value") == exposure
+    button = editor.find("exposureButton")
+    QTest.mouseClick(editor.window, Qt.LeftButton, pos=editor.toWindow(button, 10, 10))
+    assert editor.find("exposureBox").property("text") == "0.00"
+    assert editor.find("exposureSlider").property("value") == 0
 
 
 def testImageFitsUntilTheUserZooms(editor):

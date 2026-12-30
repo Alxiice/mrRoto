@@ -41,8 +41,12 @@ Bar {
             }
         }
 
-        Label {
+        BarButton {
+            objectName: "exposureButton"
             text: "Exposure"
+            description: "Reset the exposure"
+            flat: true
+            onClicked: root.exposure = 0
             Layout.leftMargin: 12
         }
 
