@@ -49,6 +49,7 @@ Item {
         y: 24
         width: root.width - 48
         height: 20
+        radius: 4
         color: palette.base
 
         Repeater {

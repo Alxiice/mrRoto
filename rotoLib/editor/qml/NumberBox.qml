@@ -16,6 +16,12 @@ TextField {
 
     text: value.toFixed(decimals)
     horizontalAlignment: Text.AlignHCenter
+    background: Rectangle {
+        implicitHeight: 28
+        radius: 4
+        color: palette.base
+        border.color: root.activeFocus ? palette.highlight : "transparent"
+    }
     validator: RegularExpressionValidator {
         regularExpression: /-?\d+([.,]\d+)?/
     }

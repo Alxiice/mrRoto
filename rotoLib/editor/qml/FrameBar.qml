@@ -1,12 +1,11 @@
 import QtQuick
-import QtQuick.Controls
 import QtQuick.Layouts
 
 /**
  * Bar with the playback, the current frame and the timeline.
  */
 
-ToolBar {
+Bar {
     id: root
 
     required property var backend
@@ -40,27 +39,29 @@ ToolBar {
 
     RowLayout {
         anchors.fill: parent
-        spacing: 4
+        spacing: 10
 
-        BarButton {
-            icon.source: "icons/previous.svg"
-            description: "Previous frame"
-            shortcut: "Left"
-            onClicked: root.move(-1)
-        }
+        BarGroup {
+            BarButton {
+                icon.source: "icons/previous.svg"
+                description: "Previous frame"
+                shortcut: "Left"
+                onClicked: root.move(-1)
+            }
 
-        BarButton {
-            icon.source: root.playing ? "icons/pause.svg" : "icons/play.svg"
-            description: root.playing ? "Stop" : "Play"
-            shortcut: "Space"
-            onClicked: root.playing = !root.playing
-        }
+            BarButton {
+                icon.source: root.playing ? "icons/pause.svg" : "icons/play.svg"
+                description: root.playing ? "Stop" : "Play"
+                shortcut: "Space"
+                onClicked: root.playing = !root.playing
+            }
 
-        BarButton {
-            icon.source: "icons/next.svg"
-            description: "Next frame"
-            shortcut: "Right"
-            onClicked: root.move(1)
+            BarButton {
+                icon.source: "icons/next.svg"
+                description: "Next frame"
+                shortcut: "Right"
+                onClicked: root.move(1)
+            }
         }
 
         NumberBox {

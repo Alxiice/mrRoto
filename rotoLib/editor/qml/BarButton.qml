@@ -2,7 +2,7 @@ import QtQuick
 import QtQuick.Controls
 
 /**
- * Button of a bar, with a shortcut that its tooltip shows.
+ * Button of a bar, blue when it is highlighted. Its tooltip shows its shortcut.
  */
 
 ToolButton {
@@ -10,11 +10,30 @@ ToolButton {
 
     required property string description
     required property string shortcut
+    readonly property color textColor: highlighted ? "#ffffff" : "#c8c8c8"
 
     focusPolicy: Qt.NoFocus
+    implicitHeight: 28
     icon.width: 18
     icon.height: 18
-    icon.color: palette.buttonText
+    icon.color: textColor
+    palette.buttonText: textColor
+    leftPadding: text ? 10 : 6
+    rightPadding: leftPadding
+
+    background: Rectangle {
+        implicitWidth: 30
+        radius: 4
+        color: {
+            if (root.highlighted)
+                return "#2a6fb8"
+            if (root.down)
+                return "#2a2c2f"
+            if (root.hovered)
+                return "#55585c"
+            return root.flat ? "transparent" : "#45484c"
+        }
+    }
 
     ToolTip.text: `${description} (${shortcut})`
     ToolTip.visible: hovered

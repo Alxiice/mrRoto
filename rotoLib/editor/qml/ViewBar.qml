@@ -8,7 +8,7 @@ import QtQuick.Layouts
  * Bar with the settings of the view, and the save button.
  */
 
-ToolBar {
+Bar {
     id: root
 
     required property var backend
@@ -19,30 +19,31 @@ ToolBar {
 
     RowLayout {
         anchors.fill: parent
-        spacing: 4
+        spacing: 8
 
-        Repeater {
-            model: [
-                { mode: "Overlay", shortcut: "1", description: "Image with its mask" },
-                { mode: "Matte", shortcut: "2", description: "Mask only" },
-                { mode: "Plate", shortcut: "4", description: "Image only" }
-            ]
+        BarGroup {
+            Repeater {
+                model: [
+                    { mode: "Overlay", shortcut: "1", description: "Image with its mask" },
+                    { mode: "Matte", shortcut: "2", description: "Mask only" },
+                    { mode: "Plate", shortcut: "4", description: "Image only" }
+                ]
 
-            BarButton {
-                required property var modelData
+                BarButton {
+                    required property var modelData
 
-                text: modelData.mode
-                description: modelData.description
-                shortcut: modelData.shortcut
-                highlighted: root.mode === modelData.mode
-                onClicked: root.mode = modelData.mode
+                    text: modelData.mode
+                    description: modelData.description
+                    shortcut: modelData.shortcut
+                    highlighted: root.mode === modelData.mode
+                    onClicked: root.mode = modelData.mode
+                }
             }
         }
 
-        ToolSeparator {}
-
         Label {
             text: "Exposure"
+            Layout.leftMargin: 12
         }
 
         // The box accepts values that the slider cannot reach.
@@ -63,29 +64,31 @@ ToolBar {
             Layout.preferredWidth: 56
         }
 
-        ToolSeparator {}
+        BarGroup {
+            Layout.leftMargin: 12
 
-        BarButton {
-            icon.source: "icons/minus.svg"
-            description: "Zoom out"
-            shortcut: "-"
-            onClicked: root.viewport.zoomCenter(1 / root.viewport.zoomStep)
-        }
+            BarButton {
+                icon.source: "icons/minus.svg"
+                description: "Zoom out"
+                shortcut: "-"
+                onClicked: root.viewport.zoomCenter(1 / root.viewport.zoomStep)
+            }
 
-        BarButton {
-            objectName: "zoomButton"
-            text: root.viewport.fitted ? "Fit" : `${Math.round(root.viewport.zoom * 100)}%`
-            description: "Fit image"
-            shortcut: "F"
-            onClicked: root.viewport.fit()
-            Layout.preferredWidth: 52
-        }
+            BarButton {
+                objectName: "zoomButton"
+                text: root.viewport.fitted ? "Fit" : `${Math.round(root.viewport.zoom * 100)}%`
+                description: "Fit image"
+                shortcut: "F"
+                onClicked: root.viewport.fit()
+                width: 56
+            }
 
-        BarButton {
-            icon.source: "icons/plus.svg"
-            description: "Zoom in"
-            shortcut: "+"
-            onClicked: root.viewport.zoomCenter(root.viewport.zoomStep)
+            BarButton {
+                icon.source: "icons/plus.svg"
+                description: "Zoom in"
+                shortcut: "+"
+                onClicked: root.viewport.zoomCenter(root.viewport.zoomStep)
+            }
         }
 
         Label {
