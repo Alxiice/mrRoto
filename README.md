@@ -12,7 +12,8 @@ result is a folder of masks that the other nodes read like any other.
 
 mrRoto needs Meshroom with AliceVision, Python 3.10 to 3.12, and [uv](https://docs.astral.sh/uv/).
 
-1. From this folder, create the virtual environment of the plugin. It must be named `venv`.
+1. From this folder, create the virtual environment of the plugin. It must be named `venv`, and
+   use the same Python version as Meshroom: 3.11 for the Windows installer.
 
    ```
    uv venv --python 3.11 venv
