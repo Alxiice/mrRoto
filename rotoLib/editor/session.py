@@ -1,0 +1,62 @@
+"""Link between the editor and its node in Meshroom.
+
+A session file holds the shapes and the paths. Standard input and output carry short messages:
+
+- editor to Meshroom: `saved`, when the shapes are in the file.
+- Meshroom to editor: `ok` or `refused: reason` after a save, `show` to bring the window forward.
+"""
+import json
+import os
+import sys
+from pathlib import Path
+from threading import Thread
+
+from PySide6.QtCore import QObject, Signal
+
+from rotoLib.shapes import fromJson, toJson
+
+REFUSED = "refused: "
+
+
+class Session(QObject):
+    """Content of the session file, and messages from Meshroom."""
+
+    saved = Signal()
+    refused = Signal(str)  # With the reason.
+    shown = Signal()
+
+    def __init__(self, path):
+        super().__init__()
+        self.path = Path(path)
+        content = json.loads(self.path.read_text("utf-8"))
+        self.nodeLabel = content["nodeLabel"]
+        self.sfmData = content["sfmData"]
+        self.masksFolder = content["masksFolder"]
+        self.data = fromJson(content["shapes"])
+
+    def listen(self):
+        """Receive the messages in a thread, as reading them blocks."""
+        Thread(target=self._readMessages, daemon=True).start()
+
+    def save(self):
+        """Send the shapes to Meshroom. The answer comes later, as a signal."""
+        content = json.loads(self.path.read_text("utf-8"))
+        content["shapes"] = toJson(self.data)
+        self.path.write_text(json.dumps(content), "utf-8")
+        print("saved", flush=True)
+
+    def receive(self, message):
+        """Emit the signal of a message."""
+        if message == "ok":
+            self.saved.emit()
+        elif message == "show":
+            self.shown.emit()
+        elif message.startswith(REFUSED):
+            self.refused.emit(message.removeprefix(REFUSED))
+
+    def _readMessages(self):
+        # Reading sys.stdin would keep it locked, and Python could not exit.
+        while received := os.read(sys.stdin.fileno(), 4096):
+            for message in received.decode("utf-8").splitlines():
+                self.receive(message)
+        self.refused.emit("Meshroom is closed")
