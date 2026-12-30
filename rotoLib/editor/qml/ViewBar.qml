@@ -41,6 +41,31 @@ Bar {
             }
         }
 
+        BarGroup {
+            BarButton {
+                icon.source: "icons/minus.svg"
+                description: "Zoom out"
+                shortcut: "-"
+                onClicked: root.viewport.zoomCenter(1 / root.viewport.zoomStep)
+            }
+
+            BarButton {
+                objectName: "zoomButton"
+                text: root.viewport.fitted ? "Fit" : `${Math.round(root.viewport.zoom * 100)}%`
+                description: "Fit image"
+                shortcut: "F"
+                onClicked: root.viewport.fit()
+                width: 56
+            }
+
+            BarButton {
+                icon.source: "icons/plus.svg"
+                description: "Zoom in"
+                shortcut: "+"
+                onClicked: root.viewport.zoomCenter(root.viewport.zoomStep)
+            }
+        }
+
         BarButton {
             objectName: "exposureButton"
             text: "Exposure"
@@ -66,33 +91,6 @@ Bar {
             decimals: 2
             onEntered: value => root.exposure = Math.max(-20, Math.min(value, 20))
             Layout.preferredWidth: 56
-        }
-
-        BarGroup {
-            Layout.leftMargin: 12
-
-            BarButton {
-                icon.source: "icons/minus.svg"
-                description: "Zoom out"
-                shortcut: "-"
-                onClicked: root.viewport.zoomCenter(1 / root.viewport.zoomStep)
-            }
-
-            BarButton {
-                objectName: "zoomButton"
-                text: root.viewport.fitted ? "Fit" : `${Math.round(root.viewport.zoom * 100)}%`
-                description: "Fit image"
-                shortcut: "F"
-                onClicked: root.viewport.fit()
-                width: 56
-            }
-
-            BarButton {
-                icon.source: "icons/plus.svg"
-                description: "Zoom in"
-                shortcut: "+"
-                onClicked: root.viewport.zoomCenter(root.viewport.zoomStep)
-            }
         }
 
         Label {
