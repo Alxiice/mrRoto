@@ -2,7 +2,8 @@ import QtQuick
 import QtQuick.Controls
 
 /**
- * Text box for a number. Enter applies it, and leaving the box shows the current value again.
+ * Text box for a number. Enter rounds and applies it. Leaving the box shows
+ * the current value again.
  */
 
 TextField {
@@ -20,7 +21,7 @@ TextField {
     }
     // Losing the focus also gives the keyboard back to the shortcuts.
     onAccepted: {
-        entered(Number(text.replace(",", ".")))
+        entered(Number(Number(text.replace(",", ".")).toFixed(decimals)))
         focus = false
     }
     Keys.onEscapePressed: focus = false

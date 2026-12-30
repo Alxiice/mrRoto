@@ -15,7 +15,7 @@ ToolBar {
     required property Viewport viewport
 
     property string mode: "Overlay"
-    readonly property real exposure: exposureBox.value / 10
+    property real exposure: 0  // In stops.
 
     RowLayout {
         anchors.fill: parent
@@ -45,25 +45,22 @@ ToolBar {
             text: "Exposure"
         }
 
-        // SpinBox only handles integers: the value is in tenths of a stop.
-        SpinBox {
-            id: exposureBox
+        // The box accepts values that the slider cannot reach.
+        BarSlider {
+            objectName: "exposureSlider"
+            from: -6
+            to: 6
+            stepSize: 0.1
+            value: root.exposure
+            onMoved: root.exposure = Math.round(value * 10) / 10
+        }
+
+        NumberBox {
             objectName: "exposureBox"
-            from: -200
-            to: 200
-            stepSize: 5
-            editable: true
-            validator: DoubleValidator {
-                locale: exposureBox.locale.name
-                bottom: -20
-                top: 20
-                decimals: 1
-            }
-            textFromValue: (value, locale) => (value / 10).toLocaleString(locale, "f", 1)
-            valueFromText: (text, locale) => Math.round(Number.fromLocaleString(locale, text) * 10)
-            // Give the keyboard back to the shortcuts.
-            Keys.onReturnPressed: root.viewport.forceActiveFocus()
-            Keys.onEnterPressed: root.viewport.forceActiveFocus()
+            value: root.exposure
+            decimals: 2
+            onEntered: value => root.exposure = Math.max(-20, Math.min(value, 20))
+            Layout.preferredWidth: 56
         }
 
         ToolSeparator {}

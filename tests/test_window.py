@@ -93,8 +93,22 @@ def testModesShowTheMaskAndTheImage(editor):
 
 def testExposureChangesTheImage(editor):
     editor.press(Qt.Key_4)
-    editor.find("exposureBox").setProperty("value", 10)
+    editor.enter("exposureBox", "1")
     assert editor.colors()[0] == (140, 140, 140)
+    slider = editor.find("exposureSlider")
+    assert slider.property("value") == 1
+    QTest.mouseClick(editor.window, Qt.LeftButton,
+                     pos=editor.toWindow(slider, slider.width() / 2, slider.height() / 2))
+    assert editor.colors()[0] == (101, 101, 101)
+    assert editor.find("exposureBox").property("text") == "0.00"
+
+
+@pytest.mark.parametrize("typed, exposure", [
+    ("-0.5", -0.5), ("1,5", 1.5), ("99", 20), ("0.256", 0.26)])
+def testExposureBox(editor, typed, exposure):
+    editor.enter("exposureBox", typed)
+    assert float(editor.find("exposureBox").property("text")) == exposure
+    assert editor.find("exposureBox").property("value") == exposure
 
 
 def testImageFitsUntilTheUserZooms(editor):
