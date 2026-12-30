@@ -6,6 +6,7 @@ from pathlib import Path
 import numpy as np
 
 MASK_EXTENSIONS = (".exr", ".png", ".jpg")
+NO_FRAME = 0xFFFFFFFF  # AliceVision's frame number for an image that has none.
 
 
 @dataclass
@@ -21,6 +22,9 @@ class View:
 def loadViews(sfmDataPath):
     """Return the views of an SfMData file, in the order of the frames."""
     from pyalicevision import sfmData, sfmDataIO
+    if not Path(sfmDataPath).is_file():
+        raise FileNotFoundError(f"The SfMData '{sfmDataPath}' does not exist. "
+                                "Compute the node that writes it first.")
     data = sfmData.SfMData()
     if not sfmDataIO.load(data, str(sfmDataPath), sfmDataIO.VIEWS):
         raise ValueError(f"Cannot read the SfMData '{sfmDataPath}'.")
@@ -42,6 +46,24 @@ def _checkNames(views):
             raise ValueError(f"{count} images are named '{name}'. Use one Roto node per sequence.")
 
 
+def checkSequence(views):
+    """Refuse what the shapes cannot follow: they have one key per frame, in pixels."""
+    if not views:
+        raise ValueError("There are no images.")
+    unnumbered = [view.path.name for view in views if view.frame == NO_FRAME]
+    if unnumbered:
+        raise ValueError("Some images have no frame number, such as "
+                         f"'{unnumbered[0]}'. Number the image files, like 'shot.1001.png'.")
+    for frame, count in Counter(view.frame for view in views).items():
+        if count > 1:
+            raise ValueError(f"{count} images have the frame number {frame}. "
+                             "Use one Roto node per sequence.")
+    sizes = sorted({(view.width, view.height) for view in views})
+    if len(sizes) > 1:
+        names = ", ".join(f"{width} x {height}" for width, height in sizes)
+        raise ValueError(f"The images have different sizes: {names}.")
+
+
 def findMask(folder, view):
     """Return the mask file of a view, or None. The names are tried in AliceVision's order."""
     for name in (str(view.viewId), view.path.stem):
@@ -52,19 +74,24 @@ def findMask(folder, view):
     return None
 
 
-def readMask(path, view):
-    """Return the mask of a view, as an array of numbers from 0 to 1."""
+def openImage(path, view):
+    """Return the image file of a view, or its mask file, if it has the size of the view."""
     import OpenImageIO as oiio
     image = oiio.ImageBuf(str(path))
     if not image.read():
-        raise OSError(f"Cannot read the mask '{path}': {image.geterror()}")
-    pixels = image.get_pixels(oiio.FLOAT)
-    height, width = pixels.shape[:2]
+        raise OSError(f"Cannot read '{path}': {image.geterror()}")
+    width, height = image.spec().width, image.spec().height
     # AliceVision ignores a mask of another size, with only a message in the log.
     if (width, height) != (view.width, view.height):
-        raise ValueError(f"The mask '{path}' is {width} x {height}, "
-                         f"but its image is {view.width} x {view.height}.")
-    return pixels[:, :, 0]
+        raise ValueError(f"'{path}' is {width} x {height}, "
+                         f"but the SfMData says {view.width} x {view.height}.")
+    return image
+
+
+def readMask(path, view):
+    """Return the mask of a view, as an array of numbers from 0 to 1."""
+    import OpenImageIO as oiio
+    return openImage(path, view).get_pixels(oiio.FLOAT)[:, :, 0]
 
 
 def writeMask(path, mask):

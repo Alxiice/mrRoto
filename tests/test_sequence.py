@@ -1,11 +1,13 @@
 """Tests of the images and masks of a sequence."""
 import json
+from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
 import pytest
 
-from rotoLib.sequence import View, findMask, loadViews, readMask, writeMask
+from rotoLib.sequence import (NO_FRAME, View, checkSequence, findMask, loadViews, readMask,
+                              writeMask)
 
 VIEW = View(viewId=501, frame=9, path=Path("/shot/a.0009.png"), width=64, height=48)
 
@@ -37,6 +39,24 @@ def testEmptySfmDataHasNoViews(tmp_path):
     assert loadViews(writeSfmData(tmp_path / "shot.sfm", [])) == []
 
 
+def testMissingSfmDataIsRefused(tmp_path):
+    pytest.importorskip("pyalicevision")
+    with pytest.raises(FileNotFoundError, match="does not exist"):
+        loadViews(tmp_path / "shot.sfm")
+
+
+def testSequenceNeedsOneImagePerFrameAndOneSize():
+    checkSequence([VIEW, replace(VIEW, frame=10)])
+    with pytest.raises(ValueError, match="no images"):
+        checkSequence([])
+    with pytest.raises(ValueError, match="no frame number, such as 'a.0009.png'"):
+        checkSequence([VIEW, replace(VIEW, frame=NO_FRAME)])
+    with pytest.raises(ValueError, match="2 images have the frame number 9"):
+        checkSequence([VIEW, VIEW])
+    with pytest.raises(ValueError, match="different sizes: 64 x 48, 128 x 48"):
+        checkSequence([VIEW, replace(VIEW, frame=10, width=128)])
+
+
 def testMaskIsFoundByViewIdThenByImageName(tmp_path):
     assert findMask(tmp_path, VIEW) is None
     byName = tmp_path / "a.0009.png"
@@ -59,12 +79,12 @@ def testWrittenMaskIsReadBack(tmp_path):
 def testMaskOfAnotherSizeIsRefused(tmp_path):
     pytest.importorskip("OpenImageIO")
     writeMask(tmp_path / "mask.exr", np.zeros((24, 32)))
-    with pytest.raises(ValueError, match="is 32 x 24, but its image is 64 x 48"):
+    with pytest.raises(ValueError, match="is 32 x 24, but the SfMData says 64 x 48"):
         readMask(tmp_path / "mask.exr", VIEW)
 
 
 def testUnreadableMaskIsRefused(tmp_path):
     pytest.importorskip("OpenImageIO")
     (tmp_path / "mask.exr").write_text("not an image")
-    with pytest.raises(OSError, match="Cannot read the mask"):
+    with pytest.raises(OSError, match="Cannot read"):
         readMask(tmp_path / "mask.exr", VIEW)
