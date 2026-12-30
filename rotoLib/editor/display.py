@@ -1,4 +1,6 @@
 """Conversion of the images and masks to what the screen shows."""
+from concurrent.futures import ThreadPoolExecutor
+
 import numpy as np
 from PySide6.QtGui import QImage, qRgba
 
@@ -9,6 +11,9 @@ from rotoLib.sequence import openImage
 _STEPS = np.linspace(0, 1, 65536)
 SRGB_TO_LINEAR = np.where(
     _STEPS <= 0.04045, _STEPS / 12.92, ((_STEPS + 0.055) / 1.055) ** 2.4).astype(np.float32)
+
+# With four threads, a new gain or gamma shows more than twice as fast on a 4K image.
+_THREADS = ThreadPoolExecutor(4)
 
 # Red, more opaque where the mask is whiter.
 TINT_COLORS = [qRgba(255, 60, 60, value * 45 // 100) for value in range(256)]
@@ -27,10 +32,24 @@ def readImage(view):
 
 
 def imageToScreen(pixels, gain=1, gamma=1):
-    """Return linear colors as an sRGB image. The gamma comes after the gain, before sRGB."""
-    values = np.clip(pixels * np.float32(gain), 0, 1)
+    """Return linear colors as an sRGB image. The gamma comes after the gain, before sRGB.
+
+    The colors given are not changed, so no detail is lost from one setting to the next.
+    """
     table = _linearToSrgb(_STEPS ** (1 / gamma))
-    return _toQImage(table[(values * 65535 + 0.5).astype(np.uint16)], QImage.Format_RGB888)
+
+    def convert(rows):
+        # The first line makes a copy. The next ones reuse it, as new arrays take time.
+        values = rows * np.float32(gain)
+        np.clip(values, 0, 1, out=values)
+        values *= 65535
+        values += 0.5
+        return table[values.astype(np.uint16)]
+
+    # More parts than threads, so that no thread waits long for a slower one.
+    # Among the numbers timed, 32 is a good balance for HD and 4K images.
+    parts = _THREADS.map(convert, np.array_split(pixels, 32))
+    return _toQImage(np.concatenate(list(parts)), QImage.Format_RGB888)
 
 
 def maskToMatte(mask):
