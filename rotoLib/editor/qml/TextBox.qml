@@ -1,0 +1,36 @@
+import QtQuick
+import QtQuick.Controls
+
+/**
+ * Text box that shows a value. Enter applies the text, if it changed. Leaving the box shows the
+ * current value again.
+ */
+
+TextField {
+    id: root
+
+    required property string shown
+
+    signal submitted(string typed)
+
+    text: shown
+    background: Rectangle {
+        implicitHeight: 28
+        radius: 4
+        color: palette.base
+        border.color: root.activeFocus ? palette.highlight : "transparent"
+    }
+    // Losing the focus also gives the keyboard back to the shortcuts.
+    onAccepted: {
+        if (text !== shown)
+            submitted(text)
+        focus = false
+    }
+    Keys.onEscapePressed: focus = false
+    onActiveFocusChanged: {
+        if (activeFocus)
+            Qt.callLater(selectAll)  // The click that gives the focus would undo the selection.
+        else
+            text = Qt.binding(() => shown)
+    }
+}
