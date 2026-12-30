@@ -1,0 +1,29 @@
+[project]
+name = "mrRoto"
+version = "0.1.0"
+description = "Draw, animate and correct masks by hand in Meshroom."
+readme = "README.md"
+requires-python = ">=3.10,<3.13"  # NumPy 1.x has no build for Python 3.13.
+license = "MPL-2.0"
+authors = [{ name = "Alice Sonolet" }]
+dependencies = [
+    "PySide6-Essentials",
+    "numpy<2",  # pyalicevision is built against NumPy 1.x.
+    "OpenImageIO",
+    # Meshroom runs in this environment to compute the nodes, and needs these.
+    "psutil",
+    "packaging",
+    "pyseq",
+]
+
+[dependency-groups]
+dev = ["pytest"]
+
+[tool.uv]
+# Meshroom loads the plugin from its folder, so only the dependencies are installed.
+package = false
+# Provided by AliceVision. Meshroom refuses a second copy.
+exclude-dependencies = ["OpenImageIO"]
+
+[tool.meshroom]
+requirements = "AliceVision with its Python bindings (pyalicevision)."
