@@ -7,6 +7,7 @@ from PySide6.QtCore import QObject, QPoint, QPointF, Qt, qInstallMessageHandler
 from PySide6.QtTest import QTest
 
 from rotoLib.editor.backend import Backend
+from rotoLib.editor.display import imageToScreen
 from rotoLib.editor.session import Session
 from rotoLib.editor.window import openWindow
 from rotoLib.sequence import View, writeMask
@@ -134,7 +135,7 @@ def testPixelUnderTheCursor(editor):
     QTest.mouseMove(editor.window, editor.toWindow(editor.content, 10.5, 20.5))
     assert readPixel(editor) == ["10", "20", "0.250", "0.500", "20.0"]
     swatch = editor.find("swatch").property("color")
-    assert swatch.getRgb() == (136, 186, 255, 255)
+    assert swatch.getRgb() == (137, 188, 255, 255)
     # The cursor does not move, but another pixel is under it.
     editor.press(Qt.Key_Right)
     assert readPixel(editor) == ["10", "20"] + ["0.133"] * 3
@@ -142,6 +143,16 @@ def testPixelUnderTheCursor(editor):
     assert readPixel(editor)[2:] == ["1.000"] * 3
     editor.press(Qt.Key_Plus)
     assert readPixel(editor)[:2] == ["14", "21"]
+
+
+def testSwatchHasTheColorOfTheImage(editor):
+    image = np.full((48, 64, 3), (0.0005, 0.002, 0.005), np.float32)  # Dark on the left.
+    image[:, 32:] = (0.02, 0.2, 0.9)
+    editor.backend.imageProvider.image = image
+    for x in (16, 48):
+        QTest.mouseMove(editor.window, editor.toWindow(editor.content, x + 0.5, 24.5))
+        shown = imageToScreen(image).pixelColor(x, 24)
+        assert editor.find("swatch").property("color").getRgb() == shown.getRgb()
 
 
 def testPixelInfoOutsideTheImage(editor):
