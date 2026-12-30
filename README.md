@@ -53,6 +53,7 @@ Undo the change to continue, or close the editor and open it again.
 | Undo, redo | Ctrl+Z, Ctrl+Shift+Z |
 | Start or end the selected shape at the current frame | I, O |
 | Delete the selected shape | Del |
+| Full screen | F11 |
 | Save | Ctrl+S |
 
 ## Tests
