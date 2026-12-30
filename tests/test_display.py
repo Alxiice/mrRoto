@@ -36,6 +36,15 @@ def testLinearImageGetsTheGainTheGammaAndTheSrgbCurve(tmp_path):
     assert imageToScreen(image, 0.5, 2).pixelColor(5, 3).getRgb() == (160, 160, 160, 255)
 
 
+def testChangingTheSettingsLosesNoDetail():
+    pixels = np.random.default_rng(0).uniform(-0.1, 1.5, (70, 50, 3)).astype(np.float32)
+    original, first = pixels.copy(), imageToScreen(pixels)
+    for gain, gamma in ((0, 1), (1000, 1), (1, 0.01), (0.3, 2.2), (1 / 3, 1)):
+        imageToScreen(pixels, gain, gamma)
+    assert (pixels == original).all()
+    assert imageToScreen(pixels) == first
+
+
 def testMaskIsShownInGrayOrInRed():
     mask = np.array([[0, 0.5, 1]], np.float32)
     matte, tint = maskToMatte(mask), maskToTint(mask)
