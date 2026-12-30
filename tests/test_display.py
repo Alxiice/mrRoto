@@ -24,13 +24,16 @@ def testImageIsShownWithItsOwnColors(tmp_path):
     assert (np.array(shown).reshape(16, 16, 3) == pixels).all()
 
 
-def testLinearImageGetsTheSrgbCurveAndTheExposure(tmp_path):
+def testLinearImageGetsTheGainTheGammaAndTheSrgbCurve(tmp_path):
     pixels = np.full((4, 6, 1), 0.25, np.float32)
     image = readImage(writeImage(tmp_path / "image.exr", pixels, "half"))
     assert image.shape == (4, 6, 3)
     assert imageToScreen(image).pixelColor(5, 3).getRgb() == (137, 137, 137, 255)
-    assert imageToScreen(image, exposure=1).pixelColor(5, 3).getRgb() == (188, 188, 188, 255)
-    assert imageToScreen(image, exposure=3).pixelColor(5, 3).getRgb() == (255, 255, 255, 255)
+    assert imageToScreen(image, gain=2).pixelColor(5, 3).getRgb() == (188, 188, 188, 255)
+    assert imageToScreen(image, gain=8).pixelColor(5, 3).getRgb() == (255, 255, 255, 255)
+    # 0.25 becomes 0.5 with the gamma. With the gain before it, 0.125 becomes 0.354.
+    assert imageToScreen(image, gamma=2).pixelColor(5, 3).getRgb() == (188, 188, 188, 255)
+    assert imageToScreen(image, 0.5, 2).pixelColor(5, 3).getRgb() == (160, 160, 160, 255)
 
 
 def testMaskIsShownInGrayOrInRed():

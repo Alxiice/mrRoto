@@ -13,7 +13,7 @@ ApplicationWindow {
     title: `${backend.nodeLabel} - mrRoto`
     width: 1280
     height: 820
-    minimumWidth: 920
+    minimumWidth: viewBar.minimumWidth
     minimumHeight: 320
     visible: true
 
@@ -43,7 +43,8 @@ ApplicationWindow {
         focus: true
         backend: root.backend
         mode: viewBar.mode
-        exposure: viewBar.exposure
+        gain: viewBar.gain
+        gamma: viewBar.gamma
     }
 
     footer: FrameBar {

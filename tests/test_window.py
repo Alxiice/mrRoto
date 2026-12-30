@@ -34,10 +34,13 @@ class Editor:
     def press(self, key, modifier=Qt.NoModifier):
         QTest.keyClick(self.window, key, modifier)
 
+    def click(self, item, x, y):
+        QTest.mouseClick(self.window, Qt.LeftButton, pos=self.toWindow(item, x, y))
+
     def enter(self, name, text):
         """Type a text in a box, then press Enter."""
         box = self.find(name)
-        QTest.mouseClick(self.window, Qt.LeftButton, pos=self.toWindow(box, 10, 10))
+        self.click(box, 10, 10)
         QTest.qWait(1)
         for character in text:
             self.press(character)
@@ -91,28 +94,62 @@ def testModesShowTheMaskAndTheImage(editor):
     assert editor.colors() == [gray, gray]
 
 
-def testExposureChangesTheImage(editor):
+@pytest.mark.parametrize("name, gray", [("Gain", 140), ("Gamma", 162)])
+def testGainAndGammaChangeTheImage(editor, name, gray):
     editor.press(Qt.Key_4)
-    editor.enter("exposureBox", "1")
-    assert editor.colors()[0] == (140, 140, 140)
-    slider = editor.find("exposureSlider")
-    assert slider.property("value") == 1
-    QTest.mouseClick(editor.window, Qt.LeftButton,
-                     pos=editor.toWindow(slider, slider.width() / 2, slider.height() / 2))
+    editor.enter(f"{name}Box", "2")
+    assert editor.colors()[0] == (gray, gray, gray)
+    slider = editor.find(f"{name}Slider")
+    assert slider.property("value") == pytest.approx(2 ** 0.25)
+    editor.click(slider, slider.width() / 2, slider.height() / 2)
     assert editor.colors()[0] == (101, 101, 101)
-    assert editor.find("exposureBox").property("text") == "0.00"
+    assert editor.find(f"{name}Box").property("text") == "1.00"
 
 
-@pytest.mark.parametrize("typed, exposure", [
-    ("-0.5", -0.5), ("1,5", 1.5), ("99", 20), ("0.256", 0.26)])
-def testExposureBox(editor, typed, exposure):
-    editor.enter("exposureBox", typed)
-    assert float(editor.find("exposureBox").property("text")) == exposure
-    assert editor.find("exposureBox").property("value") == exposure
-    button = editor.find("exposureButton")
-    QTest.mouseClick(editor.window, Qt.LeftButton, pos=editor.toWindow(button, 10, 10))
-    assert editor.find("exposureBox").property("text") == "0.00"
-    assert editor.find("exposureSlider").property("value") == 0
+@pytest.mark.parametrize("name, typed, value", [
+    ("Gain", "1,5", 1.5), ("Gain", "0.256", 0.26), ("Gain", "-3", 0), ("Gain", "9999", 1000),
+    ("Gamma", "0", 0.01)])
+def testGainAndGammaBoxes(editor, name, typed, value):
+    box = editor.find(f"{name}Box")
+    editor.enter(f"{name}Box", typed)
+    assert float(box.property("text")) == box.property("value") == value
+    editor.colors()  # The image is drawn without errors.
+    editor.click(editor.find(f"{name}Button"), 10, 10)
+    assert box.property("text") == "1.00"
+    assert editor.find(f"{name}Slider").property("value") == 1
+
+
+def readPixel(editor):
+    """Return the position and the color that the top bar shows."""
+    return [editor.find(name).property("text")
+            for name in ("xValue", "yValue", "redValue", "greenValue", "blueValue")]
+
+
+def testPixelUnderTheCursor(editor):
+    image = editor.backend.imageProvider.image.copy()
+    image[20, 10] = (0.25, 0.5, 20)
+    editor.backend.imageProvider.image = image
+    editor.enter("GainBox", "2")
+    assert readPixel(editor) == ["--"] * 5
+    QTest.mouseMove(editor.window, editor.toWindow(editor.content, 10.5, 20.5))
+    assert readPixel(editor) == ["10", "20", "0.250", "0.500", "20.0"]
+    swatch = editor.find("swatch").property("color")
+    assert swatch.getRgb() == (136, 186, 255, 255)
+    # The cursor does not move, but another pixel is under it.
+    editor.press(Qt.Key_Right)
+    assert readPixel(editor) == ["10", "20"] + ["0.133"] * 3
+    editor.press(Qt.Key_2)
+    assert readPixel(editor)[2:] == ["1.000"] * 3
+    editor.press(Qt.Key_Plus)
+    assert readPixel(editor)[:2] == ["14", "21"]
+
+
+def testPixelInfoOutsideTheImage(editor):
+    corner = editor.toWindow(editor.content, 64, 48)
+    for offset in range(-2, 2):
+        QTest.mouseMove(editor.window, corner + QPoint(offset, offset))
+        assert readPixel(editor)[:2] in (["63", "47"], ["--", "--"])
+    assert readPixel(editor) == ["--"] * 5
 
 
 def testImageFitsUntilTheUserZooms(editor):
@@ -129,6 +166,14 @@ def testImageFitsUntilTheUserZooms(editor):
     assert editor.content.scale() == zoomed
     editor.press(Qt.Key_F)
     assert editor.content.scale() == min(view.width() / 64, view.height() / 48)
+
+
+def testBarFitsInTheSmallestWindow(editor):
+    editor.window.resize(editor.window.minimumWidth(), 500)
+    QTest.qWait(1)
+    button = editor.find("saveButton")
+    right = editor.toWindow(button, button.width(), 0).x()
+    assert right == pytest.approx(editor.window.width() - 10, abs=1)
 
 
 def testZoomButtonShowsTheZoomAndFits(editor):
@@ -151,12 +196,14 @@ def testWheelKeepsThePointUnderTheMouse(editor):
 
 
 def testMiddleButtonPans(editor):
-    before, start = editor.content.position(), editor.toWindow(editor.content, 32, 24)
+    before, start = editor.content.position(), editor.toWindow(editor.content, 32.5, 24.5)
     QTest.mousePress(editor.window, Qt.MiddleButton, pos=start)
     for step in (10, 20, 30):
         QTest.mouseMove(editor.window, start + QPoint(step, -step))
+        assert readPixel(editor)[:2] == ["32", "24"]
     QTest.mouseRelease(editor.window, Qt.MiddleButton, pos=start + QPoint(30, -30))
     assert editor.content.position() - before == QPointF(30, -30)
+    assert readPixel(editor)[:2] == ["32", "24"]
 
 
 def testArrowKeysGoThroughTheImages(editor):
@@ -227,7 +274,7 @@ def testFrameBoxStopsThePlayback(editor):
     assert (editor.backend.frame, box.property("text")) == (1011, "1011")
 
 
-@pytest.mark.parametrize("name", ["bar", "exposureSlider", "zoomButton"])
+@pytest.mark.parametrize("name", ["bar", "GainSlider", "zoomButton"])
 def testClickingOutsideABoxFreesTheKeyboard(editor, name):
     editor.backend.showFrame(1002)
     box, item = editor.find("frameBox"), editor.find(name)
@@ -249,6 +296,7 @@ def testBlockedEditorDoesNotPlay(editor):
 @pytest.mark.parametrize("last, step", [(1002, 1), (1030, 2), (1200, 20), (7001, 500)])
 def testLabelsDoNotOverlap(editor, last, step):
     timeline = editor.find("timeline")
+    timeline.setProperty("width", 1080)
     timeline.setProperty("frames", [1001, last])
     assert timeline.property("labelStep") == step
 

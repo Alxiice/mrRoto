@@ -12,11 +12,25 @@ Rectangle {
 
     required property var backend
     required property string mode
-    required property real exposure
+    required property real gain
+    required property real gamma
 
     readonly property real zoom: content.scale
     readonly property real zoomStep: 1.25
     property bool fitted: true  // True until the user zooms or pans.
+
+    readonly property bool matte: mode === "Matte"
+    property point mouse  // Position of the mouse in the view.
+    /// Pixel under the cursor. It is computed here because a zoom also changes it.
+    readonly property point cursor: Qt.point(
+        Math.floor((mouse.x - content.x) / content.scale),
+        Math.floor((mouse.y - content.y) / content.scale))
+    readonly property bool hovered: hover.hovered
+        && cursor.x >= 0 && cursor.x < content.width
+        && cursor.y >= 0 && cursor.y < content.height
+    /// Its three linear values, or an empty list.
+    readonly property var pixel: hovered && (matte ? backend.hasMask : backend.hasImage)
+        ? backend.pixelAt(cursor.x, cursor.y, matte) : []
 
     color: "#16181a"
     clip: true
@@ -54,12 +68,13 @@ Rectangle {
         transformOrigin: Item.TopLeft
 
         Layer {
-            visible: root.backend.hasImage && root.mode !== "Matte"
-            source: visible ? `image://roto/plate/${root.backend.frame}/${root.exposure}` : ""
+            visible: root.backend.hasImage && !root.matte
+            source: visible
+                ? `image://roto/plate/${root.backend.frame}/${root.gain}/${root.gamma}` : ""
         }
 
         Layer {
-            readonly property string kind: root.mode === "Matte" ? "matte" : "tint"
+            readonly property string kind: root.matte ? "matte" : "tint"
 
             visible: root.backend.hasMask && root.mode !== "Plate"
             source: visible ? `image://roto/${kind}/${root.backend.frame}` : ""
@@ -87,6 +102,11 @@ Rectangle {
         }
     }
 
+    HoverHandler {
+        id: hover
+        onPointChanged: root.mouse = point.position
+    }
+
     WheelHandler {
         acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
         onWheel: event => root.zoomAround(Math.pow(root.zoomStep, event.angleDelta.y / 120),
@@ -98,6 +118,8 @@ Rectangle {
         target: content
         dragThreshold: 0
         onActiveChanged: root.fitted = false
+        // HoverHandler does not follow the mouse during a drag.
+        onCentroidChanged: if (active) root.mouse = centroid.position
     }
 
     TapHandler {

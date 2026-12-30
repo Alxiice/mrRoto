@@ -9,8 +9,8 @@ from rotoLib.sequence import findMask, readMask
 class ImageProvider(QQuickImageProvider):
     """Gives the current image and its mask to QML.
 
-    The addresses are `plate/<frame>/<exposure>`, `matte/<frame>` and `tint/<frame>`. The frame is
-    there because QML reads an image again only when its address changes.
+    The addresses are `plate/<frame>/<gain>/<gamma>`, `matte/<frame>` and `tint/<frame>`. The
+    frame is there because QML reads an image again only when its address changes.
     """
 
     def __init__(self):
@@ -21,7 +21,8 @@ class ImageProvider(QQuickImageProvider):
     def requestImage(self, address, size, requestedSize):
         kind, _, *settings = address.split("/")
         if kind == "plate":
-            return imageToScreen(self.image, float(settings[0]))
+            gain, gamma = map(float, settings)
+            return imageToScreen(self.image, gain, gamma)
         return maskToMatte(self.mask) if kind == "matte" else maskToTint(self.mask)
 
 
@@ -74,6 +75,13 @@ class Backend(QObject):
         index = frames.index(self._frame) + offset
         if 0 <= index < len(frames):
             self.showFrame(frames[index])
+
+    @Slot(int, int, bool, result=list)
+    def pixelAt(self, x, y, inMask):
+        """Return the red, green and blue values of a pixel, in the image or in the mask."""
+        if inMask:
+            return [float(self.imageProvider.mask[y, x])] * 3
+        return self.imageProvider.image[y, x].tolist()
 
     @Slot()
     def save(self):

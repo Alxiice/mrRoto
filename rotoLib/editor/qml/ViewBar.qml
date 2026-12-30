@@ -15,9 +15,14 @@ Bar {
     required property Viewport viewport
 
     property string mode: "Overlay"
-    property real exposure: 0  // In stops.
+    readonly property alias gain: gainControl.value
+    readonly property alias gamma: gammaControl.value
+
+    /// Width that shows everything. It depends on the font.
+    readonly property real minimumWidth: row.Layout.minimumWidth + leftPadding + rightPadding
 
     RowLayout {
+        id: row
         anchors.fill: parent
         spacing: 8
 
@@ -41,36 +46,7 @@ Bar {
             }
         }
 
-        BarButton {
-            objectName: "exposureButton"
-            text: "Exposure"
-            description: "Reset the exposure"
-            flat: true
-            onClicked: root.exposure = 0
-            Layout.leftMargin: 12
-        }
-
-        // The box accepts values that the slider cannot reach.
-        BarSlider {
-            objectName: "exposureSlider"
-            from: -6
-            to: 6
-            stepSize: 0.1
-            value: root.exposure
-            onMoved: root.exposure = Math.round(value * 10) / 10
-        }
-
-        NumberBox {
-            objectName: "exposureBox"
-            value: root.exposure
-            decimals: 2
-            onEntered: value => root.exposure = Math.max(-20, Math.min(value, 20))
-            Layout.preferredWidth: 56
-        }
-
         BarGroup {
-            Layout.leftMargin: 12
-
             BarButton {
                 icon.source: "icons/minus.svg"
                 description: "Zoom out"
@@ -95,14 +71,37 @@ Bar {
             }
         }
 
+        LevelControl {
+            id: gainControl
+            name: "Gain"
+        }
+
+        LevelControl {
+            id: gammaControl
+            name: "Gamma"
+            minimum: 0.01
+        }
+
+        PixelInfo {
+            viewport: root.viewport
+            Layout.leftMargin: 8
+        }
+
         Label {
             text: root.backend.saveStatus
             horizontalAlignment: Text.AlignRight
+            verticalAlignment: Text.AlignVCenter
+            wrapMode: Text.Wrap  // Two lines, to leave room for the image controls.
+            maximumLineCount: 2
             elide: Text.ElideRight
             Layout.fillWidth: true
+            Layout.preferredWidth: 110
+            Layout.minimumWidth: 110
+            Layout.preferredHeight: 28
         }
 
         BarButton {
+            objectName: "saveButton"
             text: "Save to Meshroom"
             icon.source: "icons/save.svg"
             description: "Put the shapes in the node"

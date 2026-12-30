@@ -4,13 +4,11 @@ from PySide6.QtGui import QImage, qRgba
 
 from rotoLib.sequence import openImage
 
-# sRGB curves as tables, with one entry per 16-bit value.
+# The sRGB curve as a table, with one entry per 16-bit value.
 # Reading a table is much faster than computing the curve for each pixel.
 _STEPS = np.linspace(0, 1, 65536)
 SRGB_TO_LINEAR = np.where(
     _STEPS <= 0.04045, _STEPS / 12.92, ((_STEPS + 0.055) / 1.055) ** 2.4).astype(np.float32)
-LINEAR_TO_SRGB = np.round(255 * np.where(
-    _STEPS <= 0.0031308, _STEPS * 12.92, 1.055 * _STEPS ** (1 / 2.4) - 0.055)).astype(np.uint8)
 
 # Red, more opaque where the mask is whiter.
 TINT_COLORS = [qRgba(255, 60, 60, value * 45 // 100) for value in range(256)]
@@ -28,11 +26,11 @@ def readImage(view):
     return SRGB_TO_LINEAR[image.get_pixels(oiio.UINT16)]
 
 
-def imageToScreen(pixels, exposure=0):
-    """Return linear colors as an sRGB image. The exposure is in stops."""
-    values = np.clip(pixels * np.float32(2 ** exposure), 0, 1)
-    return _toQImage(LINEAR_TO_SRGB[(values * 65535 + 0.5).astype(np.uint16)],
-                     QImage.Format_RGB888)
+def imageToScreen(pixels, gain=1, gamma=1):
+    """Return linear colors as an sRGB image. The gamma comes after the gain, before sRGB."""
+    values = np.clip(pixels * np.float32(gain), 0, 1)
+    table = _linearToSrgb(_STEPS ** (1 / gamma))
+    return _toQImage(table[(values * 65535 + 0.5).astype(np.uint16)], QImage.Format_RGB888)
 
 
 def maskToMatte(mask):
@@ -45,6 +43,12 @@ def maskToTint(mask):
     tint = _toQImage(_toBytes(mask), QImage.Format_Indexed8)
     tint.setColorTable(TINT_COLORS)
     return tint.convertToFormat(QImage.Format_ARGB32_Premultiplied)
+
+
+def _linearToSrgb(values):
+    """Return the sRGB colors of linear values, from 0 to 255."""
+    return np.round(255 * np.where(
+        values <= 0.0031308, values * 12.92, 1.055 * values ** (1 / 2.4) - 0.055)).astype(np.uint8)
 
 
 def _toBytes(mask):
