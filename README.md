@@ -52,6 +52,15 @@ uv pip install --python venv --group dev
 uv run --no-project --python venv python -m pytest
 ```
 
+Set the `MESHROOM_INSTALL_DIR` environment variable to the folder of an installed Meshroom first.
+For example, in PowerShell:
+
+```
+$env:MESHROOM_INSTALL_DIR = "$env:LOCALAPPDATA\Programs\Meshroom"
+```
+
+Without it, the tests that need its libraries are skipped, including those of the editor window.
+
 ## Licence
 
 mrRoto is released under the [Mozilla Public License 2.0](LICENSE).
