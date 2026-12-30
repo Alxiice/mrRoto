@@ -87,7 +87,10 @@ class Backend(QObject):
     def save(self):
         """Send the shapes to Meshroom."""
         self._setSaveStatus("Saving...")
-        self._session.save()
+        try:
+            self._session.save()
+        except OSError as error:
+            self._setSaveStatus(f"Not saved: {error.strerror}")
 
     def _setSaveStatus(self, status):
         self._saveStatus = status

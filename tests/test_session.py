@@ -28,6 +28,13 @@ def testSaveWritesTheShapesInTheFile(path, capsys):
     assert content["masksFolder"] == "/masks"
 
 
+def testSaveWorksAfterAFailedOne(path):
+    session = Session(path)
+    path.write_text("")  # What a full disk can leave.
+    session.save()
+    assert json.loads(path.read_text())["masksFolder"] == "/masks"
+
+
 def testInvalidShapesAreRefused(path):
     path.write_text(path.read_text().replace('"shapes": ""', '"shapes": "{}"'))
     with pytest.raises(ValueError, match="Invalid shapes"):

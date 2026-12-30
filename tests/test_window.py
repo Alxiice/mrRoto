@@ -345,3 +345,15 @@ def testSaveShowsTheAnswerOfMeshroom(editor, capsys):
     assert editor.backend.saveStatus == "Saved"
     editor.session.receive("refused: the node is computing")
     assert editor.backend.saveStatus == "Not saved: the node is computing"
+
+
+def testFailedSaveIsShownAndCanBeRetried(editor, capsys):
+    path = editor.session.path
+    editor.session.path = path.parent / "missing" / "session.json"
+    editor.press(Qt.Key_S, Qt.ControlModifier)
+    assert editor.backend.saveStatus == "Not saved: No such file or directory"
+    assert capsys.readouterr().out == ""
+    editor.session.path = path
+    editor.press(Qt.Key_S, Qt.ControlModifier)
+    assert editor.backend.saveStatus == "Saving..."
+    assert capsys.readouterr().out == "saved\n"
