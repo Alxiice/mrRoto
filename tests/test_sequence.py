@@ -1,9 +1,13 @@
 """Tests of the images and masks of a sequence."""
 import json
+from pathlib import Path
 
+import numpy as np
 import pytest
 
-from rotoLib.sequence import loadViews
+from rotoLib.sequence import View, findMask, loadViews, readMask, writeMask
+
+VIEW = View(viewId=501, frame=9, path=Path("/shot/a.0009.png"), width=64, height=48)
 
 
 def writeSfmData(path, imageNames):
@@ -31,3 +35,36 @@ def testImagesWithTheSameNameAreRefused(tmp_path):
 def testEmptySfmDataHasNoViews(tmp_path):
     pytest.importorskip("pyalicevision")
     assert loadViews(writeSfmData(tmp_path / "shot.sfm", [])) == []
+
+
+def testMaskIsFoundByViewIdThenByImageName(tmp_path):
+    assert findMask(tmp_path, VIEW) is None
+    byName = tmp_path / "a.0009.png"
+    byName.touch()
+    assert findMask(tmp_path, VIEW) == byName
+    byViewId = tmp_path / "501.exr"
+    byViewId.touch()
+    assert findMask(tmp_path, VIEW) == byViewId
+
+
+def testWrittenMaskIsReadBack(tmp_path):
+    pytest.importorskip("OpenImageIO")
+    mask = np.zeros((48, 64), np.float32)
+    mask[10:20, 30:40] = 1
+    mask[20, 30] = 0.5
+    writeMask(tmp_path / "mask.exr", mask)
+    assert (readMask(tmp_path / "mask.exr", VIEW) == mask).all()
+
+
+def testMaskOfAnotherSizeIsRefused(tmp_path):
+    pytest.importorskip("OpenImageIO")
+    writeMask(tmp_path / "mask.exr", np.zeros((24, 32)))
+    with pytest.raises(ValueError, match="is 32 x 24, but its image is 64 x 48"):
+        readMask(tmp_path / "mask.exr", VIEW)
+
+
+def testUnreadableMaskIsRefused(tmp_path):
+    pytest.importorskip("OpenImageIO")
+    (tmp_path / "mask.exr").write_text("not an image")
+    with pytest.raises(OSError, match="Cannot read the mask"):
+        readMask(tmp_path / "mask.exr", VIEW)
