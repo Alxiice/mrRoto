@@ -85,7 +85,10 @@ Item {
 
     MouseArea {
         anchors.fill: parent
-        onPressed: mouse => choose(mouse.x)
+        onPressed: mouse => {
+            forceActiveFocus()  // Takes the keyboard back from the text boxes.
+            choose(mouse.x)
+        }
         onPositionChanged: mouse => choose(mouse.x)
 
         function choose(x) {

@@ -8,7 +8,7 @@ import QtQuick.Controls
 Slider {
     id: root
 
-    focusPolicy: Qt.NoFocus
+    focusPolicy: Qt.ClickFocus  // Takes the keyboard back from the text boxes.
     implicitWidth: 140
     implicitHeight: 28
 

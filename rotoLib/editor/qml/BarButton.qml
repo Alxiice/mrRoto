@@ -12,7 +12,7 @@ ToolButton {
     property string shortcut
     readonly property color textColor: highlighted ? "#ffffff" : "#c8c8c8"
 
-    focusPolicy: Qt.NoFocus
+    focusPolicy: Qt.ClickFocus  // Takes the keyboard back from the text boxes.
     implicitHeight: 28
     icon.width: 18
     icon.height: 18

@@ -227,6 +227,18 @@ def testFrameBoxStopsThePlayback(editor):
     assert (editor.backend.frame, box.property("text")) == (1011, "1011")
 
 
+@pytest.mark.parametrize("name", ["bar", "exposureSlider", "zoomButton"])
+def testClickingOutsideABoxFreesTheKeyboard(editor, name):
+    editor.backend.showFrame(1002)
+    box, item = editor.find("frameBox"), editor.find(name)
+    QTest.mouseClick(editor.window, Qt.LeftButton, pos=editor.toWindow(box, 10, 10))
+    assert box.property("activeFocus")
+    QTest.mouseClick(editor.window, Qt.LeftButton, pos=editor.toWindow(item, 10, 10))
+    frame = editor.backend.frame
+    editor.press(Qt.Key_Right)
+    assert editor.backend.frame > frame
+
+
 def testBlockedEditorDoesNotPlay(editor):
     editor.press(Qt.Key_Space)
     editor.session.receive("blocked: The inputs of the node have changed.")
