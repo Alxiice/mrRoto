@@ -6,7 +6,8 @@ Automatic masks are rarely perfect: an arm is missing for a few frames, or a lam
 mistake. mrRoto lets you fix these frames with animated shapes, or draw a mask from scratch. The
 result is a folder of masks that the other nodes read like any other.
 
-**Status:** in development. The editor shows a sequence and its masks, but cannot draw shapes yet.
+**Status:** in development. The node corrects the masks with shapes, but the editor cannot draw them
+yet.
 
 ## Installation
 
