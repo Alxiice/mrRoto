@@ -9,6 +9,15 @@ import pytest
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ.setdefault("QT_QUICK_BACKEND", "software")
 
+# The libraries of an installed Meshroom. Without them, many tests are skipped.
+if "MESHROOM_INSTALL_DIR" in os.environ:
+    meshroomFolder = Path(os.environ["MESHROOM_INSTALL_DIR"])
+    os.environ["ALICEVISION_ROOT"] = str(meshroomFolder / "aliceVision")
+    sys.path.insert(0, str(meshroomFolder / "aliceVision" / "lib" / "python"))
+    # Last, because it also has incomplete copies of standard modules.
+    sys.path.append(str(meshroomFolder / "lib"))
+    import pyalicevision  # noqa: F401  OpenImageIO only finds its DLLs after this import.
+
 # The package of the nodes, as Meshroom loads it.
 sys.path.insert(0, str(Path(__file__).parents[1] / "meshroom"))
 
