@@ -1,0 +1,59 @@
+"""Conversion of the images and masks to what the screen shows."""
+import numpy as np
+from PySide6.QtGui import QImage, qRgba
+
+from rotoLib.sequence import openImage
+
+# sRGB curves as tables, with one entry per 16-bit value.
+# Reading a table is much faster than computing the curve for each pixel.
+_STEPS = np.linspace(0, 1, 65536)
+SRGB_TO_LINEAR = np.where(
+    _STEPS <= 0.04045, _STEPS / 12.92, ((_STEPS + 0.055) / 1.055) ** 2.4).astype(np.float32)
+LINEAR_TO_SRGB = np.round(255 * np.where(
+    _STEPS <= 0.0031308, _STEPS * 12.92, 1.055 * _STEPS ** (1 / 2.4) - 0.055)).astype(np.uint8)
+
+# Red, more opaque where the mask is whiter.
+TINT_COLORS = [qRgba(255, 60, 60, value * 45 // 100) for value in range(256)]
+
+
+def readImage(view):
+    """Return the linear colors of a view, as an array of height x width x 3."""
+    import OpenImageIO as oiio
+    image = openImage(view.path, view)
+    isLinear = image.spec().format.basetype in (oiio.HALF, oiio.FLOAT)
+    channels = (0, 1, 2) if image.nchannels >= 3 else (0, 0, 0)
+    image = oiio.ImageBufAlgo.channels(image, channels)
+    if isLinear:
+        return image.get_pixels(oiio.FLOAT)
+    return SRGB_TO_LINEAR[image.get_pixels(oiio.UINT16)]
+
+
+def imageToScreen(pixels, exposure=0):
+    """Return linear colors as an sRGB image. The exposure is in stops."""
+    values = np.clip(pixels * np.float32(2 ** exposure), 0, 1)
+    return _toQImage(LINEAR_TO_SRGB[(values * 65535 + 0.5).astype(np.uint16)],
+                     QImage.Format_RGB888)
+
+
+def maskToMatte(mask):
+    """Return a mask as a gray image."""
+    return _toQImage(_toBytes(mask), QImage.Format_Grayscale8)
+
+
+def maskToTint(mask):
+    """Return a mask as a transparent red image, to draw over the image it belongs to."""
+    tint = _toQImage(_toBytes(mask), QImage.Format_Indexed8)
+    tint.setColorTable(TINT_COLORS)
+    return tint.convertToFormat(QImage.Format_ARGB32_Premultiplied)
+
+
+def _toBytes(mask):
+    """Return the values of a mask from 0 to 255."""
+    return (np.clip(mask, 0, 1) * 255 + 0.5).astype(np.uint8)
+
+
+def _toQImage(pixels, imageFormat):
+    """Return a QImage with its own copy of the pixels."""
+    pixels = np.ascontiguousarray(pixels)
+    height, width = pixels.shape[:2]
+    return QImage(pixels.data, width, height, pixels.strides[0], imageFormat).copy()
