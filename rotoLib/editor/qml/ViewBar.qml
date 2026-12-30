@@ -15,7 +15,8 @@ Bar {
     required property Viewport viewport
 
     property string mode: "Overlay"
-    property real exposure: 0  // In stops.
+    readonly property alias gain: gainControl.value
+    readonly property alias gamma: gammaControl.value
 
     RowLayout {
         anchors.fill: parent
@@ -66,31 +67,15 @@ Bar {
             }
         }
 
-        BarButton {
-            objectName: "exposureButton"
-            text: "Exposure"
-            description: "Reset the exposure"
-            flat: true
-            onClicked: root.exposure = 0
-            Layout.leftMargin: 12
+        LevelControl {
+            id: gainControl
+            name: "Gain"
         }
 
-        // The box accepts values that the slider cannot reach.
-        BarSlider {
-            objectName: "exposureSlider"
-            from: -6
-            to: 6
-            stepSize: 0.1
-            value: root.exposure
-            onMoved: root.exposure = Math.round(value * 10) / 10
-        }
-
-        NumberBox {
-            objectName: "exposureBox"
-            value: root.exposure
-            decimals: 2
-            onEntered: value => root.exposure = Math.max(-20, Math.min(value, 20))
-            Layout.preferredWidth: 56
+        LevelControl {
+            id: gammaControl
+            name: "Gamma"
+            minimum: 0.01
         }
 
         Label {

@@ -43,7 +43,8 @@ ApplicationWindow {
         focus: true
         backend: root.backend
         mode: viewBar.mode
-        exposure: viewBar.exposure
+        gain: viewBar.gain
+        gamma: viewBar.gamma
     }
 
     footer: FrameBar {

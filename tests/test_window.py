@@ -34,10 +34,13 @@ class Editor:
     def press(self, key, modifier=Qt.NoModifier):
         QTest.keyClick(self.window, key, modifier)
 
+    def click(self, item, x, y):
+        QTest.mouseClick(self.window, Qt.LeftButton, pos=self.toWindow(item, x, y))
+
     def enter(self, name, text):
         """Type a text in a box, then press Enter."""
         box = self.find(name)
-        QTest.mouseClick(self.window, Qt.LeftButton, pos=self.toWindow(box, 10, 10))
+        self.click(box, 10, 10)
         QTest.qWait(1)
         for character in text:
             self.press(character)
@@ -91,28 +94,29 @@ def testModesShowTheMaskAndTheImage(editor):
     assert editor.colors() == [gray, gray]
 
 
-def testExposureChangesTheImage(editor):
+@pytest.mark.parametrize("name, gray", [("Gain", 140), ("Gamma", 162)])
+def testGainAndGammaChangeTheImage(editor, name, gray):
     editor.press(Qt.Key_4)
-    editor.enter("exposureBox", "1")
-    assert editor.colors()[0] == (140, 140, 140)
-    slider = editor.find("exposureSlider")
-    assert slider.property("value") == 1
-    QTest.mouseClick(editor.window, Qt.LeftButton,
-                     pos=editor.toWindow(slider, slider.width() / 2, slider.height() / 2))
+    editor.enter(f"{name}Box", "2")
+    assert editor.colors()[0] == (gray, gray, gray)
+    slider = editor.find(f"{name}Slider")
+    assert slider.property("value") == pytest.approx(2 ** 0.25)
+    editor.click(slider, slider.width() / 2, slider.height() / 2)
     assert editor.colors()[0] == (101, 101, 101)
-    assert editor.find("exposureBox").property("text") == "0.00"
+    assert editor.find(f"{name}Box").property("text") == "1.00"
 
 
-@pytest.mark.parametrize("typed, exposure", [
-    ("-0.5", -0.5), ("1,5", 1.5), ("99", 20), ("0.256", 0.26)])
-def testExposureBox(editor, typed, exposure):
-    editor.enter("exposureBox", typed)
-    assert float(editor.find("exposureBox").property("text")) == exposure
-    assert editor.find("exposureBox").property("value") == exposure
-    button = editor.find("exposureButton")
-    QTest.mouseClick(editor.window, Qt.LeftButton, pos=editor.toWindow(button, 10, 10))
-    assert editor.find("exposureBox").property("text") == "0.00"
-    assert editor.find("exposureSlider").property("value") == 0
+@pytest.mark.parametrize("name, typed, value", [
+    ("Gain", "1,5", 1.5), ("Gain", "0.256", 0.26), ("Gain", "-3", 0), ("Gain", "9999", 1000),
+    ("Gamma", "0", 0.01)])
+def testGainAndGammaBoxes(editor, name, typed, value):
+    box = editor.find(f"{name}Box")
+    editor.enter(f"{name}Box", typed)
+    assert float(box.property("text")) == box.property("value") == value
+    editor.colors()  # The image is drawn without errors.
+    editor.click(editor.find(f"{name}Button"), 10, 10)
+    assert box.property("text") == "1.00"
+    assert editor.find(f"{name}Slider").property("value") == 1
 
 
 def testImageFitsUntilTheUserZooms(editor):
@@ -227,7 +231,7 @@ def testFrameBoxStopsThePlayback(editor):
     assert (editor.backend.frame, box.property("text")) == (1011, "1011")
 
 
-@pytest.mark.parametrize("name", ["bar", "exposureSlider", "zoomButton"])
+@pytest.mark.parametrize("name", ["bar", "GainSlider", "zoomButton"])
 def testClickingOutsideABoxFreesTheKeyboard(editor, name):
     editor.backend.showFrame(1002)
     box, item = editor.find("frameBox"), editor.find(name)

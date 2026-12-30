@@ -12,7 +12,8 @@ Rectangle {
 
     required property var backend
     required property string mode
-    required property real exposure
+    required property real gain
+    required property real gamma
 
     readonly property real zoom: content.scale
     readonly property real zoomStep: 1.25
@@ -55,7 +56,8 @@ Rectangle {
 
         Layer {
             visible: root.backend.hasImage && root.mode !== "Matte"
-            source: visible ? `image://roto/plate/${root.backend.frame}/${root.exposure}` : ""
+            source: visible
+                ? `image://roto/plate/${root.backend.frame}/${root.gain}/${root.gamma}` : ""
         }
 
         Layer {
