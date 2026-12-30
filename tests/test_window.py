@@ -127,6 +127,17 @@ def testImageFitsUntilTheUserZooms(editor):
     assert editor.content.scale() == min(view.width() / 64, view.height() / 48)
 
 
+def testZoomButtonShowsTheZoomAndFits(editor):
+    button, fitted = editor.find("zoomButton"), editor.content.scale()
+    assert button.property("text") == "Fit"
+    editor.press(Qt.Key_Minus)
+    assert editor.content.scale() == pytest.approx(fitted / 1.25)
+    assert button.property("text") == f"{fitted / 1.25:.0%}"
+    QTest.mouseClick(editor.window, Qt.LeftButton, pos=editor.toWindow(button, 10, 10))
+    assert button.property("text") == "Fit"
+    assert editor.content.scale() == fitted
+
+
 def testWheelKeepsThePointUnderTheMouse(editor):
     before, mouse = editor.content.scale(), editor.toWindow(editor.content, 10, 20)
     QTest.wheelEvent(editor.window, QPointF(mouse), QPoint(0, 120))

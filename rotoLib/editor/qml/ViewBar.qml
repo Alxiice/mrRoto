@@ -72,10 +72,13 @@ ToolBar {
             onClicked: root.viewport.zoomCenter(1 / root.viewport.zoomStep)
         }
 
-        Label {
-            text: `${Math.round(root.viewport.zoom * 100)}%`
-            horizontalAlignment: Text.AlignHCenter
-            Layout.preferredWidth: 48
+        BarButton {
+            objectName: "zoomButton"
+            text: root.viewport.fitted ? "Fit" : `${Math.round(root.viewport.zoom * 100)}%`
+            description: "Fit image"
+            shortcut: "F"
+            onClicked: root.viewport.fit()
+            Layout.preferredWidth: 52
         }
 
         BarButton {
@@ -83,13 +86,6 @@ ToolBar {
             description: "Zoom in"
             shortcut: "+"
             onClicked: root.viewport.zoomCenter(root.viewport.zoomStep)
-        }
-
-        BarButton {
-            icon.source: "icons/fit.svg"
-            description: "Fit image"
-            shortcut: "F"
-            onClicked: root.viewport.fit()
         }
 
         Label {
