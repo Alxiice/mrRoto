@@ -64,6 +64,14 @@ class Backend(QObject):
         self._message = "\n".join(problems)
         self.frameChanged.emit()
 
+    @Slot(int)
+    def moveFrame(self, offset):
+        """Show the image that is some images after the current one, or before it."""
+        frames = list(self._views)
+        index = frames.index(self._frame) + offset
+        if 0 <= index < len(frames):
+            self.showFrame(frames[index])
+
     @Slot()
     def save(self):
         """Send the shapes to Meshroom."""
@@ -75,6 +83,7 @@ class Backend(QObject):
         self.saveStatusChanged.emit()
 
     nodeLabel = Property(str, lambda self: self._session.nodeLabel, constant=True)
+    frames = Property(list, lambda self: list(self._views), constant=True)
     imageSize = Property(QSize, lambda self: self._imageSize, constant=True)
     frame = Property(int, lambda self: self._frame, notify=frameChanged)
     message = Property(str, lambda self: self._message, notify=frameChanged)

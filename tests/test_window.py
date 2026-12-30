@@ -121,6 +121,43 @@ def testMiddleButtonPans(editor):
     assert editor.content.position() - before == QPointF(30, -30)
 
 
+def testArrowKeysGoThroughTheImages(editor):
+    shown = []
+    for key in (Qt.Key_Left, Qt.Key_Right, Qt.Key_Right, Qt.Key_Right, Qt.Key_Left):
+        editor.press(key)
+        shown.append(editor.backend.frame)
+    assert shown == [1001, 1002, 1003, 1008, 1003]
+    assert editor.colors()[1] == (103, 103, 103)
+
+
+def testTimelineChoosesTheClosestImage(editor):
+    bar = editor.find("bar")
+    frameWidth = bar.width() / 10
+    chosen = []
+    editor.backend.frameChanged.connect(lambda: chosen.append(editor.backend.frame))
+    positions = [editor.toWindow(bar, frame * frameWidth, 10) for frame in (1.4, 4, 6, 7, 10)]
+    QTest.mousePress(editor.window, Qt.LeftButton, pos=positions[0])
+    for position in positions[1:]:
+        QTest.mouseMove(editor.window, position)
+    QTest.mouseRelease(editor.window, Qt.LeftButton, pos=positions[-1])
+    QTest.mouseMove(editor.window, positions[0])
+    assert chosen == [1002, 1003, 1008, 1011]
+    assert editor.find("playhead").x() == pytest.approx(bar.width() - 1)
+
+
+@pytest.mark.parametrize("last, step", [(1002, 1), (1030, 2), (1200, 20), (7001, 500)])
+def testLabelsDoNotOverlap(editor, last, step):
+    timeline = editor.find("timeline")
+    timeline.setProperty("frames", [1001, last])
+    assert timeline.property("labelStep") == step
+
+
+def testSingleImage(editor):
+    editor.find("timeline").setProperty("frames", [1001])
+    editor.window.grabWindow()
+    assert editor.find("timeline").property("labelStep") == 1
+
+
 def testMissingFilesAreNamed(editor):
     view = editor.views[1]
     view.path.unlink()

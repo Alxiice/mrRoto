@@ -45,4 +45,8 @@ ApplicationWindow {
         mode: viewBar.mode
         exposure: viewBar.exposure
     }
+
+    footer: FrameBar {
+        backend: root.backend
+    }
 }
