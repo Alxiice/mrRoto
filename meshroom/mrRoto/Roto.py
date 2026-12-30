@@ -1,5 +1,6 @@
 __version__ = "1.0"
 
+import json
 import logging
 from pathlib import Path
 
@@ -9,6 +10,21 @@ from pyalicevision import parallelization as avpar
 logger = logging.getLogger("Roto")
 
 
+class RotoShapesParam(desc.StringParam):
+    """The shapes, as JSON text that only the editor writes.
+
+    Meshroom's text field keeps 32767 characters, and writes the cut text back when it loses the
+    focus. Refusing invalid JSON keeps the shapes.
+    """
+
+    def validateValue(self, value):
+        """Return the text, or raise a ValueError if it is not valid JSON."""
+        value = super().validateValue(value)
+        if value:
+            json.loads(value)
+        return value
+
+
 class Roto(desc.Node):
     """
 Draw, animate and correct masks by hand.
@@ -16,7 +32,8 @@ Draw, animate and correct masks by hand.
 The node reads the masks of an image sequence, and writes them in a new folder that other nodes can
 use in the same way. Images without a mask get a black one.
 
-The editor is not available yet, so the masks are not changed.
+The editor shows the images and their masks. It cannot draw shapes yet, so the masks are not
+changed.
 """
 
     size = avpar.DynamicViewsSize("input")
@@ -41,7 +58,14 @@ The editor is not available yet, so the masks are not changed.
         desc.PushButtonParam(
             name="editShapes",
             label="Edit Shapes",
-            description="Open the editor. Not available yet.",
+            description="Open the editor. The input and the masks must be computed.",
+        ),
+        RotoShapesParam(
+            name="shapes",
+            label="Shapes",
+            description="Shapes drawn in the editor, as JSON. Do not edit them by hand.",
+            value="",
+            advanced=True,
         ),
     ]
 
@@ -60,6 +84,11 @@ The editor is not available yet, so the masks are not changed.
             value="{nodeCacheFolder}/<FILESTEM>.exr",
         ),
     ]
+
+    def onEditShapesClicked(self, node):
+        """Open the editor. Meshroom calls this when the button is clicked."""
+        from .launcher import openEditor
+        openEditor(node)
 
     def processChunk(self, chunk):
         """Write the masks of one block of images."""

@@ -1,0 +1,54 @@
+"""Tests of the Meshroom side of the editor, with a fake scene and without starting a process."""
+import json
+from types import SimpleNamespace
+
+import pytest
+from PySide6.QtGui import QUndoStack
+
+from mrRoto.launcher import Editor
+
+
+def makeNode(graph):
+    """Return a fake Roto node."""
+    values = {"input": "/a.sfm", "masksFolder": "/masks", "shapes": "old"}
+    attributes = {name: SimpleNamespace(value=value) for name, value in values.items()}
+    return SimpleNamespace(graph=graph, locked=False, getName=lambda: "Roto_1", **attributes)
+
+
+@pytest.fixture
+def editor(app, monkeypatch):
+    """The editor of a node, with new shapes in its session file."""
+    nodes = {}
+    graph = SimpleNamespace(node=nodes.get, nodes=nodes)
+    nodes["Roto_1"] = makeNode(graph)
+    scene = SimpleNamespace(graph=graph, undoStack=QUndoStack())
+    monkeypatch.setattr(app, "activeProject", scene, raising=False)
+    editor = Editor(nodes["Roto_1"])
+    editor.sessionPath.write_text(json.dumps({"shapes": "new"}), "utf-8")
+    yield editor
+    editor.folder.cleanup()
+
+
+def testSavePutsTheShapesInTheNode(editor):
+    assert editor._save() is None
+    assert editor.node.shapes.value == "new"
+
+
+def testSaveMarksTheProjectAsModifiedWithoutAnUndoStep(app, editor):
+    undoStack = app.activeProject.undoStack
+    editor._save()
+    assert not undoStack.isClean() and undoStack.count() == 0
+    undoStack.setClean()  # Meshroom does this when it saves the project.
+    editor._save()  # The shapes are the same.
+    assert undoStack.isClean()
+
+
+def testSaveIsRefusedWhileTheNodeComputes(editor):
+    editor.node.locked = True
+    assert "computing" in editor._save()
+    assert editor.node.shapes.value == "old"
+
+
+def testSaveIsRefusedWithoutTheNode(editor):
+    del editor.graph.nodes["Roto_1"]
+    assert "no longer in the scene" in editor._save()

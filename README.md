@@ -6,7 +6,7 @@ Automatic masks are rarely perfect: an arm is missing for a few frames, or a lam
 mistake. mrRoto lets you fix these frames with animated shapes, or draw a mask from scratch. The
 result is a folder of masks that the other nodes read like any other.
 
-**Status:** in development, not usable yet.
+**Status:** in development. The editor shows a sequence and its masks, but cannot draw shapes yet.
 
 ## Installation
 
@@ -21,6 +21,21 @@ mrRoto needs Meshroom with AliceVision, Python 3.10 to 3.12, and [uv](https://do
    ```
 
 2. Add this folder to the `MESHROOM_PLUGINS_PATH` environment variable, and start Meshroom.
+
+## Use
+
+1. Add a `Roto` node. Connect the SfMData of one image sequence, and the folder of its masks if
+   there are some. Both must be computed.
+2. Click **Edit Shapes** to open the editor.
+3. Click **Save to Meshroom** to put the shapes in the node.
+
+| Action | Control |
+|---|---|
+| Previous or next image | Left and right arrows, or drag in the timeline |
+| Zoom, pan | Mouse wheel, middle button |
+| Fit the image | F |
+| Image with its mask, mask only, image only | 1, 2, 4 |
+| Save to Meshroom | Ctrl+S |
 
 ## Tests
 

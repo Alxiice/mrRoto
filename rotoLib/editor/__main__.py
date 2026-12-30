@@ -1,0 +1,29 @@
+"""Open the editor on a session file: python -m rotoLib.editor <session file>"""
+import sys
+
+from PySide6.QtGui import QGuiApplication
+
+from rotoLib.editor.backend import Backend
+from rotoLib.editor.session import Session
+from rotoLib.editor.window import bringForward, openWindow
+from rotoLib.sequence import checkSequence, loadViews
+
+
+def main():
+    """Open the window until the user closes it. Return the error, which Meshroom shows."""
+    app = QGuiApplication(sys.argv)
+    try:
+        session = Session(sys.argv[1])
+        views = loadViews(session.sfmData)
+        checkSequence(views)
+    except (OSError, ValueError) as error:
+        return str(error)
+    backend = Backend(session, views)
+    engine = openWindow(backend)
+    session.shown.connect(lambda: bringForward(engine.rootObjects()[0]))
+    session.listen()
+    return app.exec()
+
+
+if __name__ == "__main__":
+    sys.exit(main())

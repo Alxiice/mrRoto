@@ -1,0 +1,113 @@
+"""Start the editor from Meshroom, and put the saved shapes in the node.
+
+The editor is another process, because Meshroom does not have the libraries it needs.
+The messages between them are described in rotoLib/editor/session.py.
+"""
+import json
+import sys
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+from PySide6.QtCore import QCoreApplication, QProcess, QProcessEnvironment
+
+_editors = []  # The open editors.
+
+
+def openEditor(node):
+    """Open the editor of a node, or bring it forward if it is already open."""
+    for editor in _editors:
+        if editor.findNode() is node:
+            editor.bringForward()
+            return
+    editor = Editor(node)
+    editor.launch()
+    if not editor.waitForStarted():
+        showError(editor.errorString())
+        return
+    _editors.append(editor)
+    editor.finished.connect(lambda: _editors.remove(editor))
+
+
+def showError(details):
+    """Show why the editor has stopped, in Meshroom's own dialog."""
+    from meshroom.ui.scene import Message
+    QCoreApplication.instance().activeProject.error.emit(
+        Message("mrRoto", "The editor has stopped.", details))
+
+
+class Editor(QProcess):
+    """The process of the editor of one node."""
+
+    def __init__(self, node):
+        super().__init__(QCoreApplication.instance())
+        self.node = node
+        self.graph = node.graph
+        self.folder = TemporaryDirectory(prefix="mrRoto_")
+        self.sessionPath = Path(self.folder.name, "session.json")
+        self.readyReadStandardOutput.connect(self._readMessages)
+        self.finished.connect(self._onFinished)
+
+    def launch(self):
+        """Write the session file and start the process."""
+        session = {
+            "nodeLabel": self.node.label,
+            "sfmData": self.node.input.value,
+            "masksFolder": self.node.masksFolder.value,
+            "shapes": self.node.shapes.value,
+        }
+        self.sessionPath.write_text(json.dumps(session), "utf-8")
+        environment = QProcessEnvironment()
+        for name, value in self.node.nodeDesc.provider.runtimeEnv.items():
+            environment.insert(name, value)
+        # These are for Meshroom's version of Qt.
+        environment.remove("QT_PLUGIN_PATH")
+        environment.remove("QML2_IMPORT_PATH")
+        # Windows would use another encoding, and break the accents of the errors.
+        environment.insert("PYTHONIOENCODING", "utf-8")
+        self.setProcessEnvironment(environment)
+        self.start("python", ["-m", "rotoLib.editor", str(self.sessionPath)])
+
+    def findNode(self):
+        """Return the node, or None if it is no longer in the scene.
+
+        A deleted node comes back as another object when the deletion is undone, so the node is
+        found by its name. A deleted object keeps getName(), but not the name property.
+        """
+        scene = QCoreApplication.instance().activeProject
+        return scene.graph.node(self.node.getName()) if scene.graph is self.graph else None
+
+    def bringForward(self):
+        """Show the window of the editor above the others."""
+        if sys.platform == "win32":
+            # Windows lets a program come forward only if the current one allows it.
+            import ctypes
+            ctypes.windll.user32.AllowSetForegroundWindow(self.processId())
+        self.write(b"show\n")
+
+    def _readMessages(self):
+        for line in bytes(self.readAllStandardOutput()).decode("utf-8", "replace").splitlines():
+            if line == "saved":
+                problem = self._save()
+                self.write(f"refused: {problem}\n".encode() if problem else b"ok\n")
+
+    def _save(self):
+        """Put the shapes of the session file in the node. Return the problem, if any."""
+        node = self.findNode()
+        if node is None:
+            return "the node is no longer in the scene"
+        if node.locked:
+            return "the node is computing"
+        shapes = json.loads(self.sessionPath.read_text("utf-8"))["shapes"]
+        if shapes != node.shapes.value:
+            # The editor has its own history, so this adds no undo step in Meshroom.
+            # Meshroom must still know that the project has changed, to offer to save it.
+            node.shapes.value = shapes
+            QCoreApplication.instance().activeProject.undoStack.resetClean()
+        return None
+
+    def _onFinished(self, exitCode):
+        self.folder.cleanup()
+        if exitCode != 0:
+            errors = bytes(self.readAllStandardError()).decode("utf-8", "replace")
+            showError("\n".join(errors.splitlines()[-3:]))
+        self.deleteLater()
