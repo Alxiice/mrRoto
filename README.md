@@ -36,6 +36,7 @@ Undo the change to continue, or close the editor and open it again.
 | Action | Control |
 |---|---|
 | Previous or next image | Left and right arrows, or drag in the timeline |
+| Play or stop | Space |
 | Zoom, pan | Mouse wheel, middle button |
 | Fit the image | F |
 | Image with its mask, mask only, image only | 1, 2, 4 |

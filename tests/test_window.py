@@ -145,6 +145,36 @@ def testTimelineChoosesTheClosestImage(editor):
     assert editor.find("playhead").x() == pytest.approx(bar.width() - 1)
 
 
+def testPlaybackLoopsUntilTheUserStopsIt(editor):
+    shown = []
+    editor.backend.frameChanged.connect(lambda: shown.append(editor.backend.frame))
+    editor.press(Qt.Key_Space)
+    QTest.qWait(700)
+    editor.press(Qt.Key_Space)
+    assert shown[:7] == [1002, 1003, 1008, 1011, 1001, 1002, 1003]
+    count = len(shown)
+    QTest.qWait(150)
+    assert len(shown) == count
+
+
+def testChoosingAFrameStopsThePlayback(editor):
+    editor.press(Qt.Key_Space)
+    editor.press(Qt.Key_Right)
+    QTest.qWait(150)
+    assert editor.backend.frame == 1002
+    editor.press(Qt.Key_Space)
+    QTest.mouseClick(editor.window, Qt.LeftButton, pos=editor.toWindow(editor.find("bar"), 1, 10))
+    QTest.qWait(150)
+    assert editor.backend.frame == 1001
+
+
+def testBlockedEditorDoesNotPlay(editor):
+    editor.press(Qt.Key_Space)
+    editor.session.receive("blocked: The inputs of the node have changed.")
+    QTest.qWait(150)
+    assert editor.backend.frame == 1001
+
+
 @pytest.mark.parametrize("last, step", [(1002, 1), (1030, 2), (1200, 20), (7001, 500)])
 def testLabelsDoNotOverlap(editor, last, step):
     timeline = editor.find("timeline")
