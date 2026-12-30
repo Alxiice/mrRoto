@@ -19,7 +19,7 @@ Rectangle {
     readonly property real zoomStep: 1.25
     property bool fitted: true  // True until the user zooms or pans.
 
-    readonly property bool matte: mode === "Matte"
+    readonly property bool matte: mode === "Matte" || mode === "Incoming"  // Without the image.
     property point mouse  // Position of the mouse in the view.
     /// Pixel under the cursor. It is computed here because a zoom also changes it.
     readonly property point cursor: Qt.point(
@@ -31,7 +31,7 @@ Rectangle {
     /// Its three linear values, or an empty list.
     /// Reading the version of the mask updates the values when the mask changes.
     readonly property var pixel: hovered && (matte ? backend.maskVersion > 0 : backend.hasImage)
-        ? backend.pixelAt(cursor.x, cursor.y, matte) : []
+        ? backend.pixelAt(cursor.x, cursor.y, mode) : []
 
     color: "#16181a"
     clip: true
@@ -75,7 +75,7 @@ Rectangle {
         }
 
         Layer {
-            readonly property string kind: root.matte ? "matte" : "tint"
+            readonly property string kind: root.matte ? root.mode.toLowerCase() : "tint"
 
             visible: root.mode !== "Plate"
             source: visible ? `image://roto/${kind}/${root.backend.maskVersion}` : ""

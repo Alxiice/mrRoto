@@ -365,6 +365,10 @@ def testShapesChangeTheMaskOnTheScreen(editor):
     QTest.mouseMove(editor.window, editor.toWindow(editor.content, 48, 24))
     assert editor.colors() == [(0, 0, 0), (255, 255, 255)]
     assert readPixel(editor)[2:] == ["1.000"] * 3
+    editor.press(Qt.Key_3)  # The incoming mask does not change.
+    assert editor.colors() == [(255, 255, 255), (0, 0, 0)]
+    assert readPixel(editor)[2:] == ["0.000"] * 3
+    editor.press(Qt.Key_2)
     editor.setShapes(subtract)
     assert editor.colors() == [(0, 0, 0)] * 2
     assert readPixel(editor)[2:] == ["0.000"] * 3

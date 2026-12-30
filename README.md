@@ -29,7 +29,7 @@ mrRoto needs Meshroom with AliceVision, Python 3.10 to 3.12, and [uv](https://do
    there are some. Both must be computed. The images must have the same size, and a frame number in
    their names, like `shot.1001.png`.
 2. Click **Edit Shapes** to open the editor.
-3. Click **Save to Meshroom** to put the shapes in the node.
+3. Click **Save** to put the shapes in the node.
 
 If the node is deleted or its inputs change while the editor is open, the editor is blocked.
 Undo the change to continue, or close the editor and open it again.
@@ -43,8 +43,8 @@ Undo the change to continue, or close the editor and open it again.
 | Reset the gain or the gamma | Click its name |
 | Position and color of a pixel | Move the mouse over it, and read the top bar |
 | Fit the image | F, or click the zoom level |
-| Image with its mask, mask only, image only | 1, 2, 4 |
-| Save to Meshroom | Ctrl+S |
+| Image with its mask, mask only, incoming mask only, image only | 1, 2, 3, 4 |
+| Save | Ctrl+S |
 
 ## Tests
 

@@ -12,9 +12,9 @@ from rotoLib.sequence import findMask, readMask
 class ImageProvider(QQuickImageProvider):
     """Gives the current image and its mask to QML.
 
-    The addresses are `plate/<frame>/<gain>/<gamma>`, `matte/<version>` and `tint/<version>`. The
-    frame and the version of the mask are there because QML reads an image again only when its
-    address changes.
+    The addresses are `plate/<frame>/<gain>/<gamma>`, `incoming/<version>`, `matte/<version>` and
+    `tint/<version>`. The frame and the version of the mask are there because QML reads an image
+    again only when its address changes.
     """
 
     def __init__(self):
@@ -28,7 +28,9 @@ class ImageProvider(QQuickImageProvider):
         if kind == "plate":
             gain, gamma = map(float, settings)
             return imageToScreen(self.image, gain, gamma)
-        return maskToMatte(self.mask) if kind == "matte" else maskToTint(self.mask)
+        if kind == "tint":
+            return maskToTint(self.mask)
+        return maskToMatte(self.incoming if kind == "incoming" else self.mask)
 
 
 class Backend(QObject):
@@ -89,12 +91,14 @@ class Backend(QObject):
         if 0 <= index < len(frames):
             self.showFrame(frames[index])
 
-    @Slot(int, int, bool, result=list)
-    def pixelAt(self, x, y, inMask):
-        """Return the red, green and blue values of a pixel, in the image or in the mask."""
-        if inMask:
-            return [float(self.imageProvider.mask[y, x])] * 3
-        return self.imageProvider.image[y, x].tolist()
+    @Slot(int, int, str, result=list)
+    def pixelAt(self, x, y, mode):
+        """Return the red, green and blue values of a pixel, in what this display mode shows."""
+        provider = self.imageProvider
+        masks = {"Matte": provider.mask, "Incoming": provider.incoming}
+        if mode in masks:
+            return [float(masks[mode][y, x])] * 3
+        return provider.image[y, x].tolist()
 
     @Slot()
     def save(self):
