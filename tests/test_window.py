@@ -1,0 +1,141 @@
+"""Tests of the editor window, used with the mouse and the keyboard."""
+import json
+
+import numpy as np
+import pytest
+from PySide6.QtCore import QObject, QPoint, QPointF, Qt, qInstallMessageHandler
+from PySide6.QtTest import QTest
+
+from rotoLib.editor.backend import Backend
+from rotoLib.editor.session import Session
+from rotoLib.editor.window import openWindow
+from rotoLib.sequence import View, writeMask
+
+FRAMES = (1001, 1002, 1003, 1008, 1011)
+
+
+class Editor:
+    """An open editor, with shortcuts to what the tests look at."""
+
+    def __init__(self, session, views):
+        self.session = session
+        self.views = views
+        self.backend = Backend(session, views)
+        self.engine = openWindow(self.backend)
+        self.window = self.engine.rootObjects()[0]
+        self.window.requestActivate()  # Keys need the active window.
+        assert QTest.qWaitForWindowActive(self.window)
+        self.content = self.find("content")
+
+    def find(self, name):
+        """Return the QML item that has this object name."""
+        return self.window.findChild(QObject, name)
+
+    def press(self, key, modifier=Qt.NoModifier):
+        QTest.keyClick(self.window, key, modifier)
+
+    def toWindow(self, item, x, y):
+        """Return the position in the window of a point of an item."""
+        return item.mapToScene(QPointF(x, y)).toPoint()
+
+    def colors(self):
+        """Return the colors on the screen in the middle of the left and right halves."""
+        screen = self.window.grabWindow()
+        return [screen.pixelColor(self.toWindow(self.content, x, 24)).getRgb()[:3]
+                for x in (16, 48)]
+
+
+@pytest.fixture
+def editor(app, tmp_path):
+    """An editor with gray images of 64 x 48. The left half of their masks is white."""
+    oiio = pytest.importorskip("OpenImageIO")
+    masksFolder = tmp_path / "masks"
+    masksFolder.mkdir()
+    mask = np.zeros((48, 64), np.float32)
+    mask[:, :32] = 1
+    views = []
+    for frame in FRAMES:
+        path = tmp_path / f"image.{frame}.png"
+        gray = np.full((48, 64, 3), frame - 900, np.uint8)
+        assert oiio.ImageBuf(gray).write(str(path), "uint8")
+        writeMask(masksFolder / f"image.{frame}.exr", mask)
+        views.append(View(viewId=frame, frame=frame, path=path, width=64, height=48))
+    path = tmp_path / "session.json"
+    path.write_text(json.dumps({"nodeLabel": "Roto", "sfmData": "", "shapes": "",
+                                "masksFolder": str(masksFolder)}))
+    warnings = []
+    qInstallMessageHandler(lambda kind, context, message: warnings.append(message))
+    yield Editor(Session(path), views)
+    qInstallMessageHandler(None)
+    # Errors in QML are only warnings, with the name of the file.
+    assert [warning for warning in warnings if ".qml" in warning] == []
+
+
+def testModesShowTheMaskAndTheImage(editor):
+    gray = (101, 101, 101)
+    inside, outside = editor.colors()
+    assert outside == gray
+    assert inside[0] > 150 and inside[1] < 101
+    editor.press(Qt.Key_2)
+    assert editor.colors() == [(255, 255, 255), (0, 0, 0)]
+    editor.press(Qt.Key_4)
+    assert editor.colors() == [gray, gray]
+
+
+def testExposureChangesTheImage(editor):
+    editor.press(Qt.Key_4)
+    editor.find("exposureBox").setProperty("value", 10)
+    assert editor.colors()[0] == (140, 140, 140)
+
+
+def testImageFitsUntilTheUserZooms(editor):
+    view = editor.content.parentItem()
+    assert editor.content.scale() == min(view.width() / 64, view.height() / 48)
+    before = editor.content.scale()
+    editor.window.resize(900, 500)
+    QTest.qWait(1)
+    assert editor.content.scale() == min(view.width() / 64, view.height() / 48) < before
+    editor.press(Qt.Key_Plus)
+    zoomed = editor.content.scale()
+    editor.window.resize(1000, 700)
+    QTest.qWait(1)
+    assert editor.content.scale() == zoomed
+    editor.press(Qt.Key_F)
+    assert editor.content.scale() == min(view.width() / 64, view.height() / 48)
+
+
+def testWheelKeepsThePointUnderTheMouse(editor):
+    before, mouse = editor.content.scale(), editor.toWindow(editor.content, 10, 20)
+    QTest.wheelEvent(editor.window, QPointF(mouse), QPoint(0, 120))
+    assert editor.content.scale() == pytest.approx(before * 1.25)
+    point = editor.content.mapFromScene(QPointF(mouse))
+    assert (point.x(), point.y()) == pytest.approx((10, 20), abs=0.1)
+
+
+def testMiddleButtonPans(editor):
+    before, start = editor.content.position(), editor.toWindow(editor.content, 32, 24)
+    QTest.mousePress(editor.window, Qt.MiddleButton, pos=start)
+    for step in (10, 20, 30):
+        QTest.mouseMove(editor.window, start + QPoint(step, -step))
+    QTest.mouseRelease(editor.window, Qt.MiddleButton, pos=start + QPoint(30, -30))
+    assert editor.content.position() - before == QPointF(30, -30)
+
+
+def testMissingFilesAreNamed(editor):
+    view = editor.views[1]
+    view.path.unlink()
+    editor.session.masksFolder = ""
+    editor.backend.showFrame(view.frame)
+    message = editor.find("message").property("text")
+    assert "No mask" in message and view.path.name in message
+    assert editor.colors() == [(22, 24, 26)] * 2
+
+
+def testSaveShowsTheAnswerOfMeshroom(editor, capsys):
+    editor.press(Qt.Key_S, Qt.ControlModifier)
+    assert capsys.readouterr().out == "saved\n"
+    assert editor.backend.saveStatus == "Saving..."
+    editor.session.receive("ok")
+    assert editor.backend.saveStatus == "Saved"
+    editor.session.receive("refused: the node is computing")
+    assert editor.backend.saveStatus == "Not saved: the node is computing"
