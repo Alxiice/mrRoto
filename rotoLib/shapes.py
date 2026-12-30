@@ -112,7 +112,12 @@ def _mix(first, second, position):
 
 
 def toJson(data):
-    """Return the JSON text of a RotoData."""
+    """Return the JSON text of a RotoData. Without shapes, it is empty like in a new node.
+
+    Another text would change the node, and Meshroom would compute its masks again.
+    """
+    if data == RotoData():
+        return ""
     content = {
         "version": JSON_VERSION,
         "useIncomingMask": data.useIncomingMask,
