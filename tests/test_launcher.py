@@ -17,7 +17,7 @@ def makeNode(graph):
 
 @pytest.fixture
 def editor(app, monkeypatch):
-    """The editor of a node, with new shapes in its session file."""
+    """The editor of a node, with new shapes in its session file. Its messages are in `sent`."""
     nodes = {}
     graph = SimpleNamespace(node=nodes.get, nodes=nodes)
     nodes["Roto_1"] = makeNode(graph)
@@ -25,13 +25,17 @@ def editor(app, monkeypatch):
     monkeypatch.setattr(app, "activeProject", scene, raising=False)
     editor = Editor(nodes["Roto_1"])
     editor.sessionPath.write_text(json.dumps({"shapes": "new"}), "utf-8")
+    editor.sent = []
+    editor.write = editor.sent.append
     yield editor
     editor.folder.cleanup()
 
 
-def testSavePutsTheShapesInTheNode(editor):
+def testSavePutsTheShapesInTheNodeWithoutBlocking(editor):
     assert editor._save() is None
     assert editor.node.shapes.value == "new"
+    editor._checkNode()
+    assert editor.sent == []
 
 
 def testSaveMarksTheProjectAsModifiedWithoutAnUndoStep(app, editor):
@@ -49,6 +53,23 @@ def testSaveIsRefusedWhileTheNodeComputes(editor):
     assert editor.node.shapes.value == "old"
 
 
-def testSaveIsRefusedWithoutTheNode(editor):
+@pytest.mark.parametrize("name", ["input", "masksFolder"])
+def testChangedInputBlocksUntilItIsBack(editor, name):
+    attribute = getattr(editor.node, name)
+    before, attribute.value = attribute.value, ""
+    editor._checkNode()
+    editor._checkNode()
+    assert "have changed" in editor._save()
+    assert editor.node.shapes.value == "old"
+    attribute.value = before
+    editor._checkNode()
+    assert editor.sent == [b"blocked: The inputs of the node have changed.\n", b"unblocked\n"]
+
+
+def testDeletedNodeBlocksUntilItIsBack(editor):
     del editor.graph.nodes["Roto_1"]
+    editor._checkNode()
     assert "no longer in the scene" in editor._save()
+    editor.graph.nodes["Roto_1"] = makeNode(editor.graph)  # An undo makes another object.
+    editor._checkNode()
+    assert editor.sent == [b"blocked: The node is no longer in the scene.\n", b"unblocked\n"]

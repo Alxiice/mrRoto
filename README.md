@@ -29,6 +29,9 @@ mrRoto needs Meshroom with AliceVision, Python 3.10 to 3.12, and [uv](https://do
 2. Click **Edit Shapes** to open the editor.
 3. Click **Save to Meshroom** to put the shapes in the node.
 
+If the node is deleted or its inputs change while the editor is open, the editor is blocked.
+Undo the change to continue, or close the editor and open it again.
+
 | Action | Control |
 |---|---|
 | Previous or next image | Left and right arrows, or drag in the timeline |

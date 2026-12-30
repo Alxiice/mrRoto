@@ -30,6 +30,7 @@ class Backend(QObject):
 
     frameChanged = Signal()
     saveStatusChanged = Signal()
+    blockReasonChanged = Signal()
 
     def __init__(self, session, views):
         super().__init__()
@@ -38,8 +39,10 @@ class Backend(QObject):
         self._views = {view.frame: view for view in views}
         self._imageSize = QSize(views[0].width, views[0].height)
         self._saveStatus = ""
+        self._blockReason = ""
         session.saved.connect(lambda: self._setSaveStatus("Saved"))
         session.refused.connect(lambda reason: self._setSaveStatus(f"Not saved: {reason}"))
+        session.blocked.connect(self._setBlockReason)
         self.showFrame(views[0].frame)
 
     @Slot(int)
@@ -82,6 +85,10 @@ class Backend(QObject):
         self._saveStatus = status
         self.saveStatusChanged.emit()
 
+    def _setBlockReason(self, reason):
+        self._blockReason = reason
+        self.blockReasonChanged.emit()
+
     nodeLabel = Property(str, lambda self: self._session.nodeLabel, constant=True)
     frames = Property(list, lambda self: list(self._views), constant=True)
     imageSize = Property(QSize, lambda self: self._imageSize, constant=True)
@@ -92,3 +99,4 @@ class Backend(QObject):
     hasMask = Property(bool, lambda self: self.imageProvider.mask is not None,
                        notify=frameChanged)
     saveStatus = Property(str, lambda self: self._saveStatus, notify=saveStatusChanged)
+    blockReason = Property(str, lambda self: self._blockReason, notify=blockReasonChanged)

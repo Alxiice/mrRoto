@@ -8,7 +8,7 @@ import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from PySide6.QtCore import QCoreApplication, QProcess, QProcessEnvironment
+from PySide6.QtCore import QCoreApplication, QProcess, QProcessEnvironment, QTimer
 
 _editors = []  # The open editors.
 
@@ -42,10 +42,16 @@ class Editor(QProcess):
         super().__init__(QCoreApplication.instance())
         self.node = node
         self.graph = node.graph
+        self.inputs = self._readInputs(node)
+        self.problem = None  # Why the editor is blocked, if it is.
         self.folder = TemporaryDirectory(prefix="mrRoto_")
         self.sessionPath = Path(self.folder.name, "session.json")
         self.readyReadStandardOutput.connect(self._readMessages)
         self.finished.connect(self._onFinished)
+        # No single signal covers a changed link, a deleted node, an undo and another scene.
+        timer = QTimer(self, interval=500)
+        timer.timeout.connect(self._checkNode)
+        self.started.connect(timer.start)
 
     def launch(self):
         """Write the session file and start the process."""
@@ -76,6 +82,26 @@ class Editor(QProcess):
         scene = QCoreApplication.instance().activeProject
         return scene.graph.node(self.node.getName()) if scene.graph is self.graph else None
 
+    def _readInputs(self, node):
+        """Return the paths that the editor shows. They change with the nodes that write them."""
+        return node.input.value, node.masksFolder.value
+
+    def _findProblem(self):
+        """Return why the editor no longer matches its node, or None."""
+        node = self.findNode()
+        if node is None:
+            return "The node is no longer in the scene."
+        if self._readInputs(node) != self.inputs:
+            return "The inputs of the node have changed."
+        return None
+
+    def _checkNode(self):
+        """Block the editor when it no longer matches its node, and free it when it does again."""
+        problem = self._findProblem()
+        if problem != self.problem:
+            self.problem = problem
+            self.write(f"blocked: {problem}\n".encode() if problem else b"unblocked\n")
+
     def bringForward(self):
         """Show the window of the editor above the others."""
         if sys.platform == "win32":
@@ -92,9 +118,10 @@ class Editor(QProcess):
 
     def _save(self):
         """Put the shapes of the session file in the node. Return the problem, if any."""
+        problem = self._findProblem()
+        if problem:
+            return problem
         node = self.findNode()
-        if node is None:
-            return "the node is no longer in the scene"
         if node.locked:
             return "the node is computing"
         shapes = json.loads(self.sessionPath.read_text("utf-8"))["shapes"]

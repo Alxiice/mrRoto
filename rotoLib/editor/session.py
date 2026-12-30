@@ -3,7 +3,8 @@
 A session file holds the shapes and the paths. Standard input and output carry short messages:
 
 - editor to Meshroom: `saved`, when the shapes are in the file.
-- Meshroom to editor: `ok` or `refused: reason` after a save, `show` to bring the window forward.
+- Meshroom to editor: `ok` or `refused: reason` after a save, `show` to bring the window forward,
+  `blocked: reason` when the node no longer matches the editor, `unblocked` when it does again.
 """
 import json
 import os
@@ -16,6 +17,7 @@ from PySide6.QtCore import QObject, Signal
 from rotoLib.shapes import fromJson, toJson
 
 REFUSED = "refused: "
+BLOCKED = "blocked: "
 
 
 class Session(QObject):
@@ -24,6 +26,7 @@ class Session(QObject):
     saved = Signal()
     refused = Signal(str)  # With the reason.
     shown = Signal()
+    blocked = Signal(str)  # With the reason, or an empty text when the editor is free again.
 
     def __init__(self, path):
         super().__init__()
@@ -53,6 +56,10 @@ class Session(QObject):
             self.shown.emit()
         elif message.startswith(REFUSED):
             self.refused.emit(message.removeprefix(REFUSED))
+        elif message.startswith(BLOCKED):
+            self.blocked.emit(message.removeprefix(BLOCKED))
+        elif message == "unblocked":
+            self.blocked.emit("")
 
     def _readMessages(self):
         # Reading sys.stdin would keep it locked, and Python could not exit.

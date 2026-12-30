@@ -168,6 +168,26 @@ def testMissingFilesAreNamed(editor):
     assert editor.colors() == [(22, 24, 26)] * 2
 
 
+def testBlockedEditorIgnoresTheUser(editor, capsys):
+    dialog = editor.find("blockDialog")
+    editor.session.receive("blocked: The inputs of the node have changed.")
+    QTest.qWait(300)  # The dialog opens with an animation.
+    assert dialog.property("visible")
+    editor.press(Qt.Key_Right)
+    editor.press(Qt.Key_S, Qt.ControlModifier)
+    editor.press(Qt.Key_Escape)
+    QTest.mouseClick(editor.window, Qt.LeftButton, pos=editor.toWindow(editor.find("bar"), 300, 10))
+    assert dialog.property("visible")
+    assert editor.backend.frame == 1001
+    assert capsys.readouterr().out == ""
+
+    editor.session.receive("unblocked")
+    QTest.qWait(300)
+    assert not dialog.property("visible")
+    editor.press(Qt.Key_Right)
+    assert editor.backend.frame == 1002
+
+
 def testSaveShowsTheAnswerOfMeshroom(editor, capsys):
     editor.press(Qt.Key_S, Qt.ControlModifier)
     assert capsys.readouterr().out == "saved\n"

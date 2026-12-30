@@ -49,4 +49,24 @@ ApplicationWindow {
     footer: FrameBar {
         backend: root.backend
     }
+
+    // A modal dialog also blocks the shortcuts of the window.
+    Dialog {
+        objectName: "blockDialog"
+        anchors.centerIn: parent
+        width: 440
+        title: "The editor is blocked"
+        modal: true
+        closePolicy: Popup.NoAutoClose
+        visible: root.backend.blockReason !== ""
+        standardButtons: Dialog.Close
+        onRejected: root.close()
+
+        Label {
+            width: parent.width
+            wrapMode: Text.Wrap
+            text: `${root.backend.blockReason}\n\nUndo the change in Meshroom to continue, or `
+                + "close this window and click Edit Shapes again. Closing loses unsaved shapes."
+        }
+    }
 }
