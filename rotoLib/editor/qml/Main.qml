@@ -13,6 +13,7 @@ ApplicationWindow {
 
     property string tool: "Select"
     property bool outlinesHidden: false
+    property bool canLoseShapes: false  // True when the user accepts it.
 
     title: `${backend.nodeLabel} - mrRoto`
     width: 1280
@@ -20,6 +21,18 @@ ApplicationWindow {
     minimumWidth: viewBar.minimumWidth
     minimumHeight: 440
     visible: true
+
+    onClosing: close => {
+        close.accepted = canLoseShapes || !backend.isUnsaved
+        if (!close.accepted)
+            closeDialog.open()
+    }
+
+    /// Close the window without asking.
+    function closeWithoutSaving() {
+        canLoseShapes = true
+        close()
+    }
 
     // The dark colors of Meshroom.
     palette {
@@ -94,13 +107,30 @@ ApplicationWindow {
         closePolicy: Popup.NoAutoClose
         visible: root.backend.blockReason !== ""
         standardButtons: Dialog.Close
-        onRejected: root.close()
+        onRejected: root.closeWithoutSaving()
 
         Label {
             width: parent.width
             wrapMode: Text.Wrap
             text: `${root.backend.blockReason}\n\nUndo the change in Meshroom to continue, or `
                 + "close this window and click Edit Shapes again. Closing loses unsaved shapes."
+        }
+    }
+
+    Dialog {
+        id: closeDialog
+        objectName: "closeDialog"
+        anchors.centerIn: parent
+        width: 440
+        title: "Close without saving?"
+        modal: true
+        standardButtons: Dialog.Discard | Dialog.Cancel
+        onDiscarded: root.closeWithoutSaving()
+
+        Label {
+            width: parent.width
+            wrapMode: Text.Wrap
+            text: "The last changes are not in the node of Meshroom. Closing loses them."
         }
     }
 }

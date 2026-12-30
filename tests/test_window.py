@@ -609,3 +609,32 @@ def testFailedSaveIsShownAndCanBeRetried(editor, capsys):
     editor.press(Qt.Key_S, Qt.ControlModifier)
     assert editor.backend.saveStatus == "Saving..."
     assert capsys.readouterr().out == "saved\n"
+
+
+def testClosingAsksBeforeLosingChanges(editor):
+    dialog = editor.find("closeDialog")
+    editor.setShapes(makeBox(0, 0, 10, 10))
+    editor.window.close()
+    QTest.qWait(300)  # The dialog opens with an animation.
+    assert editor.window.isVisible() and dialog.property("visible")
+    editor.press(Qt.Key_Escape)
+    QTest.qWait(300)
+    assert editor.window.isVisible() and not dialog.property("visible")
+    editor.window.close()
+    dialog.discarded.emit()
+    assert not editor.window.isVisible()
+
+
+def testClosingDoesNotAskWhenNothingIsLost(editor):
+    editor.setShapes(makeBox(0, 0, 10, 10))
+    editor.backend.save()
+    editor.session.receive("ok")
+    editor.window.close()
+    assert not editor.window.isVisible()
+
+
+def testBlockedEditorClosesWithoutAsking(editor):
+    editor.setShapes(makeBox(0, 0, 10, 10))
+    editor.session.receive("blocked: The inputs of the node have changed.")
+    editor.find("blockDialog").rejected.emit()
+    assert not editor.window.isVisible()
