@@ -57,7 +57,7 @@ changed.
         ),
         desc.PushButtonParam(
             name="editShapes",
-            label="Edit Shapes",
+            label="\ue3c9 Edit Shapes",  # The pen of Material Icons, a font of Meshroom.
             description="Open the editor. The input and the masks must be computed.",
         ),
         RotoShapesParam(
