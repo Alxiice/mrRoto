@@ -95,3 +95,49 @@ def testBsplineIsDrawnExactlyByItsBezier():
             expected = ((1 - t) ** 3 * a + (3 * t ** 3 - 6 * t ** 2 + 4) * b
                         + (-3 * t ** 3 + 3 * t ** 2 + 3 * t + 1) * c + t ** 3 * d) / 6
             assert drawSide(outline, index, t)[0] == pytest.approx(expected)
+
+
+def makeCurvedShape():
+    """Return a shape of five random points, with a bezier key between two smooth ones."""
+    random = np.random.default_rng(1)
+
+    def values():
+        return random.uniform(-50, 50, (5, 6))
+
+    middle = Key(values(), BEZIER, Handle(3, values()), Handle(4, values()))
+    return Shape("curved", Curve({0: Key(values()), 10: middle, 20: Key(values())}))
+
+
+@pytest.mark.parametrize("index", [0, 2, 4])  # 4 is the side that closes the shape.
+def testAddingAPointKeepsTheOutlineAtEveryFrame(index):
+    original, split = makeCurvedShape(), makeCurvedShape()
+    split.addPoint(index, 0.3)
+    positions = np.linspace(0, 1, 6)
+    for frame in (0, 4, 10, 13, 20):
+        before, after = original.outlineAt(frame), split.outlineAt(frame)
+        assert len(after) == 6
+        assert drawSide(after, index, positions) == pytest.approx(
+            drawSide(before, index, 0.3 * positions))
+        assert drawSide(after, index + 1, positions) == pytest.approx(
+            drawSide(before, index, 0.3 + 0.7 * positions))
+
+
+def testAddingAPointToABspline():
+    shape = Shape("spline", Curve({0: Key(TRIANGLE), 9: Key(TRIANGLE + 5)}), kind="bspline")
+    shape.addPoint(2, 0.5)  # Between the last point and the first one.
+    assert shape.path.keys[0].values[3] == pytest.approx([0, 30])
+    assert shape.path.keys[9].values[3] == pytest.approx([5, 35])
+
+
+def testDeletingPointsChangesAllTheKeys():
+    original, shape = makeCurvedShape(), makeCurvedShape()
+    shape.deletePoints([1, 3])
+    for frame in (0, 4, 10, 13, 20):
+        assert shape.outlineAt(frame) == pytest.approx(original.outlineAt(frame)[[0, 2, 4]])
+
+
+def testThreePointsAlwaysRemain():
+    shape = makeCurvedShape()
+    with pytest.raises(ValueError, match="at least 3 points"):
+        shape.deletePoints([0, 1, 2])
+    assert len(shape.outlineAt(0)) == 5

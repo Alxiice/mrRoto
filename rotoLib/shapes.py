@@ -41,6 +41,33 @@ class Shape:
         points = self.path.valueAt(frame)
         return bsplineToBezier(points) if self.kind == "bspline" else points
 
+    def addPoint(self, index, position):
+        """Add a point after another one, in all the keys.
+
+        The position goes from 0, at the point of this index, to 1, at the next point.
+        On a bezier shape, the outline does not change.
+        """
+        split = _splitBspline if self.kind == "bspline" else _splitBezier
+        self._changePoints(lambda points: split(points, index, position))
+
+    def deletePoints(self, indices):
+        """Delete points in all the keys."""
+        if self.pointCount - len(set(indices)) < MIN_POINTS:
+            raise ValueError(f"a shape needs at least {MIN_POINTS} points")
+        self._changePoints(lambda points: np.delete(points, indices, axis=0))
+
+    def _changePoints(self, change):
+        """Apply a change to the points of all the keys, and to the slopes of their handles.
+
+        The change must only mix and scale the points, without adding a constant. The same change
+        then suits the slopes, and the frames between the keys follow.
+        """
+        for key in self.path.keys.values():
+            key.values = change(key.values)
+            for handle in (key.handleIn, key.handleOut):
+                if handle:
+                    handle.slopes = change(handle.slopes)
+
 
 @dataclass
 class RotoData:
@@ -54,6 +81,34 @@ def bsplineToBezier(points):
     before, after = np.roll(points, 1, axis=0), np.roll(points, -1, axis=0)
     tangents = (after - before) / 6
     return np.hstack([(before + 4 * points + after) / 6, -tangents, tangents])
+
+
+def _splitBspline(points, index, position):
+    """Return the points with a new one, on the straight line between two neighbours."""
+    following = (index + 1) % len(points)
+    added = _mix(points[index], points[following], position)
+    return np.insert(points, index + 1, added, axis=0)
+
+
+def _splitBezier(points, index, position):
+    """Return the points with a new one on the outline, which keeps its form (De Casteljau)."""
+    following = (index + 1) % len(points)
+    a, d = points[index, :2], points[following, :2]
+    b, c = a + points[index, 4:], d + points[following, 2:4]
+
+    ab, bc, cd = _mix(a, b, position), _mix(b, c, position), _mix(c, d, position)
+    abc, bcd = _mix(ab, bc, position), _mix(bc, cd, position)
+    added = _mix(abc, bcd, position)
+
+    points = points.copy()
+    points[index, 4:] = ab - a
+    points[following, 2:4] = cd - d
+    return np.insert(points, index + 1, np.hstack([added, abc - added, bcd - added]), axis=0)
+
+
+def _mix(first, second, position):
+    """Return the value between two others, from 0 (first) to 1 (second)."""
+    return first + (second - first) * position
 
 
 def toJson(data):
