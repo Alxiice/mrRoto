@@ -34,6 +34,15 @@ class Editor:
     def press(self, key, modifier=Qt.NoModifier):
         QTest.keyClick(self.window, key, modifier)
 
+    def enter(self, name, text):
+        """Type a text in a box, then press Enter."""
+        box = self.find(name)
+        QTest.mouseClick(self.window, Qt.LeftButton, pos=self.toWindow(box, 10, 10))
+        QTest.qWait(1)
+        for character in text:
+            self.press(character)
+        self.press(Qt.Key_Return)
+
     def toWindow(self, item, x, y):
         """Return the position in the window of a point of an item."""
         return item.mapToScene(QPointF(x, y)).toPoint()
@@ -166,6 +175,27 @@ def testChoosingAFrameStopsThePlayback(editor):
     QTest.mouseClick(editor.window, Qt.LeftButton, pos=editor.toWindow(editor.find("bar"), 1, 10))
     QTest.qWait(150)
     assert editor.backend.frame == 1001
+
+
+@pytest.mark.parametrize("typed, frame", [
+    ("1003", 1003), ("1006", 1008), ("5", 1001), ("99999", 1011), ("", 1002)])
+def testFrameBoxShowsTheClosestImage(editor, typed, frame):
+    editor.backend.showFrame(1002)
+    editor.enter("frameBox", typed)
+    assert editor.backend.frame == frame
+    editor.press(Qt.Key_Escape)
+    assert editor.find("frameBox").property("text") == str(frame)
+
+
+def testFrameBoxStopsThePlayback(editor):
+    box = editor.find("frameBox")
+    editor.press(Qt.Key_Space)
+    editor.enter("frameBox", "1008")
+    QTest.qWait(150)
+    assert editor.backend.frame == 1008
+    # The keyboard is free again.
+    editor.press(Qt.Key_Right)
+    assert (editor.backend.frame, box.property("text")) == (1011, "1011")
 
 
 def testBlockedEditorDoesNotPlay(editor):

@@ -28,10 +28,10 @@ Item {
         return (frame - firstFrame) * frameWidth
     }
 
-    /// Return the frame closest to a position in the bar. Frames without an image are skipped.
-    function frameAt(x) {
+    /// Return the frame with an image that is the closest to a number.
+    function closestFrame(number) {
         return frames.reduce((best, frame) =>
-            Math.abs(toX(frame) - x) < Math.abs(toX(best) - x) ? frame : best)
+            Math.abs(frame - number) < Math.abs(best - number) ? frame : best)
     }
 
     /// Return the number of frames between two labels: 1, 2, 5, 10, 20, 50...
@@ -88,7 +88,7 @@ Item {
         onPositionChanged: mouse => choose(mouse.x)
 
         function choose(x) {
-            const frame = root.frameAt(x - bar.x)
+            const frame = root.closestFrame(root.firstFrame + (x - bar.x) / root.frameWidth)
             if (frame !== root.frame)
                 root.frameChosen(frame)
         }

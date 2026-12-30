@@ -63,10 +63,12 @@ ToolBar {
             onClicked: root.move(1)
         }
 
-        Label {
-            text: root.backend.frame
-            horizontalAlignment: Text.AlignHCenter
-            Layout.preferredWidth: 54
+        NumberBox {
+            objectName: "frameBox"
+            value: root.backend.frame
+            onEntered: value => root.choose(timeline.closestFrame(value))
+            onActiveFocusChanged: if (activeFocus) root.playing = false
+            Layout.preferredWidth: 60
         }
 
         Timeline {
