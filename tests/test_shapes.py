@@ -50,6 +50,11 @@ def testJsonKeepsEverything():
 
 def testEmptyTextGivesNoShapes():
     assert fromJson("") == RotoData(useIncomingMask=True, shapes=[])
+    assert toJson(fromJson("")) == ""
+
+
+def testIgnoredIncomingMaskIsSavedWithoutShapes():
+    assert fromJson(toJson(RotoData(useIncomingMask=False))).useIncomingMask is False
 
 
 @pytest.mark.parametrize("change, message", [

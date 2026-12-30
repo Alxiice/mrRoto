@@ -32,6 +32,7 @@ class Session(QObject):
         super().__init__()
         self.path = Path(path)
         content = json.loads(self.path.read_text("utf-8"))
+        self._content = content
         self.nodeLabel = content["nodeLabel"]
         self.sfmData = content["sfmData"]
         self.masksFolder = content["masksFolder"]
@@ -43,9 +44,9 @@ class Session(QObject):
 
     def save(self):
         """Send the shapes to Meshroom. The answer comes later, as a signal."""
-        content = json.loads(self.path.read_text("utf-8"))
-        content["shapes"] = toJson(self.data)
-        self.path.write_text(json.dumps(content), "utf-8")
+        # The file is not read again: a failed save can leave it empty.
+        self._content["shapes"] = toJson(self.data)
+        self.path.write_text(json.dumps(self._content), "utf-8")
         print("saved", flush=True)
 
     def receive(self, message):
