@@ -10,7 +10,7 @@ ToolButton {
 
     required property string description
     property string shortcut
-    readonly property color textColor: highlighted ? "#ffffff" : "#c8c8c8"
+    readonly property color textColor: highlighted ? Colors.brightText : Colors.text
 
     focusPolicy: Qt.ClickFocus  // Takes the keyboard back from the text boxes.
     implicitHeight: 28

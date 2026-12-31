@@ -23,15 +23,15 @@ ApplicationWindow {
     // The dark colors of Meshroom.
     palette {
         window: "#323437"
-        windowText: "#c8c8c8"
+        windowText: Colors.text
         base: "#212325"
-        text: "#c8c8c8"
+        text: Colors.text
         button: "#3a3c3f"
-        buttonText: "#c8c8c8"
+        buttonText: Colors.text
         highlight: "#2a82da"
-        highlightedText: "#ffffff"
+        highlightedText: Colors.brightText
         toolTipBase: "#212325"
-        toolTipText: "#c8c8c8"
+        toolTipText: Colors.text
     }
 
     header: ViewBar {
