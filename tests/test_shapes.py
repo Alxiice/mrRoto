@@ -5,7 +5,8 @@ import numpy as np
 import pytest
 
 from rotoLib.curves import BEZIER, CONSTANT, LINEAR, SMOOTH, Curve, Handle, Key
-from rotoLib.shapes import RotoData, Shape, bsplineToBezier, fromJson, movePoints, toJson
+from rotoLib.shapes import (RotoData, Shape, bsplineToBezier, fromJson, moveControlPoint,
+                            movePoints, toJson)
 
 TRIANGLE = np.array([[0.0, 0.0], [90.0, 0.0], [0.0, 60.0]])
 
@@ -157,6 +158,36 @@ def testMovingPointsKeepsTheirTangents(size):
     assert (moved[:, :2] == points[:, :2] + [10, 20]).all()
     assert (moved[:, 2:] == points[:, 2:]).all()
     assert points[0, 0] == 0
+
+
+def testOnlySomePointsMove():
+    moved = movePoints(np.zeros((4, 6)), 1, 2, [0, 3])
+    assert moved[:, :2].tolist() == [[1, 2], [0, 0], [0, 0], [1, 2]]
+
+
+@pytest.mark.parametrize("opposite, alone, expected", [
+    ((-20, 0), False, (0, -20)),  # A smooth point: the opposite one turns, with its own length.
+    ((-20, 1), False, (0, -20.025)),  # Nearly smooth.
+    ((-20, 0), True, (-20, 0)),
+    ((-20, 9), False, (-20, 9)),  # An angle.
+    ((-20, 2), False, (-20, 2)),  # A small angle.
+    ((0, 0), False, (0, 0)),
+])
+def testMovingAControlPoint(opposite, alone, expected):
+    points = np.zeros((3, 6))
+    points[1] = [5, 5, *opposite, 10, 0]
+    moved = moveControlPoint(points, 1, 4, -10, 7, alone)
+    assert moved[1] == pytest.approx([5, 5, *expected, 0, 7], abs=0.001)
+    assert (moved[[0, 2]] == 0).all()
+    swapped = moveControlPoint(points[:, [0, 1, 4, 5, 2, 3]], 1, 2, -10, 7, alone)
+    assert (swapped[:, [0, 1, 4, 5, 2, 3]] == moved).all()
+    assert points[1, 4] == 10
+
+
+def testControlPointOnItsPoint():
+    points = np.zeros((3, 6))
+    points[1] = [5, 5, -20, 0, 10, 0]
+    assert moveControlPoint(points, 1, 4, -10, 0)[1].tolist() == [5, 5, -20, 0, 0, 0]
 
 
 def testKeysAreSetAndDeletedInACopy():

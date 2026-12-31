@@ -109,10 +109,29 @@ class RotoData:
     shapes: list[Shape] = field(default_factory=list)
 
 
-def movePoints(points: np.ndarray, x: float, y: float) -> np.ndarray:
-    """Return the points moved by a distance in pixels."""
+def movePoints(points: np.ndarray, x: float, y: float,
+               indices: list[int] | slice = slice(None)) -> np.ndarray:
+    """Return the points with some of them moved by a distance in pixels, or all of them."""
     points = points.copy()
-    points[:, :2] += (x, y)  # The tangents are relative to the points.
+    points[indices, :2] += (x, y)  # The tangents are relative to the points.
+    return points
+
+
+def moveControlPoint(points: np.ndarray, index: int, column: int, x: float, y: float,
+                     alone: bool = False) -> np.ndarray:
+    """Return the bezier points with a control point moved by a distance in pixels.
+
+    The column is 2 for the incoming control point, and 4 for the outgoing one. On a smooth point,
+    the opposite one turns with it, unless it must move alone.
+    """
+    points = points.copy()
+    moved, opposite = points[index, column:column + 2], points[index, 6 - column:8 - column]
+    lengths = np.hypot(*moved) * np.hypot(*opposite)
+    # Between two keys, the control points of a smooth point are not always perfectly aligned.
+    isSmooth = moved @ -opposite > 0.998 * lengths
+    moved += (x, y)
+    if isSmooth and not alone and moved.any():
+        opposite[:] = -moved * np.hypot(*opposite) / np.hypot(*moved)
     return points
 
 
