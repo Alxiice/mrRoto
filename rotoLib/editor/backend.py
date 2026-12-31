@@ -1,35 +1,43 @@
 """Data and actions of the editor. The interface is in the qml folder."""
+import numpy as np
 from PySide6.QtCore import Property, QObject, QSize, Signal, Slot
 from PySide6.QtQuick import QQuickImageProvider
 
 from rotoLib.editor.display import imageToScreen, maskToMatte, maskToTint, readImage
+from rotoLib.editor.shapeEditor import ShapeEditor
+from rotoLib.rasterizer import drawMask
 from rotoLib.sequence import findMask, readMask
 
 
 class ImageProvider(QQuickImageProvider):
     """Gives the current image and its mask to QML.
 
-    The addresses are `plate/<frame>/<gain>/<gamma>`, `matte/<frame>` and `tint/<frame>`. The
-    frame is there because QML reads an image again only when its address changes.
+    The addresses are `plate/<frame>/<gain>/<gamma>`, `incoming/<version>`, `matte/<version>` and
+    `tint/<version>`. The frame and the version of the mask are there because QML reads an image
+    again only when its address changes.
     """
 
     def __init__(self):
         super().__init__(QQuickImageProvider.Image)
-        self.image = None
-        self.mask = None
+        self.image = None     # None if it cannot be read.
+        self.incoming = None  # The incoming mask, black if there is none.
+        self.mask = None      # The incoming mask corrected by the shapes, like in the node.
 
     def requestImage(self, address, size, requestedSize):
         kind, _, *settings = address.split("/")
         if kind == "plate":
             gain, gamma = map(float, settings)
             return imageToScreen(self.image, gain, gamma)
-        return maskToMatte(self.mask) if kind == "matte" else maskToTint(self.mask)
+        if kind == "tint":
+            return maskToTint(self.mask)
+        return maskToMatte(self.incoming if kind == "incoming" else self.mask)
 
 
 class Backend(QObject):
     """Gives the sequence of a session to QML, one frame at a time."""
 
     frameChanged = Signal()
+    maskChanged = Signal()
     saveStatusChanged = Signal()
     blockReasonChanged = Signal()
 
@@ -39,9 +47,13 @@ class Backend(QObject):
         self._session = session
         self._views = {view.frame: view for view in views}
         self._imageSize = QSize(views[0].width, views[0].height)
+        self._maskVersion = 0
         self._saveStatus = ""
         self._blockReason = ""
-        session.saved.connect(lambda: self._setSaveStatus("Saved"))
+        self._shapes = ShapeEditor(session.data)
+        self._savedData = self._sentData = session.data
+        self._shapes.dataChanged.connect(self._onShapesChanged)
+        session.saved.connect(self._onSaved)
         session.refused.connect(lambda reason: self._setSaveStatus(f"Not saved: {reason}"))
         session.blocked.connect(self._setBlockReason)
         self.showFrame(views[0].frame)
@@ -52,20 +64,23 @@ class Backend(QObject):
         view = self._views[frame]
         folder = self._session.masksFolder
         maskPath = findMask(folder, view) if folder else None
-        problems = [] if maskPath else ["No mask for this image."]
-        image = mask = None
+        problems = ["No mask for this image: it starts black."] if folder and not maskPath else []
+        image = None
+        incoming = np.zeros((view.height, view.width), np.float32)
         try:
             image = readImage(view)
         except (OSError, ValueError) as error:
             problems.append(str(error))
         try:
-            mask = readMask(maskPath, view) if maskPath else None
+            if maskPath:
+                incoming = readMask(maskPath, view)
         except (OSError, ValueError) as error:
             problems.append(str(error))
         self.imageProvider.image = image
-        self.imageProvider.mask = mask
+        self.imageProvider.incoming = incoming
         self._frame = frame
         self._message = "\n".join(problems)
+        self._drawMask()
         self.frameChanged.emit()
 
     @Slot(int)
@@ -76,21 +91,47 @@ class Backend(QObject):
         if 0 <= index < len(frames):
             self.showFrame(frames[index])
 
-    @Slot(int, int, bool, result=list)
-    def pixelAt(self, x, y, inMask):
-        """Return the red, green and blue values of a pixel, in the image or in the mask."""
-        if inMask:
-            return [float(self.imageProvider.mask[y, x])] * 3
-        return self.imageProvider.image[y, x].tolist()
+    @Slot(int, int, str, result=list)
+    def pixelAt(self, x, y, mode):
+        """Return the red, green and blue values of a pixel, in what this display mode shows."""
+        provider = self.imageProvider
+        masks = {"Matte": provider.mask, "Incoming": provider.incoming}
+        if mode in masks:
+            return [float(masks[mode][y, x])] * 3
+        return provider.image[y, x].tolist()
 
     @Slot()
     def save(self):
         """Send the shapes to Meshroom."""
         self._setSaveStatus("Saving...")
+        self._session.data = self._sentData = self._shapes.data
         try:
             self._session.save()
         except OSError as error:
             self._setSaveStatus(f"Not saved: {error.strerror}")
+
+    def _drawMask(self):
+        """Correct the incoming mask of the current frame with the shapes."""
+        self.imageProvider.mask = drawMask(self._shapes.data, self._frame,
+                                           self.imageProvider.incoming)
+        self._maskVersion += 1
+        self.maskChanged.emit()
+
+    def _onShapesChanged(self):
+        self._drawMask()
+        self._showIfSaved()
+
+    def _onSaved(self):
+        # The shapes may have changed since they were sent.
+        self._savedData = self._sentData
+        self._showIfSaved()
+
+    def _showIfSaved(self):
+        self._setSaveStatus("Unsaved changes" if self._isUnsaved() else "Saved")
+
+    def _isUnsaved(self):
+        """Return True if the node does not have the current shapes."""
+        return self._shapes.data is not self._savedData
 
     def _setSaveStatus(self, status):
         self._saveStatus = status
@@ -107,7 +148,8 @@ class Backend(QObject):
     message = Property(str, lambda self: self._message, notify=frameChanged)
     hasImage = Property(bool, lambda self: self.imageProvider.image is not None,
                         notify=frameChanged)
-    hasMask = Property(bool, lambda self: self.imageProvider.mask is not None,
-                       notify=frameChanged)
+    maskVersion = Property(int, lambda self: self._maskVersion, notify=maskChanged)
+    shapes = Property(QObject, lambda self: self._shapes, constant=True)
     saveStatus = Property(str, lambda self: self._saveStatus, notify=saveStatusChanged)
+    isUnsaved = Property(bool, _isUnsaved, notify=saveStatusChanged)
     blockReason = Property(str, lambda self: self._blockReason, notify=blockReasonChanged)

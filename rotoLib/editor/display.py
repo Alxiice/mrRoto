@@ -64,6 +64,16 @@ def maskToTint(mask):
     return tint.convertToFormat(QImage.Format_ARGB32_Premultiplied)
 
 
+def outlineToSvg(outline):
+    """Return the bezier points of a closed outline as an SVG path, which QML draws."""
+    points = outline[:, :2]
+    ends = np.roll(outline, -1, axis=0)
+    curves = np.hstack([points + outline[:, 4:], ends[:, :2] + ends[:, 2:4], ends[:, :2]])
+    x, y = points[0]
+    return f"M{x:.3f} {y:.3f}" + "".join(
+        "C" + " ".join(f"{number:.3f}" for number in curve) for curve in curves) + "Z"
+
+
 def _linearToSrgb(values):
     """Return the sRGB colors of linear values, from 0 to 255."""
     return np.round(255 * np.where(

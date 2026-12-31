@@ -29,11 +29,11 @@ class Roto(desc.Node):
     """
 Draw, animate and correct masks by hand.
 
-The node reads the masks of an image sequence, and writes them in a new folder that other nodes can
-use in the same way. Images without a mask get a black one.
+The node reads the masks of an image sequence, corrects them with the shapes of the editor, and
+writes them in a new folder that other nodes can use in the same way. Images without a mask start
+black.
 
-The editor shows the images and their masks. It cannot draw shapes yet, so the masks are not
-changed.
+The masks only have black and white pixels. A gray pixel becomes white from 50%.
 """
 
     size = avpar.DynamicViewsSize("input")
@@ -93,14 +93,18 @@ changed.
     def processChunk(self, chunk):
         """Write the masks of one block of images."""
         import numpy as np
-        from rotoLib.sequence import findMask, loadViews, readMask, writeMask
+        from rotoLib.rasterizer import drawMask
+        from rotoLib.sequence import checkSequence, findMask, loadViews, readMask, writeMask
+        from rotoLib.shapes import fromJson
 
         node = chunk.node
-        masksFolder = node.masksFolder.value
+        data = fromJson(node.shapes.value)
+        masksFolder = node.masksFolder.value if data.useIncomingMask else ""
         if masksFolder and not Path(masksFolder).is_dir():
             raise FileNotFoundError(f"The masks folder '{masksFolder}' does not exist.")
 
         views = loadViews(node.input.value)
+        checkSequence(views)
         for view in views[chunk.range.start:chunk.range.end]:
             maskPath = findMask(masksFolder, view) if masksFolder else None
             if maskPath:
@@ -109,4 +113,5 @@ changed.
                 mask = np.zeros((view.height, view.width), np.float32)
                 if masksFolder:
                     logger.warning(f"No mask for '{view.path.name}': it starts black.")
-            writeMask(Path(node.output.value, view.path.stem + ".exr"), mask)
+            writeMask(Path(node.output.value, view.path.stem + ".exr"),
+                      drawMask(data, view.frame, mask))

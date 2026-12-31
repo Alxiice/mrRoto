@@ -1,5 +1,6 @@
 """Tests of the editor window, used with the mouse and the keyboard."""
 import json
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -11,6 +12,8 @@ from rotoLib.editor.display import imageToScreen
 from rotoLib.editor.session import Session
 from rotoLib.editor.window import openWindow
 from rotoLib.sequence import View, writeMask
+from rotoLib.shapes import RotoData, fromJson
+from test_rasterizer import makeBox
 
 FRAMES = (1001, 1002, 1003, 1008, 1011)
 
@@ -35,8 +38,26 @@ class Editor:
     def press(self, key, modifier=Qt.NoModifier):
         QTest.keyClick(self.window, key, modifier)
 
+    def setShapes(self, *shapes):
+        """Replace the shapes."""
+        self.backend.shapes._change(RotoData(shapes=list(shapes)))
+
+    def savedText(self):
+        """Return the shapes of the session file, which Meshroom reads."""
+        return json.loads(self.session.path.read_text("utf-8"))["shapes"]
+
     def click(self, item, x, y):
         QTest.mouseClick(self.window, Qt.LeftButton, pos=self.toWindow(item, x, y))
+
+    def drag(self, *points):
+        """Drag the left button through points of the image, then return without releasing it."""
+        first, *others = [self.toWindow(self.content, x, y) for x, y in points]
+        QTest.mousePress(self.window, Qt.LeftButton, pos=first)
+        for position in others:
+            QTest.mouseMove(self.window, position)
+
+    def release(self, x, y):
+        QTest.mouseRelease(self.window, Qt.LeftButton, pos=self.toWindow(self.content, x, y))
 
     def enter(self, name, text):
         """Type a text in a box, then press Enter."""
@@ -332,11 +353,38 @@ def testSingleImage(editor):
 def testMissingFilesAreNamed(editor):
     view = editor.views[1]
     view.path.unlink()
-    editor.session.masksFolder = ""
+    Path(editor.session.masksFolder, f"image.{view.frame}.exr").unlink()
     editor.backend.showFrame(view.frame)
     message = editor.find("message").property("text")
     assert "No mask" in message and view.path.name in message
     assert editor.colors() == [(22, 24, 26)] * 2
+
+
+def testWithoutAFolderTheMaskStartsBlack(editor):
+    editor.session.masksFolder = ""
+    editor.backend.showFrame(1002)
+    assert not editor.find("message").property("visible")
+    editor.press(Qt.Key_2)
+    assert editor.colors() == [(0, 0, 0)] * 2
+
+
+def testShapesChangeTheMaskOnTheScreen(editor):
+    add, subtract = makeBox(32, 0, 64, 48), makeBox(0, 0, 32, 48, operation="subtract")
+    editor.setShapes(add, subtract)
+    editor.press(Qt.Key_2)
+    QTest.mouseMove(editor.window, editor.toWindow(editor.content, 48, 24))
+    assert editor.colors() == [(0, 0, 0), (255, 255, 255)]
+    assert readPixel(editor)[2:] == ["1.000"] * 3
+    editor.press(Qt.Key_3)  # The incoming mask does not change.
+    assert editor.colors() == [(255, 255, 255), (0, 0, 0)]
+    assert readPixel(editor)[2:] == ["0.000"] * 3
+    editor.press(Qt.Key_2)
+    editor.setShapes(subtract)
+    assert editor.colors() == [(0, 0, 0)] * 2
+    assert readPixel(editor)[2:] == ["0.000"] * 3
+    editor.press(Qt.Key_Right)
+    editor.setShapes(add, subtract)
+    assert editor.colors() == [(0, 0, 0), (255, 255, 255)]
 
 
 def testBlockedEditorIgnoresTheUser(editor, capsys):
@@ -367,6 +415,69 @@ def testSaveShowsTheAnswerOfMeshroom(editor, capsys):
     assert editor.backend.saveStatus == "Saved"
     editor.session.receive("refused: the node is computing")
     assert editor.backend.saveStatus == "Not saved: the node is computing"
+
+
+def testDrawingARectangle(editor):
+    editor.press(Qt.Key_2)
+    editor.press(Qt.Key_Right)
+    editor.press(Qt.Key_R)
+    editor.drag((60.5, 40.5), (50, 30), (40.5, 10.5))  # From the bottom right corner.
+    assert editor.colors()[1] == (0, 0, 0)  # Added when the button is released.
+    assert readPixel(editor)[:2] == ["40", "10"]
+    editor.release(40.5, 10.5)
+    assert editor.colors()[1] == (255, 255, 255)
+    shape, = editor.backend.shapes.data.shapes
+    assert (shape.name, list(shape.path.keys)) == ("Rectangle 1", [1002])
+    corners = shape.outlineAt(1002)[:, :2]
+    assert corners.min(axis=0) == pytest.approx([40.5, 10.5], abs=0.1)
+    assert corners.max(axis=0) == pytest.approx([60.5, 40.5], abs=0.1)
+    # The Select tool is back.
+    editor.drag((45, 20), (55, 30))
+    editor.release(55, 30)
+    assert len(editor.backend.shapes.data.shapes) == 1
+
+
+def testDrawingFromOutsideOfTheImage(editor):
+    editor.press(Qt.Key_R)
+    editor.drag((-2, 5), (66, 45))
+    editor.release(66, 45)
+    assert [shape.name for shape in editor.backend.shapes.data.shapes] == ["Rectangle 1"]
+
+
+def testCreatingTestShapes(editor):
+    editor.click(editor.find("testShapesButton"), 10, 10)
+    shapes = editor.backend.shapes.data.shapes
+    corners = np.concatenate([shape.outlineAt(1001)[:, :2] for shape in shapes])
+    assert len(shapes) == 20
+    assert corners.min() == 0 and (corners.max(axis=0) < (64, 48)).all()
+
+
+def testDrawingIsCancelled(editor):
+    editor.press(Qt.Key_R)
+    editor.drag((10, 10), (20, 20))
+    editor.press(Qt.Key_Escape)
+    editor.release(20, 20)
+    editor.drag((10, 10))
+    editor.release(10, 10)  # Without moving.
+    editor.drag((10, 10), (20, 20))
+    editor.press(Qt.Key_R)  # Puts the tool away.
+    editor.release(20, 20)
+    assert editor.backend.shapes.data.shapes == []
+
+
+def testChangesAreUnsavedUntilMeshroomHasThem(editor):
+    backend = editor.backend
+    assert (backend.isUnsaved, backend.saveStatus) == (False, "")
+    editor.setShapes(makeBox(0, 0, 10, 10))
+    assert (backend.isUnsaved, backend.saveStatus) == (True, "Unsaved changes")
+    editor.press(Qt.Key_S, Qt.ControlModifier)
+    assert [shape.name for shape in fromJson(editor.savedText()).shapes] == ["box"]
+    sent = backend.shapes.data
+    editor.setShapes()  # Before the answer of Meshroom.
+    editor.session.receive("ok")
+    assert backend.saveStatus == "Unsaved changes"
+    backend.shapes._change(sent)
+    assert (backend.isUnsaved, backend.saveStatus) == (False, "Saved")
 
 
 def testFailedSaveIsShownAndCanBeRetried(editor, capsys):

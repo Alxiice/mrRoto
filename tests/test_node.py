@@ -11,6 +11,8 @@ pytest.importorskip("pyalicevision")
 
 from mrRoto.Roto import Roto, RotoShapesParam  # noqa: E402
 from rotoLib.sequence import View, readMask, writeMask  # noqa: E402
+from rotoLib.shapes import RotoData, toJson  # noqa: E402
+from test_rasterizer import makeBox  # noqa: E402
 from test_sequence import writeSfmData  # noqa: E402
 
 FRAMES = (1, 2, 3, 4)
@@ -18,16 +20,16 @@ FRAMES = (1, 2, 3, 4)
 
 @pytest.fixture
 def node(tmp_path):
-    """A fake node with four images. Each mask has its own value, and the third is missing."""
+    """A fake node with four images. The first mask is dark gray, and the third is missing."""
     masksFolder, output = tmp_path / "masks", tmp_path / "output"
     masksFolder.mkdir()
     output.mkdir()
     for frame in (1, 2, 4):
         writeMask(masksFolder / f"a.{frame}.exr", np.full((48, 64), frame / 4))
     sfmData = writeSfmData(tmp_path / "shot.sfm", [f"a.{frame}.png" for frame in FRAMES])
-    paths = {"input": sfmData, "masksFolder": masksFolder, "output": output}
-    return SimpleNamespace(**{name: SimpleNamespace(value=str(path))
-                              for name, path in paths.items()})
+    values = {"input": sfmData, "masksFolder": masksFolder, "shapes": "", "output": output}
+    return SimpleNamespace(**{name: SimpleNamespace(value=str(value))
+                              for name, value in values.items()})
 
 
 def compute(node, start, end):
@@ -44,13 +46,34 @@ def compute(node, start, end):
 
 
 def testEachChunkWritesItsOwnMasks(node):
-    assert compute(node, 0, 2) == {"a.1.exr": 0.25, "a.2.exr": 0.5}
+    assert compute(node, 0, 2) == {"a.1.exr": 0, "a.2.exr": 1}  # 25% is black, 50% is white.
     assert compute(node, 2, 4) == {"a.3.exr": 0, "a.4.exr": 1}  # No mask is black.
 
 
 def testWithoutAFolderAllTheMasksAreBlack(node):
     node.masksFolder.value = ""
     assert compute(node, 0, 4) == {f"a.{frame}.exr": 0 for frame in FRAMES}
+
+
+def testShapesChangeTheMasksOfTheirFrames(node):
+    data = RotoData(shapes=[makeBox(0, 0, 64, 48, range=(3, 3)),
+                            makeBox(0, 0, 64, 48, range=(4, 9), operation="subtract")])
+    node.shapes.value = toJson(data)
+    assert compute(node, 0, 4) == {"a.1.exr": 0, "a.2.exr": 1, "a.3.exr": 1, "a.4.exr": 0}
+
+
+def testIncomingMaskThatIsTurnedOffIsNotRead(node):
+    writeMask(Path(node.masksFolder.value, "a.1.exr"), np.ones((10, 10)))  # The wrong size.
+    node.shapes.value = toJson(RotoData(False, [makeBox(0, 0, 64, 48, range=(2, 2))]))
+    assert compute(node, 0, 2) == {"a.1.exr": 0, "a.2.exr": 1}
+    node.masksFolder.value += "_missing"
+    assert compute(node, 0, 2) == {"a.1.exr": 0, "a.2.exr": 1}
+
+
+def testSequenceThatTheShapesCannotFollowIsRefused(node, tmp_path):
+    node.input.value = str(writeSfmData(tmp_path / "other.sfm", ["a.1.png", "b.1.png"]))
+    with pytest.raises(ValueError, match="2 images have the frame number 1"):
+        compute(node, 0, 2)
 
 
 def testMissingMasksFolderStopsTheNode(node):

@@ -14,12 +14,13 @@ Rectangle {
     required property string mode
     required property real gain
     required property real gamma
+    required property string tool
 
     readonly property real zoom: content.scale
     readonly property real zoomStep: 1.25
     property bool fitted: true  // True until the user zooms or pans.
 
-    readonly property bool matte: mode === "Matte"
+    readonly property bool matte: mode === "Matte" || mode === "Incoming"  // Without the image.
     property point mouse  // Position of the mouse in the view.
     /// Pixel under the cursor. It is computed here because a zoom also changes it.
     readonly property point cursor: Qt.point(
@@ -29,8 +30,11 @@ Rectangle {
         && cursor.x >= 0 && cursor.x < content.width
         && cursor.y >= 0 && cursor.y < content.height
     /// Its three linear values, or an empty list.
-    readonly property var pixel: hovered && (matte ? backend.hasMask : backend.hasImage)
-        ? backend.pixelAt(cursor.x, cursor.y, matte) : []
+    /// Reading the version of the mask updates the values when the mask changes.
+    readonly property var pixel: hovered && (matte ? backend.maskVersion > 0 : backend.hasImage)
+        ? backend.pixelAt(cursor.x, cursor.y, mode) : []
+
+    signal drawn()
 
     color: "#16181a"
     clip: true
@@ -74,10 +78,17 @@ Rectangle {
         }
 
         Layer {
-            readonly property string kind: root.matte ? "matte" : "tint"
+            readonly property string kind: root.matte ? root.mode.toLowerCase() : "tint"
 
-            visible: root.backend.hasMask && root.mode !== "Plate"
-            source: visible ? `image://roto/${kind}/${root.backend.frame}` : ""
+            visible: root.mode !== "Plate"
+            source: visible ? `image://roto/${kind}/${root.backend.maskVersion}` : ""
+        }
+
+        Outline {
+            path: toolArea.preview
+            lineColor: "white"
+            zoom: content.scale
+            visible: toolArea.drawing
         }
     }
 
@@ -85,6 +96,18 @@ Rectangle {
         cache: false
         mipmap: true
         smooth: content.scale < 1  // Pixels stay sharp when they are enlarged.
+    }
+
+    ToolArea {
+        id: toolArea
+        anchors.fill: parent
+        shapes: root.backend.shapes
+        frame: root.backend.frame
+        tool: root.tool
+        image: content
+        onDrawn: root.drawn()
+        // HoverHandler does not follow the mouse during a drag.
+        onPositionChanged: mouse => root.mouse = Qt.point(mouse.x, mouse.y)
     }
 
     Label {
@@ -120,9 +143,5 @@ Rectangle {
         onActiveChanged: root.fitted = false
         // HoverHandler does not follow the mouse during a drag.
         onCentroidChanged: if (active) root.mouse = centroid.position
-    }
-
-    TapHandler {
-        onPressedChanged: if (pressed) root.forceActiveFocus()
     }
 }

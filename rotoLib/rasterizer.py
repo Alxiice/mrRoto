@@ -1,0 +1,43 @@
+"""Draw the shapes in the mask of an image."""
+import numpy as np
+from PySide6.QtCore import Qt
+from PySide6.QtGui import QColor, QImage, QPainter, QPainterPath
+
+
+def drawMask(data, frame, incoming):
+    """Return the mask of a frame, with only 0 and 1: the incoming mask, changed by the shapes.
+
+    AliceVision keeps every pixel above 0, so a soft edge would make the mask larger.
+    """
+    if not data.useIncomingMask:
+        incoming = np.zeros_like(incoming)
+    shapes = [shape for shape in data.shapes if shape.isActive(frame)]
+    if not shapes:
+        return (incoming >= 0.5).astype(np.float32)
+
+    height, width = incoming.shape
+    image = QImage(width, height, QImage.Format_Grayscale8)
+    pixels = np.frombuffer(image.bits(), np.uint8).reshape(height, -1)[:, :width]
+    pixels[:] = np.clip(incoming, 0, 1) * 255 + 0.5
+    painter = QPainter(image)
+    painter.setRenderHint(QPainter.Antialiasing)
+    for shape in shapes:
+        # White over the mask adds the shape, and black removes it.
+        color = Qt.white if shape.operation == "add" else Qt.black
+        painter.fillPath(toPath(shape.outlineAt(frame)), QColor(color))
+    painter.end()
+    return (pixels >= 128).astype(np.float32)
+
+
+def toPath(outline):
+    """Return the Qt path of a closed outline, given by its bezier points."""
+    points = outline[:, :2]
+    path = QPainterPath()
+    path.setFillRule(Qt.WindingFill)  # No hole where the outline crosses itself.
+    path.moveTo(*points[0])
+    for index in range(len(points)):
+        following = (index + 1) % len(points)
+        path.cubicTo(*(points[index] + outline[index, 4:]),
+                     *(points[following] + outline[following, 2:4]), *points[following])
+    path.closeSubpath()
+    return path

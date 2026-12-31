@@ -31,6 +31,7 @@ Bar {
                 model: [
                     { mode: "Overlay", shortcut: "1", description: "Image with its mask" },
                     { mode: "Matte", shortcut: "2", description: "Mask only" },
+                    { mode: "Incoming", shortcut: "3", description: "Mask before the shapes" },
                     { mode: "Plate", shortcut: "4", description: "Image only" }
                 ]
 
@@ -102,9 +103,9 @@ Bar {
 
         BarButton {
             objectName: "saveButton"
-            text: "Save to Meshroom"
+            text: "Save"
             icon.source: "icons/save.svg"
-            description: "Put the shapes in the node"
+            description: "Put the shapes in the node of Meshroom"
             shortcut: "Ctrl+S"
             onClicked: root.backend.save()
         }
