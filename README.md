@@ -38,7 +38,8 @@ mrRoto needs Meshroom with AliceVision, Python 3.10 to 3.12, and [uv](https://do
 5. To check the motion, press C. The curves of the position replace the timeline. They are those of
    the selected points, or of the whole shape. Several points give the curve of their average.
    Drag a key to change its frame and its value. A key belongs to the whole shape: its frame
-   changes for all the points, and its value only for the selected ones.
+   changes for all the points, and its value only for the selected ones. A Bezier key has two
+   handles, which ease the motion before and after it. Click the key to show them, then drag them.
 6. Click **Save** to put the shapes in the node.
 
 If the node is deleted or its inputs change while the editor is open, the editor is blocked.
@@ -72,6 +73,7 @@ other changes. Each node has its own history for each scene file and each SfMDat
 | Show only one curve | Click its name |
 | Change the frame and the value of a key | Drag it in the curves. Esc cancels |
 | Add a key | Double-click a curve |
+| Move a handle of a Bezier key | Click the key, then drag it. With Alt, the opposite one does not turn. With Shift, it turns by steps of 45° |
 | Resize the curves | Drag the bar above them |
 | Draw a rectangle, an ellipse | R, E, then drag. Esc cancels |
 | Draw a bezier shape | B, then click or drag for each point. Enter closes it. Esc cancels |

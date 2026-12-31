@@ -82,10 +82,32 @@ class Shape:
         return replace(self, path=Curve(keys))
 
     def copyAndSetInterpolation(self, frame: int, interpolation: str) -> "Shape":
-        """Return a copy of the shape, where the key at this frame has another interpolation."""
-        keys: dict[int, Key] = dict(self.path.keys)
-        keys[frame] = replace(keys[frame], interpolation=interpolation)
-        return replace(self, path=Curve(keys))
+        """Return a copy of the shape, where the key at this frame has another interpolation.
+
+        A bezier key starts with the handles of the present curve, so that the motion stays the
+        same. Only the jump after a constant key becomes a straight line.
+        """
+        isBezier = interpolation == BEZIER
+        handleIn, handleOut = self.path.getHandles(frame) if isBezier else (None, None)
+        return self._replaceKey(frame, interpolation=interpolation, handleIn=handleIn,
+                                handleOut=handleOut)
+
+    def copyAndMoveHandle(self, frame: int, isOut: bool, length: float, slopeChanges: np.ndarray,
+                          oppositeLength: float | None) -> "Shape":
+        """Return a copy of the shape, where a handle of a bezier key has another length.
+
+        The changes are added to its slopes, and to those of the opposite handle, which gets its
+        own new length. Without this length, the handle moves alone.
+        """
+        key = self.path.keys[frame]
+        handleIn, handleOut = self.path.getHandles(frame)
+        # The stored handles go first, as the others stop at the next key.
+        handles = [key.handleIn or handleIn, key.handleOut or handleOut]
+        for index, handle in enumerate(handles):
+            newLength = length if index == isOut else oppositeLength
+            if handle and newLength is not None:
+                handles[index] = Handle(newLength, handle.slopes + slopeChanges)
+        return self._replaceKey(frame, handleIn=handles[0], handleOut=handles[1])
 
     def copyAndAddPoint(self, index: int, position: float) -> "Shape":
         """Return a copy with a new point after another one, in all the keys.
@@ -111,6 +133,11 @@ class Shape:
         kept = np.ones((self.pointCount, 6))
         kept[indices, 2:] = 0
         return self._changePoints(lambda points: points * kept)
+
+    def _replaceKey(self, frame: int, **changes: Any) -> "Shape":
+        """Return a copy of the shape, where the key at this frame has other settings."""
+        key = replace(self.path.keys[frame], **changes)
+        return replace(self, path=Curve(self.path.keys | {frame: key}))
 
     def _changePoints(self, change: Callable[[np.ndarray], np.ndarray]) -> "Shape":
         """Return a copy with a change of the points, in all the keys and their handles.

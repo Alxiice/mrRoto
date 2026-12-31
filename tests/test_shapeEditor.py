@@ -5,9 +5,10 @@ import numpy as np
 import pytest
 from PySide6.QtCore import QPointF, QRectF
 
+from rotoLib.curves import Curve, Key
 from rotoLib.editor.display import outlineToSvg
 from rotoLib.editor.shapeEditor import ShapeEditor
-from rotoLib.shapes import RotoData
+from rotoLib.shapes import RotoData, fromJson, movePoints, toJson
 from test_rasterizer import makeBox
 
 
@@ -429,6 +430,165 @@ def testKeyStaysBetweenItsNeighboursAndInTheSequence(shapes, key, newKey, expect
     assert expected in keyFrames(shapes) and len(keyFrames(shapes)) == 3
 
 
+@pytest.fixture
+def bezierShapes(shapes):
+    """The shape b goes to the right from 10 to 20 and stops there, with a bezier key at 14."""
+    points = shapes.data.shapes[1].path.keys[1].values
+    keys = {frame: Key(movePoints(points, x, 0), "smooth")
+            for frame, x in ((10, 0), (14, 40), (20, 40))}
+    shape = replace(shapes.data.shapes[1], path=Curve(keys))
+    shapes._replaceShape(1, shape, "Test")
+    shapes.setInterpolation(14, "bezier")
+    return shapes
+
+
+def getSlopes(shapes, column=0):
+    """Return the slopes of the two handles at 14, with one value per point."""
+    key = shapes.data.shapes[1].path.keys[14]
+    return [handle.slopes[:, column].round(6).tolist() for handle in (key.handleIn, key.handleOut)]
+
+
+def testHandlesChangeTheSelectedPointsByTheSameSlope(bezierShapes):
+    shapes = bezierShapes
+    shape = shapes.data.shapes[1]
+    assert getSlopes(shapes) == [[4] * 4] * 2
+    shapes.selectPoint(1, False)
+    shapes.moveHandle(14, True, 0, QPointF(0, 2), True, False, 1)  # One point is now different.
+    assert getSlopes(shapes) == [[4] * 4, [4, 5, 4, 4]]
+    shapes.selectPoint(2, True)
+    preview = shapes.previewHandleMove(14, True, 0, QPointF(2, -5), True, False, 1, 16)
+    shapes.moveHandle(14, True, 0, QPointF(2, -5), True, False, 1)
+    # The average goes from 9 at 2 frames to 4 at 4 frames, so its slope goes from 4.5 to 1.
+    assert getSlopes(shapes) == [[4] * 4, [4, 1.5, 0.5, 4]]
+    assert getSlopes(shapes, column=1) == [[0] * 4] * 2
+    key = shapes.data.shapes[1].path.keys[14]
+    assert (key.handleIn.length, key.handleOut.length) == (pytest.approx(4 / 3), 4)
+    assert (key.values == shape.path.keys[14].values).all()
+    # The preview is what the change gives, except for the mask.
+    assert preview["points"] == shapes.getPointsAt(16)
+    assert preview["position"] == shapes.getAveragePositionAt(16)
+    assert preview["curves"] == shapes.curves
+    shapes.undo()
+    shapes.undo()
+    assert shapes.data.shapes[1] is shape
+
+
+def testOppositeHandleTurnsUntilItIsBroken(bezierShapes):
+    shapes = bezierShapes  # A ratio of 0 keeps the length of the opposite handle.
+    shapes.moveHandle(14, True, 0, QPointF(0, -4), False, False, 0)
+    assert getSlopes(shapes) == [[2] * 4] * 2
+    shapes.moveHandle(14, False, 0, QPointF(0, -4), True, False, 0)
+    assert getSlopes(shapes) == [[5] * 4, [2] * 4]
+    shapes.moveHandle(14, False, 0, QPointF(0, 4), False, False, 0)  # They are no longer aligned.
+    assert getSlopes(shapes) == [[2] * 4, [2] * 4]
+    shapes.moveHandle(14, False, 1, QPointF(0, 4), False, False, 0)
+    assert getSlopes(shapes, column=1) == [[-3] * 4] * 2
+
+
+@pytest.mark.parametrize("isOut, frames, length", [
+    (True, 1, 3), (True, 99, 6), (True, -99, 0.01), (False, -1, 7 / 3), (False, -99, 4),
+    (False, 99, 0.01)])
+def testLengthOfAHandleStopsAtTheKeys(bezierShapes, isOut, frames, length):
+    bezierShapes.moveHandle(14, isOut, 0, QPointF(frames, 0), True, False, 1)
+    key = bezierShapes.data.shapes[1].path.keys[14]
+    lengths = [key.handleIn.length, key.handleOut.length]
+    assert lengths[isOut] == pytest.approx(length)
+    assert lengths[not isOut] == pytest.approx([4 / 3, 2][not isOut])
+
+
+@pytest.mark.parametrize("ratio", [0.1, 1])
+def testOppositeHandleKeepsItsSizeOnTheScreen(bezierShapes, ratio):
+    def getSize():
+        handle = bezierShapes.data.shapes[1].path.keys[14].handleIn
+        return np.hypot(handle.length, handle.length * handle.slopes[0, 0] * ratio)
+
+    size = getSize()
+    for offset in (QPointF(0, 10), QPointF(-1.5, 0), QPointF(1, -30)):
+        bezierShapes.moveHandle(14, True, 0, offset, False, False, ratio)
+        assert getSize() == pytest.approx(size)
+    assert len(set(map(tuple, getSlopes(bezierShapes)))) == 1  # They are still aligned.
+
+
+@pytest.mark.parametrize("isOut, end, expected", [
+    (True, (3, 0.4), (3, 0)), (True, (2, 6), (2.5, 5)), (True, (2, -6), (2.5, -5)),
+    (True, (50, 90), (6, 12)), (True, (0.1, 20), (0.01, 20)), (True, (-5, -20), (0.01, -20)),
+    (False, (-3, 0.4), (-3, 0)), (False, (-2, 6), (-2.5, 5)), (False, (3, 20), (-0.01, 20))])
+def testHandleSnapsToTheAnglesOfTheScreen(bezierShapes, isOut, end, expected):
+    """The ends are relative to the key. With a ratio of 0.5, 45 degrees is a slope of 2."""
+    side = 1 if isOut else -1
+
+    def getEnd():
+        key = bezierShapes.data.shapes[1].path.keys[14]
+        handle = key.handleOut if isOut else key.handleIn
+        return side * handle.length, side * handle.length * handle.slopes[0, 0]
+
+    x, y = getEnd()
+    bezierShapes.moveHandle(14, isOut, 0, QPointF(end[0] - x, end[1] - y), True, True, 0.5)
+    assert getEnd() == pytest.approx(expected)
+
+
+def testFlatHandlesTurnTogetherAgain(bezierShapes):
+    shapes = bezierShapes
+    shapes.moveHandle(14, True, 0, QPointF(0, 5), True, False, 1)
+    for isOut in (True, False):
+        key = shapes.data.shapes[1].path.keys[14]
+        handle = key.handleOut if isOut else key.handleIn
+        side = 1 if isOut else -1
+        toFlat = -side * handle.length * handle.slopes[0, 0]
+        shapes.moveHandle(14, isOut, 0, QPointF(0, toFlat + 0.1), True, True, 1)
+    assert getSlopes(shapes) == [[0] * 4] * 2
+    shapes.moveHandle(14, True, 0, QPointF(0, 4), False, False, 1)
+    assert getSlopes(shapes) == [[2] * 4] * 2
+
+
+def testHandlesLongerThanTheDistanceToTheNextKey(bezierShapes):
+    shapes = bezierShapes  # A ratio of 0 keeps the length of the opposite handle.
+    shapes.moveHandle(14, True, 0, QPointF(99, 0), False, False, 0)
+    shapes.moveHandle(14, False, 0, QPointF(-99, 0), False, False, 0)
+    shapes.toggleKey(16)  # The outgoing handle is still 6 frames long, but stops there.
+    shapes.moveHandle(14, True, 0, QPointF(-1, 0), False, False, 0)
+    key = shapes.data.shapes[1].path.keys[14]
+    assert (key.handleIn.length, key.handleOut.length) == (4, 1)
+    shapes.toggleKey(12)
+    shapes.moveHandle(14, True, 0, QPointF(0, 1), False, False, 0)
+    assert shapes.data.shapes[1].path.keys[14].handleIn.length == 4  # Only the slope changes.
+
+
+def testHandlesOfABspline(bezierShapes):
+    shapes = bezierShapes
+    shape = shapes.data.shapes[1]
+    keys = {frame: Key(key.values[:, :2], "bezier") for frame, key in shape.path.keys.items()}
+    shapes._replaceShape(1, replace(shape, kind="bspline", path=Curve(keys)), "Test")
+    shapes.moveHandle(14, True, 0, QPointF(0, 2), False, False, 1)
+    assert getSlopes(shapes) == [[5] * 4] * 2
+    assert getSlopes(shapes, column=1) == [[0] * 4] * 2
+
+
+def testAHandleThatDoesNotMoveIsNotInTheHistory(bezierShapes):
+    before = bezierShapes.data
+    bezierShapes.moveHandle(14, True, 0, QPointF(0, 0), False, False, 1)
+    assert bezierShapes.data is before
+    bezierShapes.moveHandle(14, True, 0, QPointF(99, 1), False, False, 1)
+    atLimit = bezierShapes.data
+    bezierShapes.moveHandle(14, True, 0, QPointF(3, 0), False, False, 1)
+    assert bezierShapes.data is atLimit
+
+
+def testMovedHandleIsInTheHistoryOnTheDisk(bezierShapes, tmp_path):
+    before = fromJson(toJson(bezierShapes.data))
+    edited = ShapeEditor(before, [10, 15, 20], tmp_path / "history.txt")
+    edited.select(1)
+    edited.moveHandle(14, True, 0, QPointF(1, 2), False, False, 1)
+    saved = toJson(edited.data)
+    del edited._history  # It releases the file, like a crash.
+    reopened = ShapeEditor(before, [10, 15, 20], tmp_path / "history.txt")
+    reopened.redo()
+    assert toJson(reopened.data) == saved != toJson(before)
+    # The shapes of the node are found in the history, although their numbers were rounded.
+    assert not ShapeEditor(fromJson(saved), [10, 15, 20], tmp_path / "copy.txt").canUndo
+    assert reopened.data == fromJson(saved)
+
+
 def testPreviewOfAnInactiveShapeHasNoOutline(shapes):
     shapes.setLastFrame(15)
     shapes.toggleKey(12)
@@ -449,6 +609,12 @@ def testEachChangeHasAName(shapes):
             (lambda: shapes.move([], QPointF(1, 0), 10, False), b + "move at 10"),
             (lambda: shapes.toggleKey(15), b + "set a key at 15"),
             (lambda: shapes.setInterpolation(15, "smooth"), b + "smooth key at 15"),
+            (lambda: shapes.moveKey(15, 15, 0, 1), b + "change the key at 15"),
+            (lambda: shapes.moveKey(15, 16, 0, 1), b + "move the key at 15 to 16"),
+            (lambda: shapes.moveKey(16, 15, 0, 1), b + "move the key at 16 to 15"),
+            (lambda: shapes.setInterpolation(15, "bezier"), b + "bezier key at 15"),
+            (lambda: shapes.moveHandle(15, False, 0, QPointF(0, 1), False, False, 1),
+             b + "move a handle at 15"),
             (lambda: shapes.toggleKey(15), b + "delete the key at 15"),
             (lambda: shapes.addPointAt(QPointF(5, 0), 2, 10), b + "add a point"),
             (lambda: shapes.move([1, 0], QPointF(0, 1), 10, False), b + "move points at 10"),

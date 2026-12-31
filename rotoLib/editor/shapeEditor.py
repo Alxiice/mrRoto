@@ -4,7 +4,7 @@
 from collections.abc import Callable, Sequence
 from dataclasses import replace
 from itertools import count
-from math import dist
+from math import atan2, cos, dist, hypot, pi, sin
 from pathlib import Path
 from typing import Any
 
@@ -22,6 +22,11 @@ from rotoLib.shapes import (MIN_POINTS, RotoData, Shape, averagePosition, findOn
 # What draws each tool in a box. The result is an ordinary bezier shape.
 BOX_TOOLS: dict[str, Callable[[float, float, float, float], np.ndarray]] = {
     "Rectangle": makeRectangle, "Ellipse": makeEllipse}
+
+
+# Length of the shortest handle of a key, in frames. Without length, it would have no slope. It is
+# small enough for a handle to look vertical.
+SHORTEST_HANDLE = 0.01
 
 
 class ShapeEditor(QObject):
@@ -196,6 +201,29 @@ class ShapeEditor(QObject):
                                f"change the key at {key}" if newKey == key
                                else f"move the key at {key} to {newKey}")
         return newKey
+
+    @Slot(int, bool, int, QPointF, bool, bool, float, int, result="QVariantMap")
+    def previewHandleMove(self, key: int, isOut: bool, column: int, offset: QPointF, alone: bool,
+                          snap: bool, ratio: float, frame: int) -> dict[str, Any]:
+        """Return the shape at the current frame after moveHandle."""
+        shape = self._getShapeWithMovedHandle(key, isOut, column, offset, alone, snap, ratio)
+        return self._describePreview(shape, frame)
+
+    @Slot(int, bool, int, QPointF, bool, bool, float)
+    def moveHandle(self, key: int, isOut: bool, column: int, offset: QPointF, alone: bool,
+                   snap: bool, ratio: float) -> None:
+        """Move the end of a handle of a bezier key, by a distance in frames and in values.
+
+        The handle is the one of the average x (column 0) or y (column 1) of the selected points,
+        or of the whole shape. Each of these points gets the same change of slope. The opposite
+        handle turns too if they are aligned, unless the handle must move alone. With snap, the
+        angle on the screen is a multiple of 45 degrees. The ratio is the height of one value on
+        the screen, divided by the width of one frame.
+        """
+        shape = self._getShapeWithMovedHandle(key, isOut, column, offset, alone, snap, ratio)
+        # The handle may already be at its limit.
+        if shape != self.data.shapes[self._selected]:
+            self._replaceShape(self._selected, shape, f"move a handle at {key}")
 
     @Slot(int, str)
     def setInterpolation(self, frame: int, interpolation: str) -> None:
@@ -417,6 +445,37 @@ class ShapeEditor(QObject):
                             self._selectedPoints or slice(None))
         return shape.copyAndMoveKey(key, newKey, points)
 
+    def _getShapeWithMovedHandle(self, key: int, isOut: bool, column: int, offset: QPointF,
+                                 alone: bool, snap: bool, ratio: float) -> Shape:
+        """Return a copy of the selected shape, with a handle moved like in moveHandle."""
+        shape = self.data.shapes[self._selected]
+        handles = shape.getAverageCurve(self._selectedPoints).getHandles(key)
+        moved, opposite = handles[isOut], handles[not isOut]
+        assert moved is not None  # The curves only show the handles that exist.
+        # The length goes away from the key, and stops at the next one.
+        side = 1 if isOut else -1
+        gap = min(abs(other - key) for other in shape.path.keys if (other - key) * side > 0)
+        slope = float(moved.slopes[column])  # QML cannot read the numbers of NumPy.
+        x, y = side * offset.x(), side * offset.y()
+        if snap:
+            endX, endY = _snapHandle(moved.length + x, moved.length * slope + y, gap, ratio)
+            x, y = endX - moved.length, endY - moved.length * slope
+        length = min(max(moved.length + x, SHORTEST_HANDLE), gap)
+        # Exactly 0 when the end does not move.
+        change = y / length + slope * (moved.length / length - 1)
+
+        oppositeLength = None
+        # The slopes are saved with four decimals.
+        if opposite and not alone and np.isclose(slope, opposite.slopes[column], atol=0.001):
+            stored = shape.path.keys[key].handleIn if isOut else shape.path.keys[key].handleOut
+            # It keeps its size on the screen. With the same length, a steep one would be huge.
+            scale = hypot(1, slope * ratio) / hypot(1, (slope + change) * ratio)
+            oppositeLength = max((stored or opposite).length * scale, SHORTEST_HANDLE)
+        x, y = (change, 0) if column == 0 else (0, change)
+        changes = movePoints(np.zeros_like(shape.path.keys[key].values), x, y,
+                             self._selectedPoints or slice(None))
+        return shape.copyAndMoveHandle(key, isOut, length, changes, oppositeLength)
+
     def _describePreview(self, shape: Shape, frame: int) -> dict[str, Any]:
         """Return what a change of the curves shows before it is done, at the current frame.
 
@@ -532,3 +591,15 @@ class ShapeEditor(QObject):
                        _describeDrawing, notify=drawingChanged)
     keys = Property(list, _describeKeys, notify=selectionChanged)
     curves = Property(list, _describeCurves, notify=selectionChanged)
+
+
+def _snapHandle(x: float, y: float, gap: float, ratio: float) -> tuple[float, float]:
+    """Return the end of a handle, turned to the closest multiple of 45 degrees on the screen.
+
+    The end is relative to the key: x in frames, away from the key and up to the gap, and y in
+    values. The ratio is the one of moveHandle.
+    """
+    x, y = max(x, 0), y * ratio
+    angle = round(atan2(y, x) / (pi / 4)) * pi / 4
+    size = min(x * cos(angle) + y * sin(angle), gap / cos(angle))
+    return size * cos(angle), size * sin(angle) / ratio

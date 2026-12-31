@@ -6,9 +6,9 @@ from typing import Any
 
 import numpy as np
 import pytest
-from PySide6.QtCore import (QObject, QPoint, QPointF, QRectF, QSettings, Qt,
+from PySide6.QtCore import (QEvent, QObject, QPoint, QPointF, QRectF, QSettings, Qt,
                             qInstallMessageHandler)
-from PySide6.QtGui import QColor
+from PySide6.QtGui import QColor, QGuiApplication, QMouseEvent
 from PySide6.QtTest import QTest
 
 from rotoLib.editor.backend import Backend
@@ -1576,3 +1576,103 @@ def testButtonsOfTheCurves(editor):
     assert label.property("text") == "Key at 1011" and not delete.property("enabled")
     shapes.select(-1)
     assert not add.property("enabled")
+
+
+def findHandle(graph, isOut, column=0) -> Any:
+    """Return the frame and the value where a handle of the selected key ends, or None."""
+    return next((handle["end"] for handle in graph.property("handles").toVariant()
+                 if (handle["isOut"], handle["column"]) == (isOut, column)), None)
+
+
+def dragHandleWithKey(editor, graph, place, modifier):
+    """Drag the outgoing handle to a frame and a value, while a key of the keyboard is down."""
+    first, last = [editor.toWindow(graph, *findInGraph(graph, *place))
+                   for place in (findHandle(graph, True), place)]
+    QTest.mousePress(editor.window, Qt.LeftButton, modifier, first)
+    # QTest.mouseMove does not send the keys that are down.
+    QGuiApplication.sendEvent(editor.window, QMouseEvent(
+        QEvent.MouseMove, QPointF(last), QPointF(editor.window.mapToGlobal(last)), Qt.NoButton,
+        Qt.LeftButton, modifier))
+    QTest.mouseRelease(editor.window, Qt.LeftButton, modifier, last)
+
+
+def testShiftSnapsAHandle(editor):
+    graph, shapes = openCurves(editor), editor.backend.shapes
+    shapes.toggleKey(1006)
+    shapes.setInterpolation(1006, "bezier")
+    editor.click(graph, *findInGraph(graph, 1006, 25))
+    ratio = graph.property("valueHeight") / graph.property("frameWidth")  # Before the drag.
+    dragHandleWithKey(editor, graph, (1006.7, 36), Qt.ShiftModifier)
+    frame, value = findHandle(graph, True)
+    assert (value - 25) * ratio == pytest.approx(frame - 1006)  # 45 degrees.
+    dragHandleWithKey(editor, graph, (1005, 36), Qt.ShiftModifier)
+    assert findHandle(graph, True) == [pytest.approx(1006.01), pytest.approx(36, abs=0.3)]
+    dragHandleWithKey(editor, graph, (1008, 25.5), Qt.ShiftModifier)
+    assert findHandle(graph, True) == [pytest.approx(1008, abs=0.01), pytest.approx(25)]
+    assert findHandle(graph, False)[1] == pytest.approx(25)
+
+
+def testDraggingTheHandlesOfABezierKey(editor):
+    graph, shapes = openCurves(editor), editor.backend.shapes
+    shapes.toggleKey(1006)
+    editor.click(graph, *findInGraph(graph, 1006, 25))
+    assert findHandle(graph, True) is None  # The key is linear.
+    before = shapes.data
+    group = editor.find("curveInterpolationGroup")
+    editor.click(group, group.width() * 0.9, 10)
+    assert findHandle(graph, True) == [pytest.approx(1006 + 5 / 3), pytest.approx(85 / 3)]
+    assert shapes.data.shapes[0].getOutlineAt(1008) == pytest.approx(
+        before.shapes[0].getOutlineAt(1008))
+    bezier = shapes.data
+    editor.backend.showFrame(1008)
+    version = editor.backend.maskVersion
+
+    _, last = pressGraph(editor, graph, findHandle(graph, True), (1008, 26), (1009, 25))
+    assert shapes.data is bezier and editor.backend.maskVersion == version
+    preview = editor.content.parentItem().property("preview")
+    assert preview["points"][0][0] < editor.backend.points[0][0] - 1
+    assert findHandle(graph, True) == pytest.approx([1009, 25], abs=0.2)
+    QTest.mouseRelease(editor.window, Qt.LeftButton, pos=last)
+    assert editor.backend.maskVersion == version + 1
+    assert findHandle(graph, True) == pytest.approx([1009, 25], abs=0.2)
+    assert findHandle(graph, False)[1] == pytest.approx(25, abs=0.2)  # It turned too.
+    assert editor.find("selectedKeyLabel").property("text") == "Key at 1006"
+    assert shapes.historyNames[-1] == "box: move a handle at 1006"
+
+    opposite = findHandle(graph, False)
+    dragHandleWithKey(editor, graph, (1009, 30), Qt.AltModifier)
+    assert findHandle(graph, True) == pytest.approx([1009, 30], abs=0.2)
+    assert findHandle(graph, False) == pytest.approx(opposite)
+    for _ in range(3):
+        editor.press(Qt.Key_Z, Qt.ControlModifier)
+    assert shapes.data is before
+
+
+def testDraggingAHandleInAZoomedGraph(editor):
+    graph, shapes = openCurves(editor), editor.backend.shapes
+    shapes.toggleKey(1006)
+    shapes.setInterpolation(1006, "bezier")
+    zoomTimeline(editor, graph, graph.toX(1006), 20)  # From 1004 to 1008.
+    editor.click(graph, *findInGraph(graph, 1006, 25))
+    dragInGraph(editor, graph, findHandle(graph, True), (1007, 26), (1007, 25))
+    assert findHandle(graph, True) == pytest.approx([1007, 25], abs=0.2)
+    editor.find("timeView").moveTo(1007)  # The handles are hidden with their key.
+    assert findHandle(graph, True) is None
+
+
+def testHandlesBelongToTheVisibleCurvesOfTheSelectedKey(editor):
+    graph, shapes = openCurves(editor), editor.backend.shapes
+    for frame in (1001, 1011):
+        shapes.setInterpolation(frame, "bezier")
+
+    def handles():
+        return [[findHandle(graph, isOut, column) is not None for isOut in (False, True)]
+                for column in (0, 1)]
+
+    assert handles() == [[False, False]] * 2
+    editor.click(graph, *findInGraph(graph, 1011, 35))
+    assert handles() == [[True, False]] * 2  # There is no key after this one.
+    editor.click(findRow(editor, "curveBox1"), 8, 8)
+    assert handles() == [[True, False], [False, False]]
+    shapes.toggleKey(1011)
+    assert handles() == [[False, False]] * 2

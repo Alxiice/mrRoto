@@ -247,6 +247,58 @@ def testInterpolationOfAKeyChangesInACopy():
     assert shape.getOutlineAt(9)[0, 0] == pytest.approx(90)
 
 
+def getMotion(shape):
+    """Return the points of the shape at many frames, from its first key to its last one."""
+    frames = np.linspace(min(shape.path.keys), max(shape.path.keys), 41)
+    return np.array([shape.path.getValueAt(frame) for frame in frames])
+
+
+@pytest.mark.parametrize("interpolation", [LINEAR, SMOOTH, BEZIER])
+@pytest.mark.parametrize("frame", [0, 10, 20])
+def testChoosingBezierKeepsTheMotion(interpolation, frame):
+    shape = makeCurvedShape()
+    key = Key(shape.path.keys[frame].values, interpolation)
+    shape = replace(shape, path=Curve(shape.path.keys | {frame: key}))
+    changed = shape.copyAndSetInterpolation(frame, BEZIER)
+    assert getMotion(changed) == pytest.approx(getMotion(shape))
+    # The handles are now those of the key: they no longer follow the other keys.
+    handles = changed.path.getHandles(frame)
+    moved = changed.copyAndSetKey(20 if frame < 20 else 10, np.zeros((5, 6)))
+    assert moved.path.getHandles(frame) == handles
+    # Another interpolation forgets them, as Bezier must start again from the present curve.
+    key = changed.copyAndSetInterpolation(frame, SMOOTH).path.keys[frame]
+    assert (key.handleIn, key.handleOut) == (None, None)
+
+
+def testMovingAHandle():
+    shape = makeCurvedShape()
+    key, motion = shape.path.keys[10], getMotion(shape)
+    assert key.handleIn and key.handleOut
+    changes = np.arange(30.0).reshape(5, 6)
+    moved = shape.copyAndMoveHandle(10, True, 5, changes, oppositeLength=2)
+    assert moved.path.keys[10] == replace(
+        key, handleIn=Handle(2, key.handleIn.slopes + changes),
+        handleOut=Handle(5, key.handleOut.slopes + changes))
+    alone = shape.copyAndMoveHandle(10, False, 5, changes, oppositeLength=None)
+    assert alone.path.keys[10] == replace(key, handleIn=Handle(5, key.handleIn.slopes + changes))
+    assert getMotion(alone)[20:] == pytest.approx(motion[20:])  # After the key.
+    assert shape.path.keys[10] is key and (getMotion(shape) == motion).all()
+
+
+@pytest.mark.parametrize("frame, isOut", [(0, True), (10, True), (10, False), (20, False)])
+def testHandleOfAKeyWithoutStoredHandles(frame, isOut):
+    """It behaves like a smooth key, and the first move starts from there."""
+    shape = makeCurvedShape()
+    keys = {frame: Key(key.values, BEZIER) for frame, key in shape.path.keys.items()}
+    shape = replace(shape, path=Curve(keys))
+    present = shape.path.getHandles(frame)[isOut]
+    assert present
+    moved = shape.copyAndMoveHandle(frame, isOut, present.length, np.zeros((5, 6)),
+                                    oppositeLength=None)
+    assert getMotion(moved) == pytest.approx(getMotion(shape))
+    assert moved.path.keys[frame].handleOut if isOut else moved.path.keys[frame].handleIn
+
+
 @pytest.mark.parametrize("indices", [[1], [0, 2], []])
 def testAverageCurveIsTheAverageOfThePoints(indices):
     shape = makeCurvedShape()

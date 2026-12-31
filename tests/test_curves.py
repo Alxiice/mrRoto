@@ -79,6 +79,26 @@ def testControlPointsDrawTheCurve(interpolation):
         assert curve.getValueAt(frame) == pytest.approx(computeBezier(position, *values))
 
 
+def testHandlesOfAKeyInEachInterpolation():
+    def slopes(interpolation):
+        curve = makeCurve({0: 0, 9: 90, 15: 0}, interpolation)
+        return [(handle.length, handle.slopes[0]) if handle else None
+                for frame in (0, 9, 15) for handle in curve.getHandles(frame)]
+
+    assert slopes(LINEAR) == [None, (3, 10), (3, 10), (2, -15), (2, -15), None]
+    assert slopes(SMOOTH) == slopes(BEZIER) == [None, (3, 10), (3, 0), (2, 0), (2, -15), None]
+
+
+def testSideWithoutAHandleContinuesTheOtherOne():
+    """An eased last key stays still when a key is added after it, and the same before a first."""
+    handle = Handle(2, np.array([0.0]))
+    after = makeCurve({0: 0, 10: 100, 19: 100}, BEZIER, handleIn=handle)
+    assert after.getHandles(10) == (handle, Handle(3, handle.slopes))
+    assert after.getValueAt(13) == pytest.approx(100)
+    before = makeCurve({0: 100, 9: 100, 20: 0}, BEZIER, handleOut=handle)
+    assert before.getHandles(9) == (Handle(3, handle.slopes), handle)
+
+
 def testKeysKeepTheShapeOfTheirValues():
     curve = Curve({0: Key(np.zeros((4, 6))), 10: Key(np.ones((4, 6)))})
     assert curve.getValueAt(5) == pytest.approx(np.full((4, 6), 0.5))

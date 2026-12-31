@@ -21,8 +21,7 @@ BarGroup {
             { mode: "constant", description: "Constant: stay until the next key" },
             { mode: "linear", description: "Linear: straight to the keys around" },
             { mode: "smooth", description: "Smooth: follow the keys around" },
-            { mode: "bezier", description: "Bezier: like Smooth, until the curve "
-                                           + "view can edit its handles" }
+            { mode: "bezier", description: "Bezier: follow the handles, in the curves" }
         ]
 
         BarButton {
