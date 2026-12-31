@@ -1,8 +1,9 @@
 import QtQuick
+import QtQuick.Controls
 
 /**
- * Left button of the mouse in the view: selects and moves the shapes and their points, or draws a
- * shape.
+ * Mouse in the view. The left button selects and moves the shapes and their points, or draws a
+ * shape. The right button opens the menu of the points.
  */
 
 MouseArea {
@@ -16,7 +17,10 @@ MouseArea {
     /// Item whose coordinates are the pixels of the image.
     required property Item image
 
-    /// What the button does while it is down: "draw", "click", then "move" if the mouse goes
+    /// Distance where a point or an outline can still be clicked, in pixels of the image.
+    readonly property real radius: 8 / image.scale
+
+    /// What the left button does while it is down: "draw", "click", then "move" if the mouse goes
     /// further, or nothing.
     property string action: ""
     /// Point or control point under the mouse when the button went down. See findHandle.
@@ -36,6 +40,7 @@ MouseArea {
 
     signal drawn()
 
+    acceptedButtons: Qt.LeftButton | Qt.RightButton
     cursorShape: {
         if (action === "move")
             return Qt.SizeAllCursor
@@ -46,7 +51,7 @@ MouseArea {
     /// Select what is under the mouse, which a drag can then move.
     function grab(extend) {
         action = "click"
-        handle = pointsVisible ? shapes.findHandle(start, 8 / image.scale, frame) : []
+        handle = pointsVisible ? shapes.findHandle(start, radius, frame) : []
         if (handle.length === 0) {
             // A Shift + click that misses the points must not lose the selected ones.
             if (extend) {
@@ -55,7 +60,7 @@ MouseArea {
             }
             // A drag can move the selected shape below the others. Only a click selects the top
             // one.
-            if (!shapes.isSelectedUnder(start, frame))
+            if (!shapes.isSelectedUnder(start, frame) && !isOnOutline())
                 shapes.selectAt(start, frame)
         } else if (handle[1] === 0) {
             // A drag moves all the selected points. Only a click selects a single one of them.
@@ -66,10 +71,40 @@ MouseArea {
         }
     }
 
+    /// Return true if the mouse is on the outline of the selected shape, or very close to it.
+    function isOnOutline() {
+        return pointsVisible && shapes.isOnSelectedOutline(start, radius, frame)
+    }
+
+    /// Select the top shape under the mouse, without its points.
+    function selectShape() {
+        // On its outline, the selected shape stays, even below another one. A double-click can
+        // then add a point to it.
+        if (isOnOutline())
+            shapes.select(shapes.selected)
+        else
+            shapes.selectAt(start, frame)
+    }
+
+    /// Open the menu of the selected points, if there is one of the points at this position.
+    function openMenu(position) {
+        const under = pointsVisible ? shapes.findHandle(position, radius, frame) : []
+        if (under.length === 0)
+            return
+        if (!shapes.selectedPoints.includes(under[0]))
+            shapes.selectPoint(under[0], false)
+        pointMenu.points = shapes.describePoints(frame)
+        pointMenu.popup()
+    }
+
     onPressed: mouse => {
+        if (action !== "")  // The other button is already down.
+            return
         forceActiveFocus()  // Takes the keyboard back from the text boxes.
         start = end = mapToItem(image, mouse.x, mouse.y)
-        if (tool === "Select")
+        if (mouse.button === Qt.RightButton)
+            openMenu(start)
+        else if (tool === "Select")
             grab(mouse.modifiers & Qt.ShiftModifier)
         else
             action = "draw"
@@ -84,10 +119,12 @@ MouseArea {
             action = "move"
     }
     onCanceled: action = ""
-    onReleased: {
+    onReleased: mouse => {
+        if (mouse.button !== Qt.LeftButton)
+            return
         if (action === "click") {
             if (handle.length === 0)
-                shapes.selectAt(start, frame)
+                selectShape()
             else if (handle[1] === 0)
                 shapes.selectPoint(handle[0], false)
         } else if (action === "move") {
@@ -99,6 +136,39 @@ MouseArea {
         }
         action = ""
     }
+    onDoubleClicked: mouse => {
+        if (mouse.button === Qt.LeftButton && pointsVisible && handle.length === 0)
+            shapes.addPointAt(start, radius, frame)
+    }
+
+    Menu {
+        id: pointMenu
+        objectName: "pointMenu"
+
+        /// What the selected points are. See describePoints.
+        property var points: ({})
+
+        PointMenuItem {
+            text: "Add control points"
+            visible: pointMenu.points.hasCorners ?? false
+            onTriggered: root.shapes.addControlPoints(root.frame)
+        }
+
+        PointMenuItem {
+            text: "Remove control points"
+            visible: pointMenu.points.hasSmooth ?? false
+            onTriggered: root.shapes.removeControlPoints()
+        }
+
+        PointMenuItem {
+            text: root.shapes.selectedPoints.length > 1 ? "Delete points" : "Delete point"
+            onTriggered: root.shapes.deleteSelected()
+        }
+    }
+
+    component PointMenuItem: MenuItem {
+        height: visible ? implicitHeight : 0  // A hidden item would leave a gap.
+    }
 
     Connections {
         target: root.shapes
@@ -106,6 +176,12 @@ MouseArea {
         /// The selected shape may be deleted during a drag.
         function onDataChanged() {
             root.action = ""
+        }
+
+        /// The points are no longer selected if they are hidden during a drag.
+        function onSelectionChanged() {
+            if (root.handle.length > 0 && root.shapes.selectedPoints.length === 0)
+                root.action = ""
         }
     }
 

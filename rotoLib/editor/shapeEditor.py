@@ -14,7 +14,8 @@ from rotoLib.curves import Curve, Key
 from rotoLib.editor.display import outlineToSvg
 from rotoLib.editor.history import History
 from rotoLib.rasterizer import toPath
-from rotoLib.shapes import RotoData, Shape, makeEllipse, makeRectangle, moveControlPoint, movePoints
+from rotoLib.shapes import (MIN_POINTS, RotoData, Shape, findOnOutline, makeEllipse, makeRectangle,
+                            moveControlPoint, movePoints)
 
 # What draws each tool in a box. The result is an ordinary bezier shape.
 BOX_TOOLS: dict[str, Callable[[float, float, float, float], np.ndarray]] = {
@@ -93,6 +94,11 @@ class ShapeEditor(QObject):
         """Return True if the selected shape is under a position, even below other shapes."""
         return self._selected in self._findUnder(position, frame)
 
+    @Slot(QPointF, float, int, result=bool)
+    def isOnSelectedOutline(self, position: QPointF, radius: float, frame: int) -> bool:
+        """Return True if the outline of the selected shape passes near a position."""
+        return self._findOnSelectedOutline(position, radius, frame) is not None
+
     @Slot(list, QPointF, int, bool, result="QVariantMap")
     def previewMove(self, handle: list[int], offset: QPointF, frame: int,
                     alone: bool) -> dict[str, Any]:
@@ -109,6 +115,35 @@ class ShapeEditor(QObject):
         without the opposite one.
         """
         self._replaceShape(self._selected, self._getMovedShape(handle, offset, frame, alone))
+
+    @Slot(QPointF, float, int)
+    def addPointAt(self, position: QPointF, radius: float, frame: int) -> None:
+        """Add a point to the selected shape, where its outline passes near a position."""
+        found = self._findOnSelectedOutline(position, radius, frame)
+        if found:
+            index, along = found
+            shape = self.data.shapes[self._selected]
+            self._selectedPoints = [index + 1]
+            self._replaceShape(self._selected, shape.copyAndAddPoint(index, along))
+
+    @Slot(int, result="QVariantMap")
+    def describePoints(self, frame: int) -> dict[str, bool]:
+        """Return whether some of the selected points are corners, and whether some are smooth."""
+        return {"hasCorners": self._findPoints(frame, smooth=False) != [],
+                "hasSmooth": self._findPoints(frame, smooth=True) != []}
+
+    @Slot(int)
+    def addControlPoints(self, frame: int) -> None:
+        """Turn the selected points that are corners into smooth points."""
+        corners = self._findPoints(frame, smooth=False)
+        shape = self.data.shapes[self._selected]
+        self._replaceShape(self._selected, shape.copyAndAddControlPoints(corners))
+
+    @Slot()
+    def removeControlPoints(self) -> None:
+        """Turn the selected points into corners."""
+        shape = self.data.shapes[self._selected]
+        self._replaceShape(self._selected, shape.copyAndRemoveControlPoints(self._selectedPoints))
 
     @Slot(int)
     def toggleKey(self, frame: int) -> None:
@@ -180,8 +215,14 @@ class ShapeEditor(QObject):
 
     @Slot()
     def deleteSelected(self) -> None:
-        """Delete the selected shape."""
-        if self._selected >= 0:
+        """Delete the selected points, or the whole shape if too few remain or none is selected."""
+        if self._selected < 0:
+            return
+        shape = self.data.shapes[self._selected]
+        points, self._selectedPoints = self._selectedPoints, []
+        if points and shape.pointCount - len(points) >= MIN_POINTS:
+            self._replaceShape(self._selected, shape.copyAndDeletePoints(points))
+        else:
             shapes = list(self.data.shapes)
             del shapes[self._selected]
             self._setSelected(-1)
@@ -202,6 +243,15 @@ class ShapeEditor(QObject):
         shape = self.data.shapes[self._selected]
         return shape.path.getValueAt(frame).tolist() if shape.isActive(frame) else []
 
+    def _findPoints(self, frame: int, smooth: bool) -> list[int]:
+        """Return the selected points of a bezier shape that are smooth, or those that are corners.
+
+        The points of a B-spline have no tangents, so they are neither.
+        """
+        points = self.getPointsAt(frame)
+        return [index for index in self._selectedPoints
+                if (tangents := points[index][2:]) and any(tangents) == smooth]
+
     def _setSelected(self, index: int) -> None:
         """Change the selected shape. The selected points stay only if it is the same shape."""
         if index != self._selected:
@@ -212,6 +262,18 @@ class ShapeEditor(QObject):
         """Return the indices of the shapes under a position of the image."""
         return [index for index, shape in enumerate(self.data.shapes)
                 if shape.isActive(frame) and toPath(shape.getOutlineAt(frame)).contains(position)]
+
+    def _findOnSelectedOutline(self, position: QPointF, radius: float,
+                               frame: int) -> tuple[int, float] | None:
+        """Return where the outline of the selected shape passes near a position, or None.
+
+        It is the index of the point before, and the position from there (0) to the next one (1).
+        """
+        if not self.getPointsAt(frame):
+            return None
+        outline = self.data.shapes[self._selected].getOutlineAt(frame)
+        index, along, distance = findOnOutline(outline, *position.toTuple())
+        return (index, along) if distance <= radius else None
 
     def _getMovedShape(self, handle: list[int], offset: QPointF, frame: int, alone: bool) -> Shape:
         """Return a copy of the selected shape, moved like in the method "move"."""

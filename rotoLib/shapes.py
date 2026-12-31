@@ -6,7 +6,7 @@ from typing import Any
 
 import numpy as np
 
-from rotoLib.curves import BEZIER, INTERPOLATIONS, Curve, Handle, Key
+from rotoLib.curves import BEZIER, INTERPOLATIONS, Curve, Handle, Key, computeBezier
 
 # Number of values per point, for each kind of shape.
 # bezier: x, y, then the incoming and outgoing tangents, relative to the point.
@@ -74,32 +74,44 @@ class Shape:
         keys[frame] = replace(keys[frame], interpolation=interpolation)
         return replace(self, path=Curve(keys))
 
-    def addPoint(self, index: int, position: float) -> None:
-        """Add a point after another one, in all the keys.
+    def copyAndAddPoint(self, index: int, position: float) -> "Shape":
+        """Return a copy with a new point after another one, in all the keys.
 
         The position goes from 0, at the point of this index, to 1, at the next point.
         On a bezier shape, the outline does not change.
         """
         split = _splitBspline if self.kind == "bspline" else _splitBezier
-        self._changePoints(lambda points: split(points, index, position))
+        return self._changePoints(lambda points: split(points, index, position))
 
-    def deletePoints(self, indices: list[int]) -> None:
-        """Delete points in all the keys."""
+    def copyAndDeletePoints(self, indices: list[int]) -> "Shape":
+        """Return a copy without these points, in all the keys."""
         if self.pointCount - len(set(indices)) < MIN_POINTS:
             raise ValueError(f"a shape needs at least {MIN_POINTS} points")
-        self._changePoints(lambda points: np.delete(points, indices, axis=0))
+        return self._changePoints(lambda points: np.delete(points, indices, axis=0))
 
-    def _changePoints(self, change: Callable[[np.ndarray], np.ndarray]) -> None:
-        """Apply a change to the points of all the keys, and to the slopes of their handles.
+    def copyAndAddControlPoints(self, indices: list[int]) -> "Shape":
+        """Return a copy where these points of a bezier shape are smooth, in all the keys."""
+        return self._changePoints(lambda points: _addTangents(points, indices))
+
+    def copyAndRemoveControlPoints(self, indices: list[int]) -> "Shape":
+        """Return a copy where these points of a bezier shape are corners, in all the keys."""
+        kept = np.ones((self.pointCount, 6))
+        kept[indices, 2:] = 0
+        return self._changePoints(lambda points: points * kept)
+
+    def _changePoints(self, change: Callable[[np.ndarray], np.ndarray]) -> "Shape":
+        """Return a copy with a change of the points, in all the keys and their handles.
 
         The change must only mix and scale the points, without adding a constant. The same change
         then suits the slopes, and the frames between the keys follow.
         """
-        for key in self.path.keys.values():
-            key.values = change(key.values)
-            for handle in (key.handleIn, key.handleOut):
-                if handle:
-                    handle.slopes = change(handle.slopes)
+        def changeHandle(handle: Handle | None) -> Handle | None:
+            return handle and replace(handle, slopes=change(handle.slopes))
+
+        return replace(self, path=Curve({
+            frame: replace(key, values=change(key.values), handleIn=changeHandle(key.handleIn),
+                           handleOut=changeHandle(key.handleOut))
+            for frame, key in self.path.keys.items()}))
 
 
 @dataclass
@@ -152,11 +164,44 @@ def makeEllipse(left: float, top: float, right: float, bottom: float) -> np.ndar
                      [left, y, 0, down, 0, -down]])
 
 
+def findOnOutline(outline: np.ndarray, x: float, y: float) -> tuple[int, float, float]:
+    """Return where a closed outline is the closest to a position.
+
+    It is the index of the point before, the position from there (0) to the next point (1), and
+    the distance in pixels.
+    """
+    ends = np.roll(outline, -1, axis=0)
+    curves = np.stack([outline[:, :2], outline[:, :2] + outline[:, 4:],
+                       ends[:, :2] + ends[:, 2:4], ends[:, :2]])
+
+    found: list[tuple[float, int, float]] = []  # Distance, index and position.
+    for index, (a, b, c, d) in enumerate(curves.transpose(1, 0, 2)):
+        # The vector from the given position to the curve: one polynomial for x, and one for y.
+        toX, toY = np.transpose([d - 3 * c + 3 * b - a, 3 * (a - 2 * b + c), 3 * (b - a),
+                                 a - (x, y)])
+        squares = np.polyadd(np.polymul(toX, toX), np.polymul(toY, toY))
+        # The closest place is an end of the side, or where the distance stops decreasing.
+        # The other roots do no harm, as they also give positions on the curve.
+        positions = np.clip([0, 1, *np.roots(np.polyder(squares)).real], 0, 1)
+        distances = np.linalg.norm(computeBezier(positions[:, None], a, b, c, d) - (x, y), axis=1)
+        found.append((float(distances.min()), index, float(positions[distances.argmin()])))
+    distance, index, position = min(found)
+    return index, position, distance
+
+
 def bsplineToBezier(points: np.ndarray) -> np.ndarray:
     """Return the bezier points that draw exactly the same closed outline as a B-spline."""
     before, after = np.roll(points, 1, axis=0), np.roll(points, -1, axis=0)
     tangents = (after - before) / 6
     return np.hstack([(before + 4 * points + after) / 6, -tangents, tangents])
+
+
+def _addTangents(points: np.ndarray, indices: list[int]) -> np.ndarray:
+    """Return the points with tangents that follow the direction from a neighbour to the other."""
+    tangents = (np.roll(points, -1, axis=0) - np.roll(points, 1, axis=0))[indices, :2] / 6
+    points = points.copy()
+    points[indices, 2:] = np.hstack([-tangents, tangents])
+    return points
 
 
 def _splitBspline(points: np.ndarray, index: int, position: float) -> np.ndarray:

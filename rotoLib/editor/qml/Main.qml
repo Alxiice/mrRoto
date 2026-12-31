@@ -12,6 +12,10 @@ ApplicationWindow {
     required property var backend
 
     property bool outlinesHidden: false
+    /// True when the points of the selected shape cannot be seen. They stay selected during the
+    /// playback, which only hides them for a moment.
+    readonly property bool pointsHidden: outlinesHidden || toolPanel.tool !== "Select"
+        || (!frameBar.playing && backend.points.length === 0)
     property int previousVisibility: Window.Windowed  // Before the full screen.
     property bool canLoseShapes: false  // True when the user accepts it.
 
@@ -21,6 +25,13 @@ ApplicationWindow {
     minimumWidth: viewBar.minimumWidth
     minimumHeight: 440
     visible: true
+
+    // Del must not delete points that the user cannot see. This selects the shape without them.
+    // It waits for the end of the current change, which may already be one of the selection.
+    onPointsHiddenChanged: {
+        if (pointsHidden)
+            Qt.callLater(() => backend.shapes.select(backend.shapes.selected))
+    }
 
     onClosing: close => {
         close.accepted = canLoseShapes || !backend.isUnsaved
