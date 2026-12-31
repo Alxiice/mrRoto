@@ -20,7 +20,8 @@ def main() -> int | str:
         return str(error)
     backend = Backend(session, views)
     engine = openWindow(backend)
-    session.shown.connect(lambda: bringForward(engine.rootObjects()[0]))
+    session.shown.connect(lambda: bringForward(
+        engine.rootObjects()[0]))  # pyright: ignore[reportArgumentType]  It is a window.
     session.listen()
     return app.exec()
 

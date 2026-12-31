@@ -1,4 +1,6 @@
 """The shapes being edited, and the changes that the user makes to them."""
+# The stubs of PySide6 do not say that getCoords returns a tuple.
+# pyright: reportGeneralTypeIssues=false
 from collections.abc import Callable
 from dataclasses import replace
 from itertools import count

@@ -3,6 +3,8 @@
 The editor is another process, because Meshroom does not have the libraries it needs.
 The messages between them are described in rotoLib/editor/session.py.
 """
+# Qt always has an application here, and a node that can be saved is in the scene.
+# pyright: reportOptionalMemberAccess=false
 import json
 import sys
 from pathlib import Path
@@ -111,7 +113,7 @@ class Editor(QProcess):
         self.write(b"show\n")
 
     def _readMessages(self) -> None:
-        for line in bytes(self.readAllStandardOutput()).decode("utf-8", "replace").splitlines():
+        for line in self.readAllStandardOutput().data().decode("utf-8", "replace").splitlines():
             if line == "saved":
                 problem = self._save()
                 self.write(f"refused: {problem}\n".encode() if problem else b"ok\n")
@@ -135,6 +137,6 @@ class Editor(QProcess):
     def _onFinished(self, exitCode: int) -> None:
         self.folder.cleanup()
         if exitCode != 0:
-            errors = bytes(self.readAllStandardError()).decode("utf-8", "replace")
+            errors = self.readAllStandardError().data().decode("utf-8", "replace")
             showError("\n".join(errors.splitlines()[-3:]))
         self.deleteLater()

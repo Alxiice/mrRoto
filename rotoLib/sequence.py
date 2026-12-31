@@ -95,7 +95,8 @@ def openImage(path: str | Path, view: View) -> "oiio.ImageBuf":
 def readMask(path: str | Path, view: View) -> np.ndarray:
     """Return the mask of a view, as an array of numbers from 0 to 1."""
     import OpenImageIO as oiio
-    return openImage(path, view).get_pixels(oiio.FLOAT)[:, :, 0]
+    pixels = openImage(path, view).get_pixels(oiio.FLOAT)
+    return pixels[:, :, 0]  # pyright: ignore[reportOptionalSubscript]
 
 
 def writeMask(path: str | Path, mask: np.ndarray) -> None:

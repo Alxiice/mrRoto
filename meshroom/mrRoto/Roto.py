@@ -19,7 +19,7 @@ class RotoShapesParam(desc.StringParam):
 
     def validateValue(self, value: str) -> str:
         """Return the text, or raise a ValueError if it is not valid JSON."""
-        value = super().validateValue(value)
+        value = super().validateValue(value)  # pyright: ignore[reportAssignmentType]
         if value:
             json.loads(value)
         return value

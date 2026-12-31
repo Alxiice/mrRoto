@@ -1,4 +1,6 @@
 """Tests of the undo history."""
+# Simple texts replace the RotoData.
+# pyright: reportArgumentType=false
 from rotoLib.editor.history import History
 
 

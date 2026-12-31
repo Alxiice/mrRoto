@@ -27,7 +27,7 @@ def readImage(view: View) -> np.ndarray:
     channels = (0, 1, 2) if image.nchannels >= 3 else (0, 0, 0)
     image = oiio.ImageBufAlgo.channels(image, channels)
     if isLinear:
-        return image.get_pixels(oiio.FLOAT)
+        return image.get_pixels(oiio.FLOAT)  # pyright: ignore[reportReturnType]
     return SRGB_TO_LINEAR[image.get_pixels(oiio.UINT16)]
 
 

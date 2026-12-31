@@ -21,7 +21,8 @@ def testImageIsShownWithItsOwnColors(tmp_path):
     levels = np.arange(256, dtype=np.uint8).reshape(16, 16, 1)
     pixels = np.concatenate([levels, levels[::-1], 255 - levels], axis=2)
     screen = imageToScreen(readImage(writeImage(tmp_path / "image.png", pixels, "uint8")))
-    shown = [screen.pixelColor(x, y).getRgb()[:3] for y in range(16) for x in range(16)]
+    shown = [screen.pixelColor(x, y).getRgb()[:3]  # pyright: ignore[reportIndexIssue]
+             for y in range(16) for x in range(16)]
     assert (np.array(shown).reshape(16, 16, 3) == pixels).all()
 
 

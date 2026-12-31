@@ -43,7 +43,8 @@ def testJsonKeepsEverything():
     assert data.useIncomingMask is False
     assert [s.name for s in data.shapes] == ["triangle", "spline"]
     assert data.shapes[0].range == (2, 8)
-    assert data.shapes[0].path.keys[10].handleIn.length == 2.5
+    handleIn = data.shapes[0].path.keys[10].handleIn
+    assert handleIn and handleIn.length == 2.5
     assert data.shapes[0].path.keys[10].handleOut is None
     assert data.shapes[1].path.keys[-5].values == pytest.approx(TRIANGLE)
 

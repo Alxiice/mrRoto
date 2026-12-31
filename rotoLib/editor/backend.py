@@ -34,7 +34,8 @@ class ImageProvider(QQuickImageProvider):
         kind, _, *settings = address.split("/")
         if kind == "plate":
             gain, gamma = map(float, settings)
-            return imageToScreen(self.image, gain, gamma)
+            # QML only asks for an image that could be read, here and in getPixelAt.
+            return imageToScreen(self.image, gain, gamma)  # pyright: ignore[reportArgumentType]
         if kind == "tint":
             return maskToTint(self.mask)
         return maskToMatte(self.incoming if kind == "incoming" else self.mask)
@@ -114,7 +115,7 @@ class Backend(QObject):
         masks = {"Matte": provider.mask, "Incoming": provider.incoming}
         if mode in masks:
             return [float(masks[mode][y, x])] * 3
-        return provider.image[y, x].tolist()
+        return provider.image[y, x].tolist()  # pyright: ignore[reportOptionalSubscript]
 
     @Slot()
     def save(self) -> None:
