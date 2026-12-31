@@ -1,5 +1,6 @@
 """Tests of the editor window, used with the mouse and the keyboard."""
 import json
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -11,6 +12,8 @@ from rotoLib.editor.display import imageToScreen
 from rotoLib.editor.session import Session
 from rotoLib.editor.window import openWindow
 from rotoLib.sequence import View, writeMask
+from rotoLib.shapes import RotoData, fromJson
+from test_rasterizer import makeBox
 
 FRAMES = (1001, 1002, 1003, 1008, 1011)
 
@@ -34,6 +37,14 @@ class Editor:
 
     def press(self, key, modifier=Qt.NoModifier):
         QTest.keyClick(self.window, key, modifier)
+
+    def setShapes(self, *shapes):
+        """Replace the shapes."""
+        self.backend.shapes._change(RotoData(shapes=list(shapes)))
+
+    def savedText(self):
+        """Return the shapes of the session file, which Meshroom reads."""
+        return json.loads(self.session.path.read_text("utf-8"))["shapes"]
 
     def click(self, item, x, y):
         QTest.mouseClick(self.window, Qt.LeftButton, pos=self.toWindow(item, x, y))
@@ -332,11 +343,34 @@ def testSingleImage(editor):
 def testMissingFilesAreNamed(editor):
     view = editor.views[1]
     view.path.unlink()
-    editor.session.masksFolder = ""
+    Path(editor.session.masksFolder, f"image.{view.frame}.exr").unlink()
     editor.backend.showFrame(view.frame)
     message = editor.find("message").property("text")
     assert "No mask" in message and view.path.name in message
     assert editor.colors() == [(22, 24, 26)] * 2
+
+
+def testWithoutAFolderTheMaskStartsBlack(editor):
+    editor.session.masksFolder = ""
+    editor.backend.showFrame(1002)
+    assert not editor.find("message").property("visible")
+    editor.press(Qt.Key_2)
+    assert editor.colors() == [(0, 0, 0)] * 2
+
+
+def testShapesChangeTheMaskOnTheScreen(editor):
+    add, subtract = makeBox(32, 0, 64, 48), makeBox(0, 0, 32, 48, operation="subtract")
+    editor.setShapes(add, subtract)
+    editor.press(Qt.Key_2)
+    QTest.mouseMove(editor.window, editor.toWindow(editor.content, 48, 24))
+    assert editor.colors() == [(0, 0, 0), (255, 255, 255)]
+    assert readPixel(editor)[2:] == ["1.000"] * 3
+    editor.setShapes(subtract)
+    assert editor.colors() == [(0, 0, 0)] * 2
+    assert readPixel(editor)[2:] == ["0.000"] * 3
+    editor.press(Qt.Key_Right)
+    editor.setShapes(add, subtract)
+    assert editor.colors() == [(0, 0, 0), (255, 255, 255)]
 
 
 def testBlockedEditorIgnoresTheUser(editor, capsys):
@@ -367,6 +401,21 @@ def testSaveShowsTheAnswerOfMeshroom(editor, capsys):
     assert editor.backend.saveStatus == "Saved"
     editor.session.receive("refused: the node is computing")
     assert editor.backend.saveStatus == "Not saved: the node is computing"
+
+
+def testChangesAreUnsavedUntilMeshroomHasThem(editor):
+    backend = editor.backend
+    assert (backend.isUnsaved, backend.saveStatus) == (False, "")
+    editor.setShapes(makeBox(0, 0, 10, 10))
+    assert (backend.isUnsaved, backend.saveStatus) == (True, "Unsaved changes")
+    editor.press(Qt.Key_S, Qt.ControlModifier)
+    assert [shape.name for shape in fromJson(editor.savedText()).shapes] == ["box"]
+    sent = backend.shapes.data
+    editor.setShapes()  # Before the answer of Meshroom.
+    editor.session.receive("ok")
+    assert backend.saveStatus == "Unsaved changes"
+    backend.shapes._change(sent)
+    assert (backend.isUnsaved, backend.saveStatus) == (False, "Saved")
 
 
 def testFailedSaveIsShownAndCanBeRetried(editor, capsys):

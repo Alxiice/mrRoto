@@ -29,7 +29,8 @@ Rectangle {
         && cursor.x >= 0 && cursor.x < content.width
         && cursor.y >= 0 && cursor.y < content.height
     /// Its three linear values, or an empty list.
-    readonly property var pixel: hovered && (matte ? backend.hasMask : backend.hasImage)
+    /// Reading the version of the mask updates the values when the mask changes.
+    readonly property var pixel: hovered && (matte ? backend.maskVersion > 0 : backend.hasImage)
         ? backend.pixelAt(cursor.x, cursor.y, matte) : []
 
     color: "#16181a"
@@ -76,8 +77,8 @@ Rectangle {
         Layer {
             readonly property string kind: root.matte ? "matte" : "tint"
 
-            visible: root.backend.hasMask && root.mode !== "Plate"
-            source: visible ? `image://roto/${kind}/${root.backend.frame}` : ""
+            visible: root.mode !== "Plate"
+            source: visible ? `image://roto/${kind}/${root.backend.maskVersion}` : ""
         }
     }
 
