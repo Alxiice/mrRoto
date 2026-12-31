@@ -288,18 +288,18 @@ class ShapeEditor(QObject):
         if self._drawn:
             self._setDrawn(self._drawn[:-1])
         else:
-            self._move(self._history.undo)
+            self._moveInHistory(self._history.undo)
 
     @Slot()
     def redo(self) -> None:
-        self._move(self._history.redo)
+        self._moveInHistory(self._history.redo)
 
     @Slot(int)
     def goToChange(self, index: int) -> None:
         """Go to the shapes as they were just after a change of the history."""
         self._setDrawn([])
         self._selectedPoints = []  # A jump can replace the selected shape by another one.
-        self._move(lambda: self._history.goTo(index))
+        self._moveInHistory(lambda: self._history.goTo(index))
 
     def _setDrawn(self, points: list[list[float]]) -> None:
         """Change the points of the shape being drawn. Without points, nothing is drawn."""
@@ -401,7 +401,7 @@ class ShapeEditor(QObject):
         self._history.add(data, name)
         self._emitAll()
 
-    def _move(self, move: Callable[[], None]) -> None:
+    def _moveInHistory(self, move: Callable[[], None]) -> None:
         """Undo or redo, and select the shape that comes back or changes."""
         before = self.data.shapes
         move()
