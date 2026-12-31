@@ -6,7 +6,8 @@ import QtQuick.Shapes
 
 /**
  * Curves of the selected points, below the numbers of the frames. The values fit the height.
- * Drag a key to change its frame and its value. Double-click a curve to add a key.
+ * Drag a key to change its frame and its value, or the handles of the selected key if it is a
+ * bezier one. Double-click a curve to add a key.
  */
 
 FrameRuler {
@@ -19,7 +20,25 @@ FrameRuler {
     /// Key that the user has clicked, or null. It belongs to all the curves.
     readonly property var selectedKey: shapes.keys.find(key => key.frame === selectedFrame) ?? null
     property var selectedFrame: null
-    /// The shape while a key is dragged, or null. See previewKeyMove.
+    /// Handles of the selected key, if it is a bezier one: its curve, whether the handle is the
+    /// outgoing one, its key and its end. A key without a neighbour has no handle on this side.
+    /// They are hidden with their key.
+    readonly property var handles: {
+        if (selectedKey?.interpolation !== "bezier" || !view.contains(selectedFrame))
+            return []
+        const index = shapes.keys.findIndex(key => key.frame === selectedFrame)
+        const found = []
+        curves.forEach((curve, column) => {
+            const incoming = curve.handles[index - 1]?.[1]
+            const outgoing = curve.handles[index]?.[0]
+            if (visibleCurves[column] && incoming)
+                found.push({ column: column, isOut: false, key: curve.keys[index], end: incoming })
+            if (visibleCurves[column] && outgoing)
+                found.push({ column: column, isOut: true, key: curve.keys[index], end: outgoing })
+        })
+        return found
+    }
+    /// The shape while a key or a handle is dragged, or null. See previewKeyMove.
     readonly property var preview: mouseArea.preview
 
     /// What the graph shows. See describeCurves.
@@ -54,20 +73,29 @@ FrameRuler {
         selectedFrame = frame
     }
 
-    /// Return the closest visible key under the mouse, as its frame and its curve, or null.
+    /// Return the closest visible key or handle under the mouse, or null. It is the frame of the
+    /// key and its curve, with isOut for a handle.
     function findKey(x, y) {
         let found = null
         let smallest = 8
+
+        /// Keep the closest one. When two are at the same place, the last one is on top.
+        function check(place, result) {
+            const distance = Math.hypot(toX(place[0]) - x, toY(place[1]) - y)
+            if (distance <= smallest) {
+                smallest = distance
+                found = result
+            }
+        }
+
         curves.forEach((curve, column) => {
-            for (const [frame, value] of visibleCurves[column] ? curve.keys : []) {
-                const distance = Math.hypot(toX(frame) - x, toY(value) - y)
-                // When two keys are at the same place, the last one is on top.
-                if (distance <= smallest && view.contains(frame)) {
-                    smallest = distance
-                    found = { frame: frame, column: column }
-                }
+            for (const key of visibleCurves[column] ? curve.keys : []) {
+                if (view.contains(key[0]))
+                    check(key, { frame: key[0], column: column })
             }
         })
+        for (const handle of handles)
+            check(handle.end, { frame: selectedFrame, column: handle.column, isOut: handle.isOut })
         return found
     }
 
@@ -90,18 +118,27 @@ FrameRuler {
         MouseArea {
             id: mouseArea
 
-            /// Key under the mouse when the button went down, or null. See findKey.
+            /// Key or handle under the mouse when the button went down, or null. See findKey.
             property var grabbed: null
+            property bool alone: false  // True to move a handle without the opposite one.
+            property bool snap: false  // True to turn a handle by steps of 45 degrees.
             /// True when the mouse has moved far enough from there.
             property bool dragging: false
             property point start
             /// Distance from there, in frames and in values. It is not a binding, as a change of
             /// the shape, like an undo, also changes the scale. The key may then no longer exist.
             property point offset
-            readonly property var preview: dragging
-                ? root.shapes.previewKeyMove(grabbed.frame, grabbed.frame + offset.x,
-                                             grabbed.column, offset.y, root.view.frame)
-                : null
+            readonly property var preview: {
+                if (!dragging)
+                    return null
+                const { frame, column, isOut } = grabbed
+                if (isOut !== undefined)
+                    return root.shapes.previewHandleMove(frame, isOut, column, offset, alone, snap,
+                                                         root.valueHeight / root.frameWidth,
+                                                         root.view.frame)
+                return root.shapes.previewKeyMove(frame, frame + Math.round(offset.x), column,
+                                                  offset.y, root.view.frame)
+            }
 
             anchors.fill: parent
             onPressed: mouse => {
@@ -111,16 +148,17 @@ FrameRuler {
                 root.selectedFrame = grabbed?.frame ?? null
             }
             onPositionChanged: mouse => {
-                offset = Qt.point(Math.round((mouse.x - start.x) / root.frameWidth),
+                offset = Qt.point((mouse.x - start.x) / root.frameWidth,
                                   (start.y - mouse.y) / root.valueHeight)
+                alone = mouse.modifiers & Qt.AltModifier
+                snap = mouse.modifiers & Qt.ShiftModifier
                 // A click that shakes a little must not move the key.
                 if (grabbed && Math.hypot(mouse.x - start.x, mouse.y - start.y) >= 3)
                     dragging = true
             }
             onReleased: {
                 if (dragging)
-                    root.selectedFrame = root.shapes.moveKey(
-                        grabbed.frame, grabbed.frame + offset.x, grabbed.column, offset.y)
+                    moveGrabbed()
                 cancel()
             }
             onCanceled: cancel()
@@ -128,6 +166,17 @@ FrameRuler {
                 const frame = Math.round(root.toFrame(mouse.x))
                 if (!grabbed && root.view.contains(frame) && root.isOnCurve(mouse.x, mouse.y))
                     root.addKey(frame)
+            }
+
+            /// Apply the current drag to the shape.
+            function moveGrabbed() {
+                const { frame, column, isOut } = grabbed
+                if (isOut !== undefined)
+                    root.shapes.moveHandle(frame, isOut, column, offset, alone, snap,
+                                           root.valueHeight / root.frameWidth)
+                else
+                    root.selectedFrame = root.shapes.moveKey(
+                        frame, frame + Math.round(offset.x), column, offset.y)
             }
 
             /// Forget the current drag.
@@ -229,7 +278,7 @@ FrameRuler {
             visible: root.view.contains(root.view.frame)
         }
 
-        // It hides a key that is dragged out of the graph.
+        // It hides what is dragged out of the graph.
         Item {
             anchors.fill: parent
             clip: true
@@ -243,6 +292,21 @@ FrameRuler {
                     visible: root.visibleCurves[index]
                     keys: root.curves[index]?.keys ?? []
                     color: Colors.curves[index]
+                }
+            }
+
+            Repeater {
+                model: root.handles.length
+
+                ControlPoint {
+                    required property int index
+                    readonly property var handle: root.handles[index]
+                        ?? { column: 0, key: [0, 0], end: [0, 0] }
+
+                    x: root.toX(handle.key[0])
+                    y: root.toY(handle.key[1])
+                    tangent: Qt.vector2d(root.toX(handle.end[0]) - x, root.toY(handle.end[1]) - y)
+                    color: Colors.curves[handle.column]
                 }
             }
         }

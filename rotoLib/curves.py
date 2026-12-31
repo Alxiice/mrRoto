@@ -29,7 +29,8 @@ class Key:
     """The values at one frame, in an array of any shape. All the values share the same timing."""
     values: np.ndarray
     interpolation: str = LINEAR
-    # Only used by bezier keys. A side without a handle behaves like a smooth key.
+    # Only used by bezier keys. A side without a handle continues the other one. Without any, the
+    # key behaves like a smooth one.
     handleIn: Handle | None = None
     handleOut: Handle | None = None
 
@@ -68,15 +69,29 @@ class Curve:
                 [start, start + handleOut.length * handleOut.slopes,
                  end - handleIn.length * handleIn.slopes, end])
 
+    def getHandles(self, frame: int) -> tuple[Handle | None, Handle | None]:
+        """Return the handles that make the curve on each side of a key, in any interpolation.
+
+        A side without a neighbour key has none.
+        """
+        before = max((f for f in self.keys if f < frame), default=None)
+        after = min((f for f in self.keys if f > frame), default=None)
+        return (None if before is None else self._getHandle(frame, before),
+                None if after is None else self._getHandle(frame, after))
+
     def _getHandle(self, frame: int, neighbour: int) -> Handle:
         """Return the handle of a key, on the side of a neighbour key."""
         key = self.keys[frame]
         gap = abs(neighbour - frame)
         if key.interpolation == BEZIER:
-            handle = key.handleOut if neighbour > frame else key.handleIn
+            handle, opposite = key.handleIn, key.handleOut
+            if neighbour > frame:
+                handle, opposite = opposite, handle
             if handle:
                 # Going past the neighbour would give two values to the same frame.
                 return Handle(min(handle.length, gap), handle.slopes)
+            if opposite:  # The key was the first or the last one when it got its handle.
+                return Handle(gap / 3, opposite.slopes)
         # A third of the gap keeps a constant speed when the slopes are those of a straight line.
         if key.interpolation in (SMOOTH, BEZIER):
             return Handle(gap / 3, self._getSmoothSlopes(frame))
