@@ -20,8 +20,12 @@ MouseArea {
     /// Distance where a point or an outline can still be clicked, in pixels of the image.
     readonly property real radius: 8 / image.scale
 
-    /// What the left button does while it is down: "draw", "click", then "move" if the mouse goes
-    /// further, or nothing.
+    /// True between the first point of a bezier shape and its end. The button can be up.
+    readonly property bool drawing: drawnCount > 0
+    readonly property int drawnCount: shapes.drawing.points?.length ?? 0
+
+    /// What the left button does while it is down: "draw" a box, "curve" a new point, "click", then
+    /// "move" if the mouse goes further, or nothing.
     property string action: ""
     /// Point or control point under the mouse when the button went down. See findHandle.
     property var handle: []
@@ -35,7 +39,9 @@ MouseArea {
     readonly property var preview: {
         if (action === "draw")
             return { path: shapes.previewShape(tool, box) }
-        return action === "move" ? shapes.previewMove(handle, offset, frame, alone) : null
+        if (action === "move")
+            return shapes.previewMove(handle, offset, frame, alone)
+        return drawing ? shapes.drawing : null
     }
 
     signal drawn()
@@ -46,7 +52,14 @@ MouseArea {
             return Qt.SizeAllCursor
         return tool === "Select" ? Qt.ArrowCursor : Qt.CrossCursor
     }
-    onToolChanged: action = ""
+    onToolChanged: cancel()
+    onDrawnCountChanged: action = ""  // Undo may remove the point that a drag curves.
+
+    /// Forget the shape being drawn, or the current move.
+    function cancel() {
+        action = ""
+        shapes.cancelDrawing()
+    }
 
     /// Select what is under the mouse, which a drag can then move.
     function grab(extend) {
@@ -86,6 +99,22 @@ MouseArea {
             shapes.selectAt(start, frame)
     }
 
+    /// Add a point to the bezier shape, which a drag can then curve, or close the shape.
+    function drawPoint() {
+        if (shapes.isOnFirstPoint(start, radius)) {
+            closeDrawing()
+        } else {
+            shapes.drawPoint(start, radius)
+            action = "curve"
+        }
+    }
+
+    /// Close the bezier shape. This does nothing if it has too few points.
+    function closeDrawing() {
+        if (shapes.closeDrawing(frame))
+            drawn()
+    }
+
     /// Open the menu of the selected points, if there is one of the points at this position.
     function openMenu(position) {
         const under = pointsVisible ? shapes.findHandle(position, radius, frame) : []
@@ -106,6 +135,8 @@ MouseArea {
             openMenu(start)
         else if (tool === "Select")
             grab(mouse.modifiers & Qt.ShiftModifier)
+        else if (tool === "Bezier")
+            drawPoint()
         else
             action = "draw"
     }
@@ -113,10 +144,12 @@ MouseArea {
         end = mapToItem(image, mouse.x, mouse.y)
         alone = mouse.modifiers & Qt.AltModifier
         // A click that shakes a little must not move the shape. Points need smaller moves.
+        const distance = Math.hypot(offset.x, offset.y) * image.scale
         const smallest = handle.length > 0 ? 3 : Application.styleHints.startDragDistance
-        if (action === "click" && shapes.selected >= 0
-                && Math.hypot(offset.x, offset.y) * image.scale >= smallest)
+        if (action === "click" && shapes.selected >= 0 && distance >= smallest)
             action = "move"
+        else if (action === "curve" && drawing && distance >= 3)
+            shapes.curveDrawnPoint(offset)
     }
     onCanceled: action = ""
     onReleased: mouse => {
@@ -187,7 +220,13 @@ MouseArea {
 
     Shortcut {
         sequence: "Esc"
-        enabled: root.action !== ""
-        onActivated: root.action = ""
+        enabled: root.action !== "" || root.drawing
+        onActivated: root.cancel()
+    }
+
+    Shortcut {
+        sequences: ["Return", "Enter"]
+        enabled: root.drawing
+        onActivated: root.closeDrawing()
     }
 }

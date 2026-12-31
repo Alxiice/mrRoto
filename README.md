@@ -6,8 +6,8 @@ Automatic masks are rarely perfect: an arm is missing for a few frames, or a lam
 mistake. mrRoto lets you fix these frames with animated shapes, or draw a mask from scratch. The
 result is a folder of masks that the other nodes read like any other.
 
-**Status:** in development. The editor draws rectangles and ellipses, and animates them with
-keys.
+**Status:** in development. The editor draws bezier shapes, rectangles and ellipses, and animates
+them with keys.
 
 ## Installation
 
@@ -29,8 +29,9 @@ mrRoto needs Meshroom with AliceVision, Python 3.10 to 3.12, and [uv](https://do
    there are some. Both must be computed. The images must have the same size, and a frame number in
    their names, like `shot.1001.png`.
 2. Click **Edit Shapes** to open the editor.
-3. Click **New Shape** and drag on the image. The shape adds to the mask, or subtracts from it, on
-   all the frames or on a range.
+3. Click **New Shape**. Drag a rectangle or an ellipse on the image. For a bezier shape, click for
+   a corner or drag for a curve, then click the first point to close it. The shape adds to the
+   mask, or subtracts from it, on all the frames or on a range.
 4. To animate the shape, go to another frame and move it. Each move sets a key at the current
    frame, and the shape follows its keys on the other frames. **Key** chooses how it passes
    through the key at the current frame.
@@ -59,8 +60,9 @@ Undo the change to continue, or close the editor and open it again.
 | Set or delete a key of the selected shape | K |
 | Previous or next key of the selected shape | Ctrl+Left, Ctrl+Right |
 | Draw a rectangle, an ellipse | R, E, then drag. Esc cancels |
+| Draw a bezier shape | B, then click or drag for each point. Enter closes it. Esc cancels |
 | Hide or show the outlines | H |
-| Undo, redo | Ctrl+Z, Ctrl+Shift+Z |
+| Undo, redo | Ctrl+Z, Ctrl+Shift+Z. While drawing, undo removes the last point |
 | Start or end the selected shape at the current frame | I, O |
 | Delete the selected points, or the shape | Del |
 | Full screen | F11 |

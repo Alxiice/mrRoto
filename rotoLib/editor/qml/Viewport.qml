@@ -115,6 +115,14 @@ Rectangle {
             zoom: content.scale
             visible: root.pointsVisible
         }
+
+        // The shape being drawn. The control points are those of its last point.
+        ShapePoints {
+            points: root.backend.shapes.drawing.points ?? []
+            selectedPoints: [points.length - 1]
+            color: Colors.shapeColor("add")
+            zoom: content.scale
+        }
     }
 
     component Layer: Image {

@@ -332,3 +332,40 @@ def testControlPointsOfTheSelectedPoints(shapes):
     shapes.addControlPoints(15)
     assert smooth() == [0, 1, 2, 3]
     assert shapes.getPointsAt(15)[1] == ellipse[1]  # It was already smooth.
+
+
+def testDrawingABezierShape(shapes):
+    def draw(x, y):
+        shapes.drawPoint(QPointF(x, y), 1)
+
+    def isOnFirstPoint(x, y):
+        return shapes.isOnFirstPoint(QPointF(x, y), 1)
+
+    before = shapes.data
+    draw(0, 0)
+    assert not isOnFirstPoint(0, 0)  # It can still be curved.
+    draw(0.5, 0)  # On the last point: this adds nothing.
+    draw(50, 0)
+    assert (isOnFirstPoint(0, 0.5), isOnFirstPoint(0, 2)) == (True, False)
+    assert (shapes.selected, shapes.canUndo) == (-1, True)
+    shapes.curveDrawnPoint(QPointF(5, 6))
+    assert not shapes.closeDrawing(15)  # Too small.
+    assert shapes.drawing == {"path": "M0.000 0.000C0.000 0.000 45.000 -6.000 50.000 0.000",
+                              "points": [[0, 0, 0, 0, 0, 0], [50, 0, -5, -6, 5, 6]]}
+    assert shapes.data is before
+    draw(50, 50)
+    assert shapes.closeDrawing(15)
+    assert (shapes.drawing, shapes.selected) == ({}, 3)
+    assert [row[:2] for row in shapes.getPointsAt(15)] == [[0, 0], [50, 0], [50, 50]]
+    shapes.undo()
+    assert shapes.data is before
+
+
+def testNoRedoWhileDrawing(shapes):
+    shapes.deleteSelected()
+    shapes.undo()
+    assert shapes.canRedo
+    shapes.drawPoint(QPointF(0, 0), 1)
+    assert not shapes.canRedo
+    shapes.cancelDrawing()
+    assert shapes.canRedo and not shapes.canUndo

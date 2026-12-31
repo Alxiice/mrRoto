@@ -34,6 +34,11 @@ TextField {
         focus = false
     }
     Keys.onEscapePressed: focus = false
+    // While a shape is drawn, these keys are also shortcuts. The box goes first.
+    Keys.onShortcutOverride: event => {
+        if ([Qt.Key_Return, Qt.Key_Enter, Qt.Key_Escape].includes(event.key))
+            event.accepted = true
+    }
     onActiveFocusChanged: {
         if (activeFocus)
             Qt.callLater(selectAll)  // The click that gives the focus would undo the selection.

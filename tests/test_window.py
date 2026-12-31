@@ -466,11 +466,111 @@ def testDrawingAnEllipseFromTheMenu(editor):
     editor.click(editor.find("newShapeButton"), 10, 10)
     QTest.qWait(300)  # The menu opens with an animation.
     entries = editor.find("newShapeMenu").property("contentItem")
-    editor.click(entries, 20, entries.height() * 0.75)  # The second of two.
+    editor.click(entries, 20, entries.height() * 5 / 6)  # The last of three.
     QTest.qWait(300)
     editor.drag((-2, 5), (66, 45))  # It can start outside of the image.
     editor.release(66, 45)
     assert [shape.name for shape in editor.backend.shapes.data.shapes] == ["Ellipse 1"]
+
+
+def drawPoints(editor, *points):
+    """Click on points of the image."""
+    for x, y in points:
+        editor.click(editor.content, x, y)
+
+
+def testDrawingABezierShape(editor):
+    shapes = editor.backend.shapes
+    editor.press(Qt.Key_Right)
+    editor.press(Qt.Key_B)
+    drawPoints(editor, (10, 10), (40, 10))
+    editor.drag((40, 40), (35, 40), (30, 42))
+    editor.window.grabWindow()  # Drawn without errors.
+    assert [len(shapes.drawing["points"]), len(shapes.data.shapes)] == [3, 0]
+    editor.release(30, 42)
+    drawPoints(editor, (10, 40), (10.2, 10.2))  # Closed on its first point.
+    shape, = shapes.data.shapes
+    assert (shape.name, list(shape.path.keys), shapes.selected) == ("Bezier 1", [1002], 0)
+    points = shape.getOutlineAt(1002)
+    assert points[:, :2] == pytest.approx(
+        np.array([[10, 10], [40, 10], [40, 40], [10, 40]]), abs=0.1)
+    assert points[2, 2:] == pytest.approx([10, -2, -10, 2], abs=0.1)
+    assert not points[[0, 1, 3], 2:].any()
+    assert editor.find("toolPanel").property("tool") == "Select"
+
+
+def testEnterClosesABezierShape(editor):
+    shapes = editor.backend.shapes
+    editor.press(Qt.Key_B)
+    drawPoints(editor, (10, 10), (40, 10))
+    editor.press(Qt.Key_Return)  # Two points are not enough.
+    assert shapes.data.shapes == []
+    drawPoints(editor, (40, 40))
+    editor.press(Qt.Key_Return)
+    assert [shape.pointCount for shape in shapes.data.shapes] == [3]
+    assert editor.find("toolPanel").property("tool") == "Select"
+
+
+def testFirstPointDoesNotCloseASmallShape(editor):
+    shapes = editor.backend.shapes
+    editor.press(Qt.Key_B)
+    drawPoints(editor, (10, 10), (40, 10))
+    before = shapes.drawing
+    editor.drag((10, 10), (20, 20))  # This must not curve the last point either.
+    editor.release(20, 20)
+    assert (shapes.drawing, shapes.data.shapes) == (before, [])
+    drawPoints(editor, (40, 40), (10, 10))
+    assert [shape.pointCount for shape in shapes.data.shapes] == [3]
+
+
+def testBezierShapeIsCancelled(editor):
+    shapes = editor.backend.shapes
+    editor.press(Qt.Key_B)
+    for key in (Qt.Key_Escape, Qt.Key_R):
+        drawPoints(editor, (10, 10), (40, 10), (40, 40))
+        assert len(shapes.drawing["points"]) == 3
+        editor.press(key)
+        assert shapes.drawing == {}
+    assert shapes.data.shapes == []
+
+
+def testUndoRemovesTheLastPointDrawn(editor):
+    shapes = editor.backend.shapes
+    editor.setShapes(makeBox(0, 0, 9, 9))
+    editor.press(Qt.Key_B)
+    drawPoints(editor, (10, 10), (40, 10))
+    for count in (1, 0):
+        editor.press(Qt.Key_Z, Qt.ControlModifier)
+        assert len(shapes.drawing.get("points", [])) == count
+    assert len(shapes.data.shapes) == 1
+    editor.press(Qt.Key_Z, Qt.ControlModifier)
+    assert shapes.data.shapes == []
+
+
+def testUndoStopsTheDragOfAPoint(editor):
+    shapes = editor.backend.shapes
+    editor.press(Qt.Key_B)
+    drawPoints(editor, (10, 10))
+    editor.drag((40, 10), (45, 10))
+    editor.press(Qt.Key_Z, Qt.ControlModifier)
+    QTest.mouseMove(editor.window, editor.toWindow(editor.content, 50, 20))
+    editor.release(50, 20)
+    point, = shapes.drawing["points"]
+    assert point[2:] == [0, 0, 0, 0]
+
+
+def testBoxesKeepTheirKeysWhileDrawing(editor):
+    shapes = editor.backend.shapes
+    editor.press(Qt.Key_B)
+    drawPoints(editor, (10, 10), (40, 10), (40, 40))
+    editor.enter("frameBox", "1003")
+    assert editor.backend.frame == 1003
+    editor.click(editor.find("frameBox"), 10, 10)
+    editor.press(Qt.Key_Escape)  # Only leaves the box.
+    assert len(shapes.drawing["points"]) == 3
+    assert shapes.data.shapes == []
+    editor.press(Qt.Key_Return)
+    assert len(shapes.data.shapes) == 1
 
 
 def testDrawingIsCancelled(editor):

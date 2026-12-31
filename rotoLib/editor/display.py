@@ -64,14 +64,16 @@ def maskToTint(mask: np.ndarray) -> QImage:
     return tint.convertToFormat(QImage.Format_ARGB32_Premultiplied)
 
 
-def outlineToSvg(outline: np.ndarray) -> str:
-    """Return the bezier points of a closed outline as an SVG path, which QML draws."""
+def outlineToSvg(outline: np.ndarray, closed: bool = True) -> str:
+    """Return the bezier points of an outline as an SVG path, which QML draws."""
     points = outline[:, :2]
     ends = np.roll(outline, -1, axis=0)
     curves = np.hstack([points + outline[:, 4:], ends[:, :2] + ends[:, 2:4], ends[:, :2]])
+    if not closed:
+        curves = curves[:-1]  # The last one goes back to the first point.
     x, y = points[0]
     return f"M{x:.3f} {y:.3f}" + "".join(
-        "C" + " ".join(f"{number:.3f}" for number in curve) for curve in curves) + "Z"
+        "C" + " ".join(f"{number:.3f}" for number in curve) for curve in curves) + "Z" * closed
 
 
 def _linearToSrgb(values: np.ndarray) -> np.ndarray:
