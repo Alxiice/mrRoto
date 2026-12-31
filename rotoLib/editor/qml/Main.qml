@@ -12,6 +12,7 @@ ApplicationWindow {
     required property var backend
 
     property bool outlinesHidden: false
+    property int previousVisibility: Window.Windowed  // Before the full screen.
     property bool canLoseShapes: false  // True when the user accepts it.
 
     title: `${backend.nodeLabel} - mrRoto`
@@ -25,6 +26,16 @@ ApplicationWindow {
         close.accepted = canLoseShapes || !backend.isUnsaved
         if (!close.accepted)
             closeDialog.open()
+    }
+
+    /// Fill the screen with the window, or put it back as it was.
+    function toggleFullScreen() {
+        if (visibility === Window.FullScreen) {
+            visibility = previousVisibility
+        } else {
+            previousVisibility = visibility
+            showFullScreen()
+        }
     }
 
     /// Close the window without asking.
@@ -60,6 +71,8 @@ ApplicationWindow {
         ToolPanel {
             id: toolPanel
             objectName: "toolPanel"
+            fullScreen: root.visibility === Window.FullScreen
+            onFullScreenToggled: root.toggleFullScreen()
             Layout.fillHeight: true
         }
 

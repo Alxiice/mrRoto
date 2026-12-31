@@ -542,6 +542,15 @@ def testMovesThatDoNothing(editor):
     assert shapes.data.shapes == before.shapes[1:]
 
 
+@pytest.mark.parametrize("state", [Qt.WindowNoState, Qt.WindowMaximized])
+def testFullScreenGoesBackToTheSameWindow(editor, state):
+    editor.window.setWindowState(state)
+    editor.press(Qt.Key_F11)
+    assert editor.window.windowState() == Qt.WindowFullScreen
+    editor.press(Qt.Key_F11)
+    assert editor.window.windowState() == state
+
+
 def testShapeList(editor):
     shapes = editor.backend.shapes
     editor.setShapes(makeBox(0, 0, 10, 10), makeBox(0, 0, 20, 20, operation="subtract"))

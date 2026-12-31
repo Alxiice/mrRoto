@@ -11,6 +11,9 @@ Pane {
     id: root
 
     property string tool: "Select"
+    required property bool fullScreen
+
+    signal fullScreenToggled()
 
     focusPolicy: Qt.ClickFocus  // Takes the keyboard back from the text boxes.
     padding: 6
@@ -37,6 +40,20 @@ Pane {
                 highlighted: root.tool === modelData.tool
                 onClicked: root.tool = modelData.tool
             }
+        }
+
+        Rectangle {
+            width: parent.width
+            height: 1
+            color: "#55585c"
+        }
+
+        BarButton {
+            icon.source: "icons/fullScreen.svg"
+            description: "Full screen"
+            shortcut: "F11"
+            highlighted: root.fullScreen
+            onClicked: root.fullScreenToggled()
         }
     }
 }
