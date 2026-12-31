@@ -47,6 +47,7 @@ Undo the change to continue, or close the editor and open it again.
 | Image with its mask, mask only, incoming mask only, image only | 1, 2, 3, 4 |
 | Draw a rectangle | R, then drag. Esc cancels |
 | Hide or show the outlines | H |
+| Undo, redo | Ctrl+Z, Ctrl+Shift+Z |
 | Start or end the selected shape at the current frame | I, O |
 | Delete the selected shape | Del |
 | Save | Ctrl+S |
