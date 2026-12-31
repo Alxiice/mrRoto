@@ -179,6 +179,15 @@ def testImageFitsUntilTheUserZooms(editor):
     assert editor.content.scale() == min(view.width() / 64, view.height() / 48)
 
 
+def testPanelStaysOnTheRightOfTheImage(editor):
+    view, panel = editor.content.parentItem(), editor.find("shapePanel")
+    for width in (1280, editor.window.minimumWidth()):
+        editor.window.resize(width, 500)
+        QTest.qWait(1)
+        assert (panel.x(), panel.width()) == (view.width(), 270)
+        assert view.width() + panel.width() == width
+
+
 def testBarFitsInTheSmallestWindow(editor):
     editor.window.resize(editor.window.minimumWidth(), 500)
     QTest.qWait(1)
@@ -285,13 +294,15 @@ def testFrameBoxStopsThePlayback(editor):
     assert (editor.backend.frame, box.property("text")) == (1011, "1011")
 
 
-@pytest.mark.parametrize("name", ["bar", "GainSlider", "zoomButton"])
+@pytest.mark.parametrize("name", ["bar", "GainSlider", "zoomButton", "shapePanel",
+                                  "emptyArea"])
 def testClickingOutsideABoxFreesTheKeyboard(editor, name):
     editor.backend.showFrame(1002)
     box, item = editor.find("frameBox"), editor.find(name)
     QTest.mouseClick(editor.window, Qt.LeftButton, pos=editor.toWindow(box, 10, 10))
     assert box.property("activeFocus")
-    QTest.mouseClick(editor.window, Qt.LeftButton, pos=editor.toWindow(item, 10, 10))
+    # Near the bottom, where the bars and the panels have no button.
+    editor.click(item, 10, item.height() - 5)
     frame = editor.backend.frame
     editor.press(Qt.Key_Right)
     assert editor.backend.frame > frame

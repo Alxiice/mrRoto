@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Controls
+import QtQuick.Layouts
 
 /**
  * Window of the editor.
@@ -37,14 +38,26 @@ ApplicationWindow {
         viewport: view
     }
 
-    Viewport {
-        id: view
+    RowLayout {
         anchors.fill: parent
-        focus: true
-        backend: root.backend
-        mode: viewBar.mode
-        gain: viewBar.gain
-        gamma: viewBar.gamma
+        spacing: 0
+
+        Viewport {
+            id: view
+            focus: true
+            backend: root.backend
+            mode: viewBar.mode
+            gain: viewBar.gain
+            gamma: viewBar.gamma
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+        }
+
+        ShapePanel {
+            objectName: "shapePanel"
+            Layout.preferredWidth: 270
+            Layout.fillHeight: true
+        }
     }
 
     footer: FrameBar {
