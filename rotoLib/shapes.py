@@ -1,6 +1,6 @@
 """Shapes that correct a mask, and the JSON text that stores them."""
 import json
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 import numpy as np
 
@@ -14,6 +14,9 @@ POINT_SIZES = {"bezier": 6, "bspline": 2}
 OPERATIONS = ("add", "subtract")
 MIN_POINTS = 3
 JSON_VERSION = 1
+
+# Length of the tangents that draw a quarter of a circle, for a radius of 1.
+CIRCLE_TANGENT = 4 / 3 * (np.sqrt(2) - 1)
 
 
 @dataclass
@@ -40,6 +43,14 @@ class Shape:
         """Return the bezier points of the outline at a frame, whatever the kind of the shape."""
         points = self.path.valueAt(frame)
         return bsplineToBezier(points) if self.kind == "bspline" else points
+
+    def moved(self, x, y):
+        """Return a copy moved by a distance in pixels, on all the frames."""
+        offset = np.zeros(POINT_SIZES[self.kind])
+        offset[:2] = (x, y)  # The tangents are relative to the points.
+        return replace(self, path=Curve({
+            frame: replace(key, values=key.values + offset)
+            for frame, key in self.path.keys.items()}))
 
     def addPoint(self, index, position):
         """Add a point after another one, in all the keys.
@@ -80,6 +91,17 @@ def makeRectangle(left, top, right, bottom):
     """Return the bezier points of a rectangle."""
     corners = [[left, top], [right, top], [right, bottom], [left, bottom]]
     return np.hstack([corners, np.zeros((4, 4))])
+
+
+def makeEllipse(left, top, right, bottom):
+    """Return the bezier points of the ellipse that fills a rectangle."""
+    x, y = (left + right) / 2, (top + bottom) / 2
+    along = CIRCLE_TANGENT * (right - left) / 2
+    down = CIRCLE_TANGENT * (bottom - top) / 2
+    return np.array([[x, top, -along, 0, along, 0],
+                     [right, y, 0, -down, 0, down],
+                     [x, bottom, along, 0, -along, 0],
+                     [left, y, 0, down, 0, -down]])
 
 
 def bsplineToBezier(points):

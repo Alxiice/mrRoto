@@ -102,7 +102,7 @@ Rectangle {
             path: toolArea.preview
             lineColor: "white"
             zoom: content.scale
-            visible: toolArea.drawing
+            visible: path !== ""
         }
     }
 

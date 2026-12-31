@@ -4,7 +4,7 @@ import pytest
 
 from rotoLib.curves import LINEAR, Curve, Key
 from rotoLib.rasterizer import drawMask
-from rotoLib.shapes import RotoData, Shape, makeRectangle
+from rotoLib.shapes import RotoData, Shape, makeEllipse, makeRectangle
 
 BLACK = np.zeros((48, 66), np.float32)  # Qt adds bytes at the end of the rows of this width.
 
@@ -34,13 +34,13 @@ def testPixelsAreKeptWhenHalfOfThemIsInside():
     assert (mask == fill(10, 6, 31, 20)).all()
 
 
-def testCurvesHaveTheRightArea():
-    # Four bezier points that draw a circle, with a radius of 20.
-    tangent = 20 * 0.5523
-    points = [[53, 24, 0, -tangent, 0, tangent], [33, 44, tangent, 0, -tangent, 0],
-              [13, 24, 0, tangent, 0, -tangent], [33, 4, -tangent, 0, tangent, 0]]
-    mask = draw(Shape("circle", Curve({1: Key(np.array(points))})))
-    assert mask.sum() == pytest.approx(np.pi * 20 ** 2, rel=0.01)
+def testEllipseCoversItsPixels():
+    mask = draw(Shape("ellipse", Curve({1: Key(makeEllipse(3, 4, 63, 44))})))
+    y, x = np.mgrid[:48, :66] + 0.5
+    distance = ((x - 33) / 30) ** 2 + ((y - 24) / 20) ** 2
+    assert (mask[distance < 0.95] == 1).all()
+    assert (mask[distance > 1.05] == 0).all()
+    assert mask.sum() == pytest.approx(np.pi * 30 * 20, rel=0.01)
 
 
 def testShapeLargerThanTheImage():

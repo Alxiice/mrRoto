@@ -1,0 +1,42 @@
+pragma ComponentBehavior: Bound
+
+import QtQuick
+import QtQuick.Controls
+
+/**
+ * Column of buttons, on the left of the image. One tool is always active.
+ */
+
+Pane {
+    id: root
+
+    property string tool: "Select"
+
+    focusPolicy: Qt.ClickFocus  // Takes the keyboard back from the text boxes.
+    padding: 6
+    background: Rectangle {
+        color: palette.window
+    }
+
+    Column {
+        spacing: 4
+
+        Repeater {
+            model: [
+                { tool: "Select", shortcut: "Q", description: "Select and move the shapes" },
+                { tool: "Rectangle", shortcut: "R", description: "Draw a rectangle" },
+                { tool: "Ellipse", shortcut: "E", description: "Draw an ellipse" }
+            ]
+
+            BarButton {
+                required property var modelData
+
+                icon.source: `icons/${modelData.tool.toLowerCase()}.svg`
+                description: modelData.description
+                shortcut: modelData.shortcut
+                highlighted: root.tool === modelData.tool
+                onClicked: root.tool = modelData.tool
+            }
+        }
+    }
+}

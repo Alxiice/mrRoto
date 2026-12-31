@@ -14,7 +14,7 @@ Pane {
     required property var shapes
     required property int frame
 
-    signal testShapesAsked()
+    signal toolChosen(string tool)
 
     /// Settings of the selected shape, or null.
     readonly property var shape: shapes.items[shapes.selected] ?? null
@@ -43,18 +43,33 @@ Pane {
             spacing: 4
             Layout.margins: 8
 
-            Label {
-                text: "Shapes"
-                font.bold: true
-                Layout.fillWidth: true
+            BarButton {
+                objectName: "newShapeButton"
+                text: "New Shape"
+                icon.source: "icons/plus.svg"
+                description: "Choose what to draw on the image"
+                onClicked: newShapeMenu.popup(this, 0, height)
+
+                Menu {
+                    id: newShapeMenu
+                    objectName: "newShapeMenu"
+
+                    MenuItem {
+                        text: "Rectangle"
+                        icon.source: "icons/rectangle.svg"
+                        onTriggered: root.toolChosen("Rectangle")
+                    }
+
+                    MenuItem {
+                        text: "Ellipse"
+                        icon.source: "icons/ellipse.svg"
+                        onTriggered: root.toolChosen("Ellipse")
+                    }
+                }
             }
 
-            BarButton {
-                objectName: "testShapesButton"
-                text: "Create Shapes"
-                icon.source: "icons/plus.svg"
-                description: "Add 20 shapes, to test the editor"
-                onClicked: root.testShapesAsked()
+            Item {
+                Layout.fillWidth: true
             }
 
             BarButton {

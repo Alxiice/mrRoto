@@ -11,7 +11,6 @@ ApplicationWindow {
 
     required property var backend
 
-    property string tool: "Select"
     property bool outlinesHidden: false
     property bool canLoseShapes: false  // True when the user accepts it.
 
@@ -58,6 +57,12 @@ ApplicationWindow {
         anchors.fill: parent
         spacing: 0
 
+        ToolPanel {
+            id: toolPanel
+            objectName: "toolPanel"
+            Layout.fillHeight: true
+        }
+
         Viewport {
             id: view
             focus: true
@@ -66,8 +71,8 @@ ApplicationWindow {
             gain: viewBar.gain
             gamma: viewBar.gamma
             outlinesVisible: !root.outlinesHidden && !frameBar.playing
-            tool: root.tool
-            onDrawn: root.tool = "Select"
+            tool: toolPanel.tool
+            onDrawn: toolPanel.tool = "Select"
             Layout.fillWidth: true
             Layout.fillHeight: true
         }
@@ -76,16 +81,10 @@ ApplicationWindow {
             objectName: "shapePanel"
             shapes: root.backend.shapes
             frame: root.backend.frame
-            onTestShapesAsked: root.backend.shapes.addTestShapes(root.backend.imageSize,
-                                                                 root.backend.frame)
+            onToolChosen: tool => toolPanel.tool = tool
             Layout.preferredWidth: 270
             Layout.fillHeight: true
         }
-    }
-
-    Shortcut {
-        sequence: "R"
-        onActivated: root.tool = root.tool === "Rectangle" ? "Select" : "Rectangle"
     }
 
     Shortcut {

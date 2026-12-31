@@ -2,8 +2,9 @@
 from dataclasses import replace
 
 import pytest
-from PySide6.QtCore import QRectF
+from PySide6.QtCore import QPointF, QRectF
 
+from rotoLib.editor.display import outlineToSvg
 from rotoLib.editor.shapeEditor import ShapeEditor
 from rotoLib.shapes import RotoData
 from test_rasterizer import makeBox
@@ -132,9 +133,11 @@ def testSettingsSentToQml(shapes):
 
 def testNewShapeIsOnTopAndSelected(shapes):
     shapes.addShape("Rectangle", QRectF(5, 6, 20, 10), 15)
+    shapes.addShape("Ellipse", QRectF(5, 6, 20, 10), 15)
     shapes.addShape("Rectangle", QRectF(0, 0, 1, 1), 15)
-    assert [shape.name for shape in shapes.data.shapes[3:]] == ["Rectangle 1", "Rectangle 2"]
-    assert shapes.selected == 4
+    assert [shape.name for shape in shapes.data.shapes[3:]] == [
+        "Rectangle 1", "Ellipse 1", "Rectangle 2"]
+    assert shapes.selected == 5
     added = shapes.data.shapes[3]
     assert (added.operation, added.range, list(added.path.keys)) == ("add", None, [15])
     assert added.outlineAt(15)[:, :2].tolist() == [[5, 6], [25, 6], [25, 16], [5, 16]]
@@ -147,3 +150,44 @@ def testDeletedNameIsFreeAgain(shapes):
     shapes.deleteSelected()
     shapes.addShape("Rectangle", QRectF(0, 0, 1, 1), 15)
     assert shapes.data.shapes[-1].name == "Rectangle 2"
+
+
+def testClickSelectsTheShapeOnTop(shapes):
+    shapes.addShape("Ellipse", QRectF(0, 0, 20, 20), 15)
+    ellipse = shapes.selected
+
+    def selectAt(x, y, frame=15):
+        shapes.selectAt(QPointF(x, y), frame)
+        return shapes.selected
+
+    assert selectAt(8, 8) == ellipse
+    assert selectAt(1, 1) == 2  # In the corner, outside of the ellipse.
+    assert selectAt(30, 30) == -1
+    shapes.setEnabled(ellipse, False)
+    assert selectAt(8, 8) == 2
+
+
+def testMovingIsUndone(shapes):
+    before = shapes.data
+    a, _, c = before.shapes
+    shapes.moveSelected(QPointF(10, 5))
+    assert (shapes.data.shapes[0], shapes.data.shapes[2]) == (a, c)
+    assert shapes.data.shapes[1].outlineAt(20)[0, :2].tolist() == [10, 5]
+    shapes.undo()
+    assert shapes.data is before
+    assert before.shapes[1].outlineAt(20)[0, :2].tolist() == [0, 0]
+
+
+def testPreviewIsTheOutlineAfterTheMove(shapes):
+    before = shapes.data
+    preview = shapes.previewMove(QPointF(3, 4), 15)
+    assert shapes.data is before
+    shapes.moveSelected(QPointF(3, 4))
+    assert preview == outlineToSvg(shapes.data.shapes[1].outlineAt(15))
+
+
+def testSelectedShapeIsFoundBelowTheOthers(shapes):
+    assert shapes.isSelectedUnder(QPointF(5, 5), 15)
+    assert not shapes.isSelectedUnder(QPointF(30, 30), 15)
+    shapes.setEnabled(1, False)
+    assert not shapes.isSelectedUnder(QPointF(5, 5), 15)

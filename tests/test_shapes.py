@@ -4,7 +4,7 @@ import json
 import numpy as np
 import pytest
 
-from rotoLib.curves import BEZIER, LINEAR, Curve, Handle, Key
+from rotoLib.curves import BEZIER, LINEAR, SMOOTH, Curve, Handle, Key
 from rotoLib.shapes import RotoData, Shape, bsplineToBezier, fromJson, toJson
 
 TRIANGLE = np.array([[0.0, 0.0], [90.0, 0.0], [0.0, 60.0]])
@@ -146,3 +146,15 @@ def testThreePointsAlwaysRemain():
     with pytest.raises(ValueError, match="at least 3 points"):
         shape.deletePoints([0, 1, 2])
     assert len(shape.outlineAt(0)) == 5
+
+
+@pytest.mark.parametrize("kind, size", [("bezier", 6), ("bspline", 2)])
+def testMovingChangesThePointsOfAllTheKeys(kind, size):
+    points = np.arange(3.0 * size).reshape(3, size)
+    shape = Shape("a", Curve({1: Key(points, LINEAR), 9: Key(points * 2)}), kind=kind)
+    moved = shape.moved(10, 20).path.keys
+    assert [moved[1].interpolation, moved[9].interpolation] == [LINEAR, SMOOTH]
+    for frame, before in ((1, points), (9, points * 2)):
+        assert (moved[frame].values[:, :2] == before[:, :2] + [10, 20]).all()
+        assert (moved[frame].values[:, 2:] == before[:, 2:]).all()  # The tangents.
+        assert (shape.path.keys[frame].values == before).all()
