@@ -1,6 +1,6 @@
 """Shapes that correct a mask, and the JSON text that stores them."""
 import json
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 import numpy as np
 
@@ -43,6 +43,14 @@ class Shape:
         """Return the bezier points of the outline at a frame, whatever the kind of the shape."""
         points = self.path.valueAt(frame)
         return bsplineToBezier(points) if self.kind == "bspline" else points
+
+    def moved(self, x, y):
+        """Return a copy moved by a distance in pixels, on all the frames."""
+        offset = np.zeros(POINT_SIZES[self.kind])
+        offset[:2] = (x, y)  # The tangents are relative to the points.
+        return replace(self, path=Curve({
+            frame: replace(key, values=key.values + offset)
+            for frame, key in self.path.keys.items()}))
 
     def addPoint(self, index, position):
         """Add a point after another one, in all the keys.

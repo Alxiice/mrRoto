@@ -41,9 +41,25 @@ class ShapeEditor(QObject):
     @Slot(QPointF, int)
     def selectAt(self, position, frame):
         """Select the shape under a position of the image, or none. The last shape is on top."""
-        under = [index for index, shape in enumerate(self.data.shapes)
-                 if shape.isActive(frame) and toPath(shape.outlineAt(frame)).contains(position)]
+        under = self._findUnder(position, frame)
         self.select(under[-1] if under else -1)
+
+    @Slot(QPointF, int, result=bool)
+    def isSelectedUnder(self, position, frame):
+        """Return True if the selected shape is under a position, even below other shapes."""
+        return self._selected in self._findUnder(position, frame)
+
+    @Slot(QPointF, int, result=str)
+    def previewMove(self, offset, frame):
+        """Return the outline of the selected shape after a move, as an SVG path."""
+        return outlineToSvg(self._movedShape(offset).outlineAt(frame))
+
+    @Slot(QPointF)
+    def moveSelected(self, offset):
+        """Move the selected shape, on all the frames."""
+        shapes = list(self.data.shapes)
+        shapes[self._selected] = self._movedShape(offset)
+        self._change(replace(self.data, shapes=shapes))
 
     @Slot(str, QRectF, result=str)
     def previewShape(self, tool, box):
@@ -107,6 +123,15 @@ class ShapeEditor(QObject):
     @Slot()
     def redo(self):
         self._move(self._history.redo)
+
+    def _findUnder(self, position, frame):
+        """Return the indices of the shapes under a position of the image."""
+        return [index for index, shape in enumerate(self.data.shapes)
+                if shape.isActive(frame) and toPath(shape.outlineAt(frame)).contains(position)]
+
+    def _movedShape(self, offset):
+        """Return a moved copy of the selected shape."""
+        return self.data.shapes[self._selected].moved(offset.x(), offset.y())
 
     def _findName(self, tool):
         """Return the first name that is free: Rectangle 1, Rectangle 2..."""

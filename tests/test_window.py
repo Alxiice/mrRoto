@@ -494,6 +494,54 @@ def testClickingAShapeSelectsIt(editor):
     assert selected == [1, 0, -1]
 
 
+def testDraggingAShapeMovesIt(editor):
+    shapes = editor.backend.shapes
+    editor.setShapes(makeBox(40, 10, 50, 40))
+    editor.backend.showFrame(1003)
+    editor.press(Qt.Key_2)
+    editor.drag((45, 20), (30, 20), (25, 22))
+    before = shapes.data.shapes[0]
+    assert before.outlineAt(1003)[0, :2].tolist() == [40, 10]  # Moved when it is released.
+    editor.release(25, 22)
+    moved = shapes.data.shapes[0]
+    assert list(moved.path.keys) == [1]  # No new key.
+    assert moved.outlineAt(1003)[0, :2] == pytest.approx([20, 12], abs=0.1)
+    editor.press(Qt.Key_Z, Qt.ControlModifier)
+    assert shapes.data.shapes[0] is before
+
+
+def testDraggingMovesTheSelectedShapeBelowAnother(editor):
+    shapes = editor.backend.shapes
+    editor.setShapes(makeBox(10, 10, 30, 30), makeBox(0, 0, 60, 45))
+    top = shapes.data.shapes[1]
+    shapes.select(0)
+    editor.drag((20, 20), (30, 25))
+    editor.release(30, 25)
+    assert shapes.data.shapes[1] is top
+    assert shapes.data.shapes[0].outlineAt(1001)[0, :2] == pytest.approx([20, 15], abs=0.1)
+    editor.click(editor.content, 25, 25)  # Without moving, it selects the top one.
+    assert shapes.selected == 1
+
+
+def testMovesThatDoNothing(editor):
+    shapes = editor.backend.shapes
+    editor.setShapes(makeBox(0, 0, 20, 20), makeBox(30, 0, 50, 20))
+    before = shapes.data
+    editor.drag((10, 10), (10.1, 10.1))  # A click that shakes.
+    editor.release(10.1, 10.1)
+    editor.drag((60, 40), (40, 30))  # From outside of the shapes.
+    editor.release(40, 30)
+    editor.drag((10, 10), (20, 20))
+    editor.press(Qt.Key_Escape)
+    editor.drag((25, 25))
+    editor.release(25, 25)
+    assert shapes.data is before
+    editor.drag((10, 10), (20, 20))
+    editor.press(Qt.Key_Delete)
+    editor.release(20, 20)
+    assert shapes.data.shapes == before.shapes[1:]
+
+
 def testShapeList(editor):
     shapes = editor.backend.shapes
     editor.setShapes(makeBox(0, 0, 10, 10), makeBox(0, 0, 20, 20, operation="subtract"))

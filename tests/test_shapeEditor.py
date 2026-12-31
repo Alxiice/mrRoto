@@ -4,6 +4,7 @@ from dataclasses import replace
 import pytest
 from PySide6.QtCore import QPointF, QRectF
 
+from rotoLib.editor.display import outlineToSvg
 from rotoLib.editor.shapeEditor import ShapeEditor
 from rotoLib.shapes import RotoData
 from test_rasterizer import makeBox
@@ -164,3 +165,29 @@ def testClickSelectsTheShapeOnTop(shapes):
     assert selectAt(30, 30) == -1
     shapes.setEnabled(ellipse, False)
     assert selectAt(8, 8) == 2
+
+
+def testMovingIsUndone(shapes):
+    before = shapes.data
+    a, _, c = before.shapes
+    shapes.moveSelected(QPointF(10, 5))
+    assert (shapes.data.shapes[0], shapes.data.shapes[2]) == (a, c)
+    assert shapes.data.shapes[1].outlineAt(20)[0, :2].tolist() == [10, 5]
+    shapes.undo()
+    assert shapes.data is before
+    assert before.shapes[1].outlineAt(20)[0, :2].tolist() == [0, 0]
+
+
+def testPreviewIsTheOutlineAfterTheMove(shapes):
+    before = shapes.data
+    preview = shapes.previewMove(QPointF(3, 4), 15)
+    assert shapes.data is before
+    shapes.moveSelected(QPointF(3, 4))
+    assert preview == outlineToSvg(shapes.data.shapes[1].outlineAt(15))
+
+
+def testSelectedShapeIsFoundBelowTheOthers(shapes):
+    assert shapes.isSelectedUnder(QPointF(5, 5), 15)
+    assert not shapes.isSelectedUnder(QPointF(30, 30), 15)
+    shapes.setEnabled(1, False)
+    assert not shapes.isSelectedUnder(QPointF(5, 5), 15)

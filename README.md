@@ -6,7 +6,7 @@ Automatic masks are rarely perfect: an arm is missing for a few frames, or a lam
 mistake. mrRoto lets you fix these frames with animated shapes, or draw a mask from scratch. The
 result is a folder of masks that the other nodes read like any other.
 
-**Status:** in development. The editor draws rectangles and ellipses, which cannot be moved or
+**Status:** in development. The editor draws rectangles and ellipses, which cannot be
 animated yet.
 
 ## Installation
@@ -47,6 +47,7 @@ Undo the change to continue, or close the editor and open it again.
 | Fit the image | F, or click the zoom level |
 | Image with its mask, mask only, incoming mask only, image only | 1, 2, 3, 4 |
 | Select a shape | Q, then click it on the image or in the list |
+| Move the selected shape | Q, then drag it. Esc cancels |
 | Draw a rectangle, an ellipse | R, E, then drag. Esc cancels |
 | Hide or show the outlines | H |
 | Undo, redo | Ctrl+Z, Ctrl+Shift+Z |
