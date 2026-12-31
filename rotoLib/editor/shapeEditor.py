@@ -52,13 +52,13 @@ class ShapeEditor(QObject):
     @Slot(QPointF, int, result=str)
     def previewMove(self, offset, frame):
         """Return the outline of the selected shape after a move, as an SVG path."""
-        return outlineToSvg(self._movedShape(offset).outlineAt(frame))
+        return outlineToSvg(self._getMovedShape(offset).getOutlineAt(frame))
 
     @Slot(QPointF)
     def moveSelected(self, offset):
         """Move the selected shape, on all the frames."""
         shapes = list(self.data.shapes)
-        shapes[self._selected] = self._movedShape(offset)
+        shapes[self._selected] = self._getMovedShape(offset)
         self._change(replace(self.data, shapes=shapes))
 
     @Slot(str, QRectF, result=str)
@@ -100,12 +100,12 @@ class ShapeEditor(QObject):
     @Slot(int)
     def setFirstFrame(self, frame):
         """Start the range of the selected shape at a frame."""
-        self._changeShape(self._selected, range=(frame, max(frame, self._selectedRange()[1])))
+        self._changeShape(self._selected, range=(frame, max(frame, self._getSelectedRange()[1])))
 
     @Slot(int)
     def setLastFrame(self, frame):
         """End the range of the selected shape at a frame."""
-        self._changeShape(self._selected, range=(min(frame, self._selectedRange()[0]), frame))
+        self._changeShape(self._selected, range=(min(frame, self._getSelectedRange()[0]), frame))
 
     @Slot()
     def deleteSelected(self):
@@ -127,9 +127,9 @@ class ShapeEditor(QObject):
     def _findUnder(self, position, frame):
         """Return the indices of the shapes under a position of the image."""
         return [index for index, shape in enumerate(self.data.shapes)
-                if shape.isActive(frame) and toPath(shape.outlineAt(frame)).contains(position)]
+                if shape.isActive(frame) and toPath(shape.getOutlineAt(frame)).contains(position)]
 
-    def _movedShape(self, offset):
+    def _getMovedShape(self, offset):
         """Return a moved copy of the selected shape."""
         return self.data.shapes[self._selected].moved(offset.x(), offset.y())
 
@@ -138,7 +138,7 @@ class ShapeEditor(QObject):
         names = {shape.name for shape in self.data.shapes}
         return next(name for number in count(1) if (name := f"{tool} {number}") not in names)
 
-    def _selectedRange(self):
+    def _getSelectedRange(self):
         """Return the range of the selected shape. All the frames is the range of the sequence."""
         if self._selected < 0:
             return self._sequenceRange

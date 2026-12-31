@@ -97,7 +97,7 @@ class Backend(QObject):
             self.showFrame(frames[index])
 
     @Slot(int, int, str, result=list)
-    def pixelAt(self, x, y, mode):
+    def getPixelAt(self, x, y, mode):
         """Return the red, green and blue values of a pixel, in what this display mode shows."""
         provider = self.imageProvider
         masks = {"Matte": provider.mask, "Incoming": provider.incoming}
@@ -148,8 +148,8 @@ class Backend(QObject):
 
     def _drawOutlines(self):
         """Return the outlines of the shapes that change the current mask."""
-        return [{"path": outlineToSvg(shape.outlineAt(self._frame)), "operation": shape.operation,
-                 "selected": index == self._shapes.selected}
+        return [{"path": outlineToSvg(shape.getOutlineAt(self._frame)),
+                 "operation": shape.operation, "selected": index == self._shapes.selected}
                 for index, shape in enumerate(self._shapes.data.shapes)
                 if shape.isActive(self._frame)]
 

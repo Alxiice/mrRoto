@@ -33,7 +33,7 @@ Rectangle {
     /// Its three linear values, or an empty list.
     /// Reading the version of the mask updates the values when the mask changes.
     readonly property var pixel: hovered && (matte ? backend.maskVersion > 0 : backend.hasImage)
-        ? backend.pixelAt(cursor.x, cursor.y, mode) : []
+        ? backend.getPixelAt(cursor.x, cursor.y, mode) : []
 
     signal drawn()
 

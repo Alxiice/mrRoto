@@ -140,7 +140,7 @@ def testNewShapeIsOnTopAndSelected(shapes):
     assert shapes.selected == 5
     added = shapes.data.shapes[3]
     assert (added.operation, added.range, list(added.path.keys)) == ("add", None, [15])
-    assert added.outlineAt(15)[:, :2].tolist() == [[5, 6], [25, 6], [25, 16], [5, 16]]
+    assert added.getOutlineAt(15)[:, :2].tolist() == [[5, 6], [25, 6], [25, 16], [5, 16]]
 
 
 def testDeletedNameIsFreeAgain(shapes):
@@ -172,10 +172,10 @@ def testMovingIsUndone(shapes):
     a, _, c = before.shapes
     shapes.moveSelected(QPointF(10, 5))
     assert (shapes.data.shapes[0], shapes.data.shapes[2]) == (a, c)
-    assert shapes.data.shapes[1].outlineAt(20)[0, :2].tolist() == [10, 5]
+    assert shapes.data.shapes[1].getOutlineAt(20)[0, :2].tolist() == [10, 5]
     shapes.undo()
     assert shapes.data is before
-    assert before.shapes[1].outlineAt(20)[0, :2].tolist() == [0, 0]
+    assert before.shapes[1].getOutlineAt(20)[0, :2].tolist() == [0, 0]
 
 
 def testPreviewIsTheOutlineAfterTheMove(shapes):
@@ -183,7 +183,7 @@ def testPreviewIsTheOutlineAfterTheMove(shapes):
     preview = shapes.previewMove(QPointF(3, 4), 15)
     assert shapes.data is before
     shapes.moveSelected(QPointF(3, 4))
-    assert preview == outlineToSvg(shapes.data.shapes[1].outlineAt(15))
+    assert preview == outlineToSvg(shapes.data.shapes[1].getOutlineAt(15))
 
 
 def testSelectedShapeIsFoundBelowTheOthers(shapes):

@@ -24,7 +24,7 @@ def drawMask(data, frame, incoming):
     for shape in shapes:
         # White over the mask adds the shape, and black removes it.
         color = Qt.white if shape.operation == "add" else Qt.black
-        painter.fillPath(toPath(shape.outlineAt(frame)), QColor(color))
+        painter.fillPath(toPath(shape.getOutlineAt(frame)), QColor(color))
     painter.end()
     return (pixels >= 128).astype(np.float32)
 

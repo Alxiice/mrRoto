@@ -39,9 +39,9 @@ class Shape:
         """Return True if the shape changes the mask of this frame."""
         return self.enabled and (self.range is None or self.range[0] <= frame <= self.range[1])
 
-    def outlineAt(self, frame):
+    def getOutlineAt(self, frame):
         """Return the bezier points of the outline at a frame, whatever the kind of the shape."""
-        points = self.path.valueAt(frame)
+        points = self.path.getValueAt(frame)
         return bsplineToBezier(points) if self.kind == "bspline" else points
 
     def moved(self, x, y):

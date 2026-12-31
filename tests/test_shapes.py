@@ -87,7 +87,7 @@ def testRangeAndCheckboxDecideTheActiveFrames():
 
 
 def testOutlineFollowsTheKeys():
-    assert makeShape().outlineAt(5)[:, :2] == pytest.approx(TRIANGLE + [50, 0])
+    assert makeShape().getOutlineAt(5)[:, :2] == pytest.approx(TRIANGLE + [50, 0])
 
 
 def testBsplineIsDrawnExactlyByItsBezier():
@@ -119,7 +119,7 @@ def testAddingAPointKeepsTheOutlineAtEveryFrame(index):
     split.addPoint(index, 0.3)
     positions = np.linspace(0, 1, 6)
     for frame in (0, 4, 10, 13, 20):
-        before, after = original.outlineAt(frame), split.outlineAt(frame)
+        before, after = original.getOutlineAt(frame), split.getOutlineAt(frame)
         assert len(after) == 6
         assert drawSide(after, index, positions) == pytest.approx(
             drawSide(before, index, 0.3 * positions))
@@ -138,14 +138,14 @@ def testDeletingPointsChangesAllTheKeys():
     original, shape = makeCurvedShape(), makeCurvedShape()
     shape.deletePoints([1, 3])
     for frame in (0, 4, 10, 13, 20):
-        assert shape.outlineAt(frame) == pytest.approx(original.outlineAt(frame)[[0, 2, 4]])
+        assert shape.getOutlineAt(frame) == pytest.approx(original.getOutlineAt(frame)[[0, 2, 4]])
 
 
 def testThreePointsAlwaysRemain():
     shape = makeCurvedShape()
     with pytest.raises(ValueError, match="at least 3 points"):
         shape.deletePoints([0, 1, 2])
-    assert len(shape.outlineAt(0)) == 5
+    assert len(shape.getOutlineAt(0)) == 5
 
 
 @pytest.mark.parametrize("kind, size", [("bezier", 6), ("bspline", 2)])
