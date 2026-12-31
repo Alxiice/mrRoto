@@ -46,6 +46,16 @@ class History:
         return self._states[self._index].data
 
     @property
+    def names(self) -> list[str]:
+        """Return the names of all the changes, also those that were undone."""
+        return [state.name for state in self._states]
+
+    @property
+    def index(self) -> int:
+        """Return the position of the current state."""
+        return self._index
+
+    @property
     def canUndo(self) -> bool:
         return self._index > 0
 
@@ -67,6 +77,10 @@ class History:
     def redo(self) -> None:
         """Go to the next state, if there is one."""
         self._index = min(self._index + 1, len(self._states) - 1)
+
+    def goTo(self, index: int) -> None:
+        """Go to any state. The others stay in the history."""
+        self._index = index
 
     def _readFile(self) -> None:
         """Read the states of the file. After a problem, the file is left as it is."""

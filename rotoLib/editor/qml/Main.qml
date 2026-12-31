@@ -1,3 +1,5 @@
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -85,6 +87,18 @@ ApplicationWindow {
             fullScreen: root.visibility === Window.FullScreen
             onFullScreenToggled: root.toggleFullScreen()
             Layout.fillHeight: true
+        }
+
+        // It only exists while it is open, so that a long history does not slow down the changes.
+        Loader {
+            active: toolPanel.historyVisible
+            visible: active
+            Layout.preferredWidth: 240
+            Layout.fillHeight: true
+            sourceComponent: HistoryPanel {
+                objectName: "historyPanel"
+                shapes: root.backend.shapes
+            }
         }
 
         Viewport {

@@ -1063,6 +1063,36 @@ def testClosingDoesNotAskWhenNothingIsLost(editor):
     assert not editor.window.isVisible()
 
 
+def testHistoryPanel(editor):
+    shapes = editor.backend.shapes
+    for number in range(60):
+        editor.setShapes(*[makeBox(0, 0, 9, 9)] * (number % 2))
+    assert editor.find("historyPanel") is None
+    editor.click(editor.find("historyButton"), 10, 10)
+    QTest.qWait(1)
+    changes = editor.find("historyList")
+
+    def bottomEdge():
+        editor.window.grabWindow()  # Places the rows.
+        return changes.property("contentY") + changes.height()
+
+    assert changes.property("count") == 61
+    assert bottomEdge() == changes.property("contentHeight")  # It opens at the last change.
+    editor.click(changes, 20, changes.height() - 26 * 2.5)
+    assert (shapes.historyIndex, len(shapes.data.shapes)) == (58, 1)
+    assert bottomEdge() == changes.property("contentHeight")  # The rows stay in place.
+    shapes.goToChange(0)
+    editor.window.grabWindow()
+    assert changes.property("contentY") == 0  # The current change is always visible.
+    editor.press(Qt.Key_Z, Qt.ControlModifier | Qt.ShiftModifier)
+    assert shapes.historyIndex == 1
+    editor.setShapes()  # A new change replaces the others.
+    assert changes.property("count") == 3
+    editor.click(editor.find("historyButton"), 10, 10)
+    QTest.qWait(1)
+    assert editor.find("historyPanel") is None
+
+
 def testClosingSaysWhetherTheHistoryKeepsTheChanges(editor):
     def dialogText():
         return next(label.property("text") for label in editor.find("closeDialog").property(

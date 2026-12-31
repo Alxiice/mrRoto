@@ -11,6 +11,7 @@ Pane {
     id: root
 
     property string tool: "Select"
+    property bool historyVisible: false
     required property bool fullScreen
 
     signal fullScreenToggled()
@@ -47,6 +48,14 @@ Pane {
             width: parent.width
             height: 1
             color: "#55585c"
+        }
+
+        BarButton {
+            objectName: "historyButton"
+            icon.source: "icons/history.svg"
+            description: "History of the changes"
+            highlighted: root.historyVisible
+            onClicked: root.historyVisible = !root.historyVisible
         }
 
         BarButton {
