@@ -5,8 +5,8 @@ import numpy as np
 import pytest
 
 from rotoLib.curves import BEZIER, CONSTANT, LINEAR, SMOOTH, Curve, Handle, Key
-from rotoLib.shapes import (RotoData, Shape, bsplineToBezier, fromJson, moveControlPoint,
-                            movePoints, toJson)
+from rotoLib.shapes import (RotoData, Shape, bsplineToBezier, findOnOutline, fromJson,
+                            makeEllipse, makeRectangle, moveControlPoint, movePoints, toJson)
 
 TRIANGLE = np.array([[0.0, 0.0], [90.0, 0.0], [0.0, 60.0]])
 
@@ -142,6 +142,36 @@ def testDeletingPointsChangesAllTheKeys():
     shape = original.copyAndDeletePoints([1, 3])
     for frame in (0, 4, 10, 13, 20):
         assert shape.getOutlineAt(frame) == pytest.approx(original.getOutlineAt(frame)[[0, 2, 4]])
+
+
+def testControlPointsAreAddedAndRemovedInAllTheKeys():
+    original = makeCurvedShape()
+    corners = original.copyAndRemoveControlPoints([1, 3])
+    smooth = corners.copyAndAddControlPoints([1])
+    for frame in (0, 4, 10, 13, 20):
+        before, after = original.getOutlineAt(frame), corners.getOutlineAt(frame)
+        assert (after[[1, 3], 2:] == 0).all()
+        assert after[:, :2] == pytest.approx(before[:, :2])
+        assert after[[0, 2, 4]] == pytest.approx(before[[0, 2, 4]])
+        tangent = (before[2, :2] - before[0, :2]) / 6
+        assert smooth.getOutlineAt(frame)[1, 2:] == pytest.approx([*-tangent, *tangent])
+        assert smooth.getOutlineAt(frame)[2:] == pytest.approx(after[2:])
+
+
+def testClosestPositionOnTheOutline():
+    outline = makeEllipse(0, 0, 2000, 1000)
+    for index, position in ((0, 0.123), (3, 0.777)):
+        x, y = drawSide(outline, index, position)[0]
+        found = findOnOutline(outline, x, y)
+        assert found == (index, pytest.approx(position), pytest.approx(0, abs=1e-6))
+    assert findOnOutline(outline, 1000, -30) == (0, 0, 30)
+
+
+def testClosestSideOfAThinShape():
+    pole = Shape("pole", Curve({0: Key(makeRectangle(0, 0, 6, 2000))})).copyAndAddPoint(1, 0.4)
+    for y in range(200, 1800, 7):
+        index, _, distance = findOnOutline(pole.getOutlineAt(0), 0, y)
+        assert (index, distance) == (4, pytest.approx(0, abs=1e-6))
 
 
 def testThreePointsAlwaysRemain():

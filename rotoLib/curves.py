@@ -49,9 +49,9 @@ class Curve:
         handleIn = self._getHandle(following, previous)
         position = _solveTime(frame, previous, previous + handleOut.length,
                               following - handleIn.length, following)
-        return _computeBezier(position, start.values,
-                              start.values + handleOut.length * handleOut.slopes,
-                              end.values - handleIn.length * handleIn.slopes, end.values)
+        return computeBezier(position, start.values,
+                             start.values + handleOut.length * handleOut.slopes,
+                             end.values - handleIn.length * handleIn.slopes, end.values)
 
     def _getHandle(self, frame: int, neighbour: int) -> Handle:
         """Return the handle of a key, on the side of a neighbour key."""
@@ -78,7 +78,7 @@ class Curve:
         return (self.keys[second].values - self.keys[first].values) / (second - first)
 
 
-def _computeBezier(position: Any, a: Value, b: Value, c: Value, d: Value) -> Value:
+def computeBezier(position: Any, a: Value, b: Value, c: Value, d: Value) -> Value:
     """Return the point of a cubic bezier, at a position from 0 to 1."""
     rest = 1 - position
     return (rest ** 3 * a + 3 * rest ** 2 * position * b
@@ -90,7 +90,7 @@ def _solveTime(frame: float, a: float, b: float, c: float, d: float) -> float:
     low, high = 0.0, 1.0
     for _ in range(40):  # Each step halves the error.
         middle = (low + high) / 2
-        if _computeBezier(middle, a, b, c, d) < frame:
+        if computeBezier(middle, a, b, c, d) < frame:
             low = middle
         else:
             high = middle
