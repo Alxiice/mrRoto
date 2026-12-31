@@ -9,7 +9,7 @@ from rotoLib.editor.window import bringForward, openWindow
 from rotoLib.sequence import checkSequence, loadViews
 
 
-def main():
+def main() -> int | str:
     """Open the window until the user closes it. Return the error, which Meshroom shows."""
     app = QGuiApplication(sys.argv)
     try:
@@ -20,7 +20,8 @@ def main():
         return str(error)
     backend = Backend(session, views)
     engine = openWindow(backend)
-    session.shown.connect(lambda: bringForward(engine.rootObjects()[0]))
+    session.shown.connect(lambda: bringForward(
+        engine.rootObjects()[0]))  # pyright: ignore[reportArgumentType]  It is a window.
     session.listen()
     return app.exec()
 

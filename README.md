@@ -76,6 +76,15 @@ $env:MESHROOM_INSTALL_DIR = "$env:LOCALAPPDATA\Programs\Meshroom"
 
 Without it, the tests that need its libraries are skipped, including those of the editor window.
 
+## Type checking
+
+[Pyright](https://github.com/microsoft/pyright), which is also in VS Code's Pylance, checks the type
+hints. It is installed with the tools of the tests:
+
+```
+uv run --no-project --python venv python -m pyright
+```
+
 ## Licence
 
 mrRoto is released under the [Mozilla Public License 2.0](LICENSE).

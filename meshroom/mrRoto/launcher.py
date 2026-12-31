@@ -3,6 +3,8 @@
 The editor is another process, because Meshroom does not have the libraries it needs.
 The messages between them are described in rotoLib/editor/session.py.
 """
+# Qt always has an application here, and a node that can be saved is in the scene.
+# pyright: reportOptionalMemberAccess=false
 import json
 import sys
 from pathlib import Path
@@ -13,7 +15,7 @@ from PySide6.QtCore import QCoreApplication, QProcess, QProcessEnvironment, QTim
 _editors = []  # The open editors.
 
 
-def openEditor(node):
+def openEditor(node) -> None:
     """Open the editor of a node, or bring it forward if it is already open."""
     for editor in _editors:
         if editor.findNode() is node:
@@ -28,7 +30,7 @@ def openEditor(node):
     editor.finished.connect(lambda: _editors.remove(editor))
 
 
-def showError(details):
+def showError(details: str) -> None:
     """Show why the editor has stopped, in Meshroom's own dialog."""
     from meshroom.ui.scene import Message
     QCoreApplication.instance().activeProject.error.emit(
@@ -53,7 +55,7 @@ class Editor(QProcess):
         timer.timeout.connect(self._checkNode)
         self.started.connect(timer.start)
 
-    def launch(self):
+    def launch(self) -> None:
         """Write the session file and start the process."""
         session = {
             "nodeLabel": self.node.label,
@@ -82,11 +84,11 @@ class Editor(QProcess):
         scene = QCoreApplication.instance().activeProject
         return scene.graph.node(self.node.getName()) if scene.graph is self.graph else None
 
-    def _readInputs(self, node):
+    def _readInputs(self, node) -> tuple[str, str]:
         """Return the paths that the editor shows. They change with the nodes that write them."""
         return node.input.value, node.masksFolder.value
 
-    def _findProblem(self):
+    def _findProblem(self) -> str | None:
         """Return why the editor no longer matches its node, or None."""
         node = self.findNode()
         if node is None:
@@ -95,14 +97,14 @@ class Editor(QProcess):
             return "The inputs of the node have changed."
         return None
 
-    def _checkNode(self):
+    def _checkNode(self) -> None:
         """Block the editor when it no longer matches its node, and free it when it does again."""
         problem = self._findProblem()
         if problem != self.problem:
             self.problem = problem
             self.write(f"blocked: {problem}\n".encode() if problem else b"unblocked\n")
 
-    def bringForward(self):
+    def bringForward(self) -> None:
         """Show the window of the editor above the others."""
         if sys.platform == "win32":
             # Windows lets a program come forward only if the current one allows it.
@@ -110,13 +112,13 @@ class Editor(QProcess):
             ctypes.windll.user32.AllowSetForegroundWindow(self.processId())
         self.write(b"show\n")
 
-    def _readMessages(self):
-        for line in bytes(self.readAllStandardOutput()).decode("utf-8", "replace").splitlines():
+    def _readMessages(self) -> None:
+        for line in self.readAllStandardOutput().data().decode("utf-8", "replace").splitlines():
             if line == "saved":
                 problem = self._save()
                 self.write(f"refused: {problem}\n".encode() if problem else b"ok\n")
 
-    def _save(self):
+    def _save(self) -> str | None:
         """Put the shapes of the session file in the node. Return the problem, if any."""
         problem = self._findProblem()
         if problem:
@@ -132,9 +134,9 @@ class Editor(QProcess):
             QCoreApplication.instance().activeProject.undoStack.resetClean()
         return None
 
-    def _onFinished(self, exitCode):
+    def _onFinished(self, exitCode: int) -> None:
         self.folder.cleanup()
         if exitCode != 0:
-            errors = bytes(self.readAllStandardError()).decode("utf-8", "replace")
+            errors = self.readAllStandardError().data().decode("utf-8", "replace")
             showError("\n".join(errors.splitlines()[-3:]))
         self.deleteLater()

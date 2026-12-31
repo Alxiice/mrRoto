@@ -1,6 +1,7 @@
 """Tests of the editor window, used with the mouse and the keyboard."""
 import json
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 import pytest
@@ -26,7 +27,7 @@ class Editor:
         self.views = views
         self.backend = Backend(session, views)
         self.engine = openWindow(self.backend)
-        self.window = self.engine.rootObjects()[0]
+        self.window: Any = self.engine.rootObjects()[0]
         self.window.requestActivate()  # Keys need the active window.
         assert QTest.qWaitForWindowActive(self.window)
         self.content = self.find("content")

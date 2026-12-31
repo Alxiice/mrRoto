@@ -17,9 +17,9 @@ class RotoShapesParam(desc.StringParam):
     focus. Refusing invalid JSON keeps the shapes.
     """
 
-    def validateValue(self, value):
+    def validateValue(self, value: str) -> str:
         """Return the text, or raise a ValueError if it is not valid JSON."""
-        value = super().validateValue(value)
+        value = super().validateValue(value)  # pyright: ignore[reportAssignmentType]
         if value:
             json.loads(value)
         return value
@@ -85,12 +85,12 @@ The masks only have black and white pixels. A gray pixel becomes white from 50%.
         ),
     ]
 
-    def onEditShapesClicked(self, node):
+    def onEditShapesClicked(self, node) -> None:
         """Open the editor. Meshroom calls this when the button is clicked."""
         from .launcher import openEditor
         openEditor(node)
 
-    def processChunk(self, chunk):
+    def processChunk(self, chunk) -> None:
         """Write the masks of one block of images."""
         import numpy as np
         from rotoLib.rasterizer import drawMask

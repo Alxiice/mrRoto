@@ -3,8 +3,10 @@ import numpy as np
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QColor, QImage, QPainter, QPainterPath
 
+from rotoLib.shapes import RotoData
 
-def drawMask(data, frame, incoming):
+
+def drawMask(data: RotoData, frame: int, incoming: np.ndarray) -> np.ndarray:
     """Return the mask of a frame, with only 0 and 1: the incoming mask, changed by the shapes.
 
     AliceVision keeps every pixel above 0, so a soft edge would make the mask larger.
@@ -29,7 +31,7 @@ def drawMask(data, frame, incoming):
     return (pixels >= 128).astype(np.float32)
 
 
-def toPath(outline):
+def toPath(outline: np.ndarray) -> QPainterPath:
     """Return the Qt path of a closed outline, given by its bezier points."""
     points = outline[:, :2]
     path = QPainterPath()

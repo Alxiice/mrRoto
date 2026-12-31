@@ -1,17 +1,23 @@
 """The shapes being edited, and the changes that the user makes to them."""
+# The stubs of PySide6 do not say that getCoords returns a tuple.
+# pyright: reportGeneralTypeIssues=false
+from collections.abc import Callable
 from dataclasses import replace
 from itertools import count
+from typing import Any
 
+import numpy as np
 from PySide6.QtCore import Property, QObject, QPointF, QRectF, Signal, Slot
 
 from rotoLib.curves import Curve, Key
 from rotoLib.editor.display import outlineToSvg
 from rotoLib.editor.history import History
 from rotoLib.rasterizer import toPath
-from rotoLib.shapes import Shape, makeEllipse, makeRectangle, movePoints
+from rotoLib.shapes import RotoData, Shape, makeEllipse, makeRectangle, movePoints
 
 # What draws each tool in a box. The result is an ordinary bezier shape.
-BOX_TOOLS = {"Rectangle": makeRectangle, "Ellipse": makeEllipse}
+BOX_TOOLS: dict[str, Callable[[float, float, float, float], np.ndarray]] = {
+    "Rectangle": makeRectangle, "Ellipse": makeEllipse}
 
 
 class ShapeEditor(QObject):
@@ -20,47 +26,47 @@ class ShapeEditor(QObject):
     dataChanged = Signal()
     selectionChanged = Signal()
 
-    def __init__(self, data, frames):
+    def __init__(self, data: RotoData, frames: list[int]) -> None:
         super().__init__()
-        self._history = History(data)
-        self._sequenceRange = (min(frames), max(frames))
-        self._selected = -1  # No shape.
+        self._history: History = History(data)
+        self._sequenceRange: tuple[int, int] = (min(frames), max(frames))
+        self._selected: int = -1  # No shape.
 
     @property
-    def data(self):
+    def data(self) -> RotoData:
         """Return the RotoData to show and to save."""
         return self._history.data
 
     @Slot(int)
-    def select(self, index):
+    def select(self, index: int) -> None:
         """Select a shape by its position in the list, or none with -1."""
         if index != self._selected:
             self._selected = index
             self.selectionChanged.emit()
 
     @Slot(QPointF, int)
-    def selectAt(self, position, frame):
+    def selectAt(self, position: QPointF, frame: int) -> None:
         """Select the shape under a position of the image, or none. The last shape is on top."""
         under = self._findUnder(position, frame)
         self.select(under[-1] if under else -1)
 
     @Slot(QPointF, int, result=bool)
-    def isSelectedUnder(self, position, frame):
+    def isSelectedUnder(self, position: QPointF, frame: int) -> bool:
         """Return True if the selected shape is under a position, even below other shapes."""
         return self._selected in self._findUnder(position, frame)
 
     @Slot(QPointF, int, result=str)
-    def previewMove(self, offset, frame):
+    def previewMove(self, offset: QPointF, frame: int) -> str:
         """Return the outline of the selected shape after a move, as an SVG path."""
         return outlineToSvg(self._getMovedShape(offset, frame).getOutlineAt(frame))
 
     @Slot(QPointF, int)
-    def moveSelected(self, offset, frame):
+    def moveSelected(self, offset: QPointF, frame: int) -> None:
         """Move the selected shape at this frame, which sets a key."""
         self._replaceShape(self._selected, self._getMovedShape(offset, frame))
 
     @Slot(int)
-    def toggleKey(self, frame):
+    def toggleKey(self, frame: int) -> None:
         """Delete the key of the selected shape at this frame, or set one with its current outline.
 
         The only key of a shape stays.
@@ -75,12 +81,12 @@ class ShapeEditor(QObject):
             self._replaceShape(self._selected, shape.copyWithoutKey(frame))
 
     @Slot(str, QRectF, result=str)
-    def previewShape(self, tool, box):
+    def previewShape(self, tool: str, box: QRectF) -> str:
         """Return the outline that a tool draws in a box, as an SVG path."""
         return outlineToSvg(BOX_TOOLS[tool](*box.getCoords()))
 
     @Slot(str, QRectF, int)
-    def addShape(self, tool, box, frame):
+    def addShape(self, tool: str, box: QRectF, frame: int) -> None:
         """Add the shape that a tool draws in a box, with a key at this frame, and select it."""
         path = Curve({frame: Key(BOX_TOOLS[tool](*box.getCoords()))})
         self._selected = len(self.data.shapes)
@@ -88,40 +94,40 @@ class ShapeEditor(QObject):
         self._change(replace(self.data, shapes=shapes))
 
     @Slot(bool)
-    def setUseIncomingMask(self, used):
+    def setUseIncomingMask(self, used: bool) -> None:
         self._change(replace(self.data, useIncomingMask=used))
 
     @Slot(int, bool)
-    def setEnabled(self, index, enabled):
+    def setEnabled(self, index: int, enabled: bool) -> None:
         self._changeShape(index, enabled=enabled)
 
     @Slot(str)
-    def rename(self, name):
+    def rename(self, name: str) -> None:
         """Rename the selected shape. An empty name is ignored."""
         if name.strip():
             self._changeShape(self._selected, name=name.strip())
 
     @Slot(str)
-    def setOperation(self, operation):
+    def setOperation(self, operation: str) -> None:
         self._changeShape(self._selected, operation=operation)
 
     @Slot(bool)
-    def setAllFrames(self, allFrames):
+    def setAllFrames(self, allFrames: bool) -> None:
         """Use the selected shape on all the frames, or on a range that the user can change."""
         self._changeShape(self._selected, range=None if allFrames else self._sequenceRange)
 
     @Slot(int)
-    def setFirstFrame(self, frame):
+    def setFirstFrame(self, frame: int) -> None:
         """Start the range of the selected shape at a frame."""
         self._changeShape(self._selected, range=(frame, max(frame, self._getSelectedRange()[1])))
 
     @Slot(int)
-    def setLastFrame(self, frame):
+    def setLastFrame(self, frame: int) -> None:
         """End the range of the selected shape at a frame."""
         self._changeShape(self._selected, range=(min(frame, self._getSelectedRange()[0]), frame))
 
     @Slot()
-    def deleteSelected(self):
+    def deleteSelected(self) -> None:
         """Delete the selected shape."""
         if self._selected >= 0:
             shapes = list(self.data.shapes)
@@ -130,35 +136,35 @@ class ShapeEditor(QObject):
             self._change(replace(self.data, shapes=shapes))
 
     @Slot()
-    def undo(self):
+    def undo(self) -> None:
         self._move(self._history.undo)
 
     @Slot()
-    def redo(self):
+    def redo(self) -> None:
         self._move(self._history.redo)
 
-    def _findUnder(self, position, frame):
+    def _findUnder(self, position: QPointF, frame: int) -> list[int]:
         """Return the indices of the shapes under a position of the image."""
         return [index for index, shape in enumerate(self.data.shapes)
                 if shape.isActive(frame) and toPath(shape.getOutlineAt(frame)).contains(position)]
 
-    def _getMovedShape(self, offset, frame):
+    def _getMovedShape(self, offset: QPointF, frame: int) -> Shape:
         """Return a copy of the selected shape, moved at this frame."""
         shape = self.data.shapes[self._selected]
         return shape.copyWithKey(frame, movePoints(shape.path.getValueAt(frame), *offset.toTuple()))
 
-    def _findName(self, tool):
+    def _findName(self, tool: str) -> str:
         """Return the first name that is free: Rectangle 1, Rectangle 2..."""
         names = {shape.name for shape in self.data.shapes}
         return next(name for number in count(1) if (name := f"{tool} {number}") not in names)
 
-    def _getSelectedRange(self):
+    def _getSelectedRange(self) -> tuple[int, int]:
         """Return the range of the selected shape. All the frames is the range of the sequence."""
         if self._selected < 0:
             return self._sequenceRange
         return self.data.shapes[self._selected].range or self._sequenceRange
 
-    def _changeShape(self, index, **settings):
+    def _changeShape(self, index: int, **settings: Any) -> None:
         """Replace a shape by a copy with other settings. Without a shape, do nothing."""
         if index < 0:
             return
@@ -166,18 +172,18 @@ class ShapeEditor(QObject):
         if any(getattr(shape, name) != value for name, value in settings.items()):
             self._replaceShape(index, replace(shape, **settings))
 
-    def _replaceShape(self, index, shape):
+    def _replaceShape(self, index: int, shape: Shape) -> None:
         """Put another shape at this position of the list."""
         shapes = list(self.data.shapes)
         shapes[index] = shape
         self._change(replace(self.data, shapes=shapes))
 
-    def _change(self, data):
+    def _change(self, data: RotoData) -> None:
         """Show new data, and add it to the history."""
         self._history.add(data)
         self._emitAll()
 
-    def _move(self, move):
+    def _move(self, move: Callable[[], None]) -> None:
         """Undo or redo, and select the shape that comes back or changes."""
         before = self.data.shapes
         move()
@@ -191,11 +197,11 @@ class ShapeEditor(QObject):
             self._selected = -1
         self._emitAll()
 
-    def _emitAll(self):
+    def _emitAll(self) -> None:
         self.dataChanged.emit()
         self.selectionChanged.emit()
 
-    def _describeShapes(self):
+    def _describeShapes(self) -> list[dict[str, Any]]:
         """Return what the list and the settings show, for each shape."""
         return [{"name": shape.name, "operation": shape.operation, "enabled": shape.enabled,
                  "allFrames": shape.range is None,
@@ -203,7 +209,7 @@ class ShapeEditor(QObject):
                  "lastFrame": (shape.range or self._sequenceRange)[1]}
                 for shape in self.data.shapes]
 
-    def _findKeyFrames(self):
+    def _findKeyFrames(self) -> list[int]:
         """Return the frames of the keys of the selected shape, in order."""
         if self._selected < 0:
             return []
