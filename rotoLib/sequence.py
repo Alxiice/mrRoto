@@ -5,7 +5,7 @@ from pathlib import Path
 
 import numpy as np
 
-MASK_EXTENSIONS = (".exr", ".png", ".jpg")
+MASK_EXTENSIONS: tuple[str, ...] = (".exr", ".png", ".jpg")
 NO_FRAME = 0xFFFFFFFF  # AliceVision's frame number for an image that has none.
 
 

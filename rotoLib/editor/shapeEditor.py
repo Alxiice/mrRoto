@@ -4,6 +4,7 @@ from dataclasses import replace
 from itertools import count
 from typing import Any
 
+import numpy as np
 from PySide6.QtCore import Property, QObject, QPointF, QRectF, Signal, Slot
 
 from rotoLib.curves import Curve, Key
@@ -13,7 +14,8 @@ from rotoLib.rasterizer import toPath
 from rotoLib.shapes import RotoData, Shape, makeEllipse, makeRectangle, movePoints
 
 # What draws each tool in a box. The result is an ordinary bezier shape.
-BOX_TOOLS = {"Rectangle": makeRectangle, "Ellipse": makeEllipse}
+BOX_TOOLS: dict[str, Callable[[float, float, float, float], np.ndarray]] = {
+    "Rectangle": makeRectangle, "Ellipse": makeEllipse}
 
 
 class ShapeEditor(QObject):
@@ -24,9 +26,9 @@ class ShapeEditor(QObject):
 
     def __init__(self, data: RotoData, frames: list[int]):
         super().__init__()
-        self._history = History(data)
-        self._sequenceRange = (min(frames), max(frames))
-        self._selected = -1  # No shape.
+        self._history: History = History(data)
+        self._sequenceRange: tuple[int, int] = (min(frames), max(frames))
+        self._selected: int = -1  # No shape.
 
     @property
     def data(self) -> RotoData:

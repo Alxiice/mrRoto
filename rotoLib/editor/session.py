@@ -11,10 +11,11 @@ import os
 import sys
 from pathlib import Path
 from threading import Thread
+from typing import Any
 
 from PySide6.QtCore import QObject, Signal
 
-from rotoLib.shapes import fromJson, toJson
+from rotoLib.shapes import RotoData, fromJson, toJson
 
 REFUSED = "refused: "
 BLOCKED = "blocked: "
@@ -30,13 +31,13 @@ class Session(QObject):
 
     def __init__(self, path: str | Path):
         super().__init__()
-        self.path = Path(path)
-        content = json.loads(self.path.read_text("utf-8"))
-        self._content = content
-        self.nodeLabel = content["nodeLabel"]
-        self.sfmData = content["sfmData"]
-        self.masksFolder = content["masksFolder"]
-        self.data = fromJson(content["shapes"])
+        self.path: Path = Path(path)
+        content: dict[str, Any] = json.loads(self.path.read_text("utf-8"))
+        self._content: dict[str, Any] = content
+        self.nodeLabel: str = content["nodeLabel"]
+        self.sfmData: str = content["sfmData"]
+        self.masksFolder: str = content["masksFolder"]
+        self.data: RotoData = fromJson(content["shapes"])
 
     def listen(self) -> None:
         """Receive the messages in a thread, as reading them blocks."""

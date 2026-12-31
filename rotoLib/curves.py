@@ -7,7 +7,7 @@ CONSTANT = "constant"  # Hold the value until the next key.
 LINEAR = "linear"      # Aim straight at the keys on each side.
 SMOOTH = "smooth"      # Follow the direction from the previous key to the next one.
 BEZIER = "bezier"      # Follow the two handles of the key.
-INTERPOLATIONS = (CONSTANT, LINEAR, SMOOTH, BEZIER)
+INTERPOLATIONS: tuple[str, ...] = (CONSTANT, LINEAR, SMOOTH, BEZIER)
 
 
 @dataclass

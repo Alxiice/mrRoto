@@ -8,15 +8,15 @@ from rotoLib.sequence import View, openImage
 
 # The sRGB curve as a table, with one entry per 16-bit value.
 # Reading a table is much faster than computing the curve for each pixel.
-_STEPS = np.linspace(0, 1, 65536)
-SRGB_TO_LINEAR = np.where(
+_STEPS: np.ndarray = np.linspace(0, 1, 65536)
+SRGB_TO_LINEAR: np.ndarray = np.where(
     _STEPS <= 0.04045, _STEPS / 12.92, ((_STEPS + 0.055) / 1.055) ** 2.4).astype(np.float32)
 
 # With four threads, a new gain or gamma shows more than twice as fast on a 4K image.
 _THREADS = ThreadPoolExecutor(4)
 
 # Red, more opaque where the mask is whiter.
-TINT_COLORS = [qRgba(255, 60, 60, value * 45 // 100) for value in range(256)]
+TINT_COLORS: list[int] = [qRgba(255, 60, 60, value * 45 // 100) for value in range(256)]
 
 
 def readImage(view: View) -> np.ndarray:

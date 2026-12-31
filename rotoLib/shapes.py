@@ -10,14 +10,14 @@ from rotoLib.curves import BEZIER, INTERPOLATIONS, Curve, Handle, Key
 # Number of values per point, for each kind of shape.
 # bezier: x, y, then the incoming and outgoing tangents, relative to the point.
 # bspline: x, y. The outline passes near the points.
-POINT_SIZES = {"bezier": 6, "bspline": 2}
+POINT_SIZES: dict[str, int] = {"bezier": 6, "bspline": 2}
 
-OPERATIONS = ("add", "subtract")
+OPERATIONS: tuple[str, ...] = ("add", "subtract")
 MIN_POINTS = 3
 JSON_VERSION = 1
 
 # Length of the tangents that draw a quarter of a circle, for a radius of 1.
-CIRCLE_TANGENT = 4 / 3 * (np.sqrt(2) - 1)
+CIRCLE_TANGENT: float = 4 / 3 * (np.sqrt(2) - 1)
 
 
 @dataclass

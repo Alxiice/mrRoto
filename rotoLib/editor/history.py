@@ -10,8 +10,8 @@ class History:
     """
 
     def __init__(self, data: RotoData):
-        self._states = [data]
-        self._index = 0
+        self._states: list[RotoData] = [data]
+        self._index: int = 0  # Of the current state.
 
     @property
     def data(self) -> RotoData:

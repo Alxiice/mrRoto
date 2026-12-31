@@ -10,6 +10,7 @@ from rotoLib.editor.session import Session
 from rotoLib.editor.shapeEditor import ShapeEditor
 from rotoLib.rasterizer import drawMask
 from rotoLib.sequence import View, findMask, readMask
+from rotoLib.shapes import RotoData
 
 
 class ImageProvider(QQuickImageProvider):
@@ -22,9 +23,10 @@ class ImageProvider(QQuickImageProvider):
 
     def __init__(self):
         super().__init__(QQuickImageProvider.Image)
-        self.image = None     # None if it cannot be read.
-        self.incoming = None  # The incoming mask, black if there is none.
-        self.mask = None      # The incoming mask corrected by the shapes, like in the node.
+        self.image: np.ndarray | None = None  # None if it cannot be read.
+        # The backend sets both masks before the window opens.
+        self.incoming: np.ndarray  # The incoming mask, black if there is none.
+        self.mask: np.ndarray      # The incoming mask corrected by the shapes, like in the node.
 
     def requestImage(self, address: str, size: QSize, requestedSize: QSize) -> QImage:
         kind, _, *settings = address.split("/")
@@ -47,15 +49,16 @@ class Backend(QObject):
 
     def __init__(self, session: Session, views: list[View]):
         super().__init__()
-        self.imageProvider = ImageProvider()
-        self._session = session
-        self._views = {view.frame: view for view in views}
-        self._imageSize = QSize(views[0].width, views[0].height)
-        self._maskVersion = 0
-        self._saveStatus = ""
-        self._blockReason = ""
-        self._shapes = ShapeEditor(session.data, list(self._views))
-        self._savedData = self._sentData = session.data
+        self.imageProvider: ImageProvider = ImageProvider()
+        self._session: Session = session
+        self._views: dict[int, View] = {view.frame: view for view in views}
+        self._imageSize: QSize = QSize(views[0].width, views[0].height)
+        self._maskVersion: int = 0
+        self._saveStatus: str = ""
+        self._blockReason: str = ""
+        self._shapes: ShapeEditor = ShapeEditor(session.data, list(self._views))
+        self._savedData: RotoData = session.data  # What the node has.
+        self._sentData: RotoData = session.data   # What the last save sent.
         self._shapes.dataChanged.connect(self._onShapesChanged)
         # A change of the shapes also emits selectionChanged.
         for signal in (self.frameChanged, self._shapes.selectionChanged):
@@ -63,7 +66,9 @@ class Backend(QObject):
         session.saved.connect(self._onSaved)
         session.refused.connect(lambda reason: self._setSaveStatus(f"Not saved: {reason}"))
         session.blocked.connect(self._setBlockReason)
-        self.showFrame(views[0].frame)
+        self._frame: int  # The current frame.
+        self._message: str  # Its problems.
+        self.showFrame(views[0].frame)  # Sets both.
 
     @Slot(int)
     def showFrame(self, frame: int) -> None:
