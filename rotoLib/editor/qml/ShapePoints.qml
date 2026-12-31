@@ -37,6 +37,8 @@ Item {
                     required property int modelData
 
                     tangent: Qt.vector2d(shapePoint.row[modelData], shapePoint.row[modelData + 1])
+                        .times(root.zoom)
+                    color: root.color
                 }
             }
 
@@ -47,33 +49,6 @@ Item {
                 color: shapePoint.selected ? "white" : root.color
                 border.color: "#16181a"
             }
-        }
-    }
-
-    component ControlPoint: Item {
-        required property vector2d tangent
-
-        visible: tangent.length() > 0
-        rotation: Math.atan2(tangent.y, tangent.x) * 180 / Math.PI
-
-        Rectangle {
-            id: line
-            y: -height / 2
-            width: parent.tangent.length() * root.zoom
-            height: 1.25
-            antialiasing: true
-            color: root.color
-        }
-
-        Rectangle {
-            anchors.verticalCenter: line.verticalCenter
-            x: line.width - width / 2
-            width: 9
-            height: 9
-            radius: 4.5
-            antialiasing: true
-            color: "white"
-            border.color: "#16181a"
         }
     }
 }
