@@ -286,3 +286,49 @@ def testMovingAControlPoint(shapes):
     after = shapes.getPointsAt(15)
     assert after[0] == [*before[0][:5], 5]
     assert after[1:] == before[1:]
+
+
+def testDeletingPoints(shapes):
+    shapes.selectPoint(1, False)
+    shapes.deleteSelected()
+    assert [row[:2] for row in shapes.getPointsAt(15)] == [[0, 0], [9, 9], [0, 9]]
+    assert (names(shapes), shapes.selected, shapes.selectedPoints) == ("abc", 1, [])
+    shapes.selectPoint(0, False)
+    shapes.deleteSelected()  # Two points would remain.
+    assert (names(shapes), shapes.selected) == ("ac", -1)
+    shapes.undo()
+    shapes.selectPoint(2, False)
+    shapes.undo()
+    assert (len(shapes.getPointsAt(15)), shapes.selectedPoints) == (4, [])
+
+
+def testAddingAPointOnTheOutline(shapes):
+    before = shapes.data
+    shapes.addPointAt(QPointF(4, 3), 2, 15)  # Too far.
+    assert shapes.data is before
+    shapes.addPointAt(QPointF(-1, 3), 2, 15)
+    assert [row[:2] for row in shapes.getPointsAt(15)][-1] == pytest.approx([0, 3], abs=0.01)
+    assert (len(shapes.getPointsAt(15)), shapes.selectedPoints) == (5, [4])
+    assert shapes.keys[0]["frame"] == 1
+    shapes.select(-1)
+    before = shapes.data
+    shapes.addPointAt(QPointF(0, 3), 2, 15)
+    assert shapes.data is before
+
+
+def testControlPointsOfTheSelectedPoints(shapes):
+    def smooth():
+        return [index for index, row in enumerate(shapes.getPointsAt(15)) if any(row[2:])]
+
+    shapes.addShape("Ellipse", QRectF(0, 0, 100, 100), 15)
+    ellipse = shapes.getPointsAt(15)
+    shapes.selectPoint(0, False)
+    assert shapes.describePoints(15) == {"hasCorners": False, "hasSmooth": True}
+    shapes.removeControlPoints()
+    assert smooth() == [1, 2, 3]
+    assert shapes.describePoints(15) == {"hasCorners": True, "hasSmooth": False}
+    shapes.selectPoint(1, True)
+    assert shapes.describePoints(15) == {"hasCorners": True, "hasSmooth": True}
+    shapes.addControlPoints(15)
+    assert smooth() == [0, 1, 2, 3]
+    assert shapes.getPointsAt(15)[1] == ellipse[1]  # It was already smooth.

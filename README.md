@@ -54,13 +54,15 @@ Undo the change to continue, or close the editor and open it again.
 | Move a point of the selected shape | Q, then drag it |
 | Select several points, to move them together | Shift + click each one |
 | Move a control point | Click its point, then drag it. With Alt, the opposite one does not turn |
+| Add a point | Double-click the outline of the selected shape |
+| Add or remove control points, delete points | Right-click a point |
 | Set or delete a key of the selected shape | K |
 | Previous or next key of the selected shape | Ctrl+Left, Ctrl+Right |
 | Draw a rectangle, an ellipse | R, E, then drag. Esc cancels |
 | Hide or show the outlines | H |
 | Undo, redo | Ctrl+Z, Ctrl+Shift+Z |
 | Start or end the selected shape at the current frame | I, O |
-| Delete the selected shape | Del |
+| Delete the selected points, or the shape | Del |
 | Full screen | F11 |
 | Save | Ctrl+S |
 

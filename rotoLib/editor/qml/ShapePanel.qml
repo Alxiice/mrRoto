@@ -95,7 +95,8 @@ Pane {
             BarButton {
                 objectName: "deleteButton"
                 icon.source: "icons/delete.svg"
-                description: "Delete the shape"
+                description: root.shapes.selectedPoints.length > 0
+                    ? "Delete the selected points" : "Delete the shape"
                 shortcut: "Del"
                 enabled: root.shape !== null
                 onClicked: root.shapes.deleteSelected()

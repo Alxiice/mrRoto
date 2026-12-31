@@ -1,5 +1,6 @@
 """Tests of the editor window, used with the mouse and the keyboard."""
 import json
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -554,6 +555,121 @@ def testDraggingAControlPoint(editor):
     editor.release(32, 15)
     top = shapes.getPointsAt(1001)[0]
     assert top == pytest.approx([32, 4, 0, -11.05, 0, 11], abs=0.1)
+
+
+def testMenuOfThePoints(editor):
+    shapes, menu = editor.backend.shapes, editor.find("pointMenu")
+
+    def rightClick(x, y):
+        """Open the menu, and return the entries that it shows."""
+        position = editor.toWindow(editor.content, x, y)
+        QTest.mouseClick(editor.window, Qt.RightButton, pos=position)
+        QTest.qWait(300)  # The menu opens with an animation.
+        if not menu.property("visible"):
+            return []
+        items = menu.property("contentItem").property("contentItem").childItems()
+        shown = [item for item in items if item.isVisible() and item.property("text")]
+        return sorted(shown, key=lambda item: item.y())
+
+    def texts(items):
+        return [item.property("text") for item in items]
+
+    editor.setShapes(makeBox(20, 10, 40, 40))
+    shapes.select(0)
+    assert rightClick(30, 20) == []
+    entries = rightClick(20, 10)
+    assert texts(entries) == ["Add control points", "Delete point"]
+    assert shapes.selectedPoints == [0]
+    assert entries[1].y() == entries[0].y() + entries[0].height()
+    editor.click(entries[0], 20, 5)
+    QTest.qWait(300)
+    assert any(shapes.getPointsAt(1001)[0][2:])
+    shapes.selectPoint(1, True)
+    entries = rightClick(40, 10)  # A selected point: the others stay selected.
+    assert texts(entries) == ["Add control points", "Remove control points", "Delete points"]
+    editor.click(entries[1], 20, 5)
+    QTest.qWait(300)
+    assert not any(shapes.getPointsAt(1001)[0][2:])
+    editor.click(rightClick(20, 40)[-1], 20, 5)
+    assert np.array(shapes.getPointsAt(1001))[:, :2].tolist() == [[20, 10], [40, 10], [40, 40]]
+
+
+def testRightButtonDoesNotEndADrag(editor):
+    shapes = editor.backend.shapes
+    editor.setShapes(makeBox(20, 10, 40, 40))
+    before = shapes.data
+    editor.drag((30, 20), (40, 20))
+    QTest.mouseClick(editor.window, Qt.RightButton, pos=editor.toWindow(editor.content, 40, 20))
+    assert shapes.data is before
+    editor.release(40, 20)
+    assert shapes.getPointsAt(1001)[0][:2] == pytest.approx([30, 10], abs=0.1)
+
+
+def testDoubleClickAddsAPoint(editor):
+    shapes = editor.backend.shapes
+    editor.setShapes(makeBox(20, 10, 40, 40))
+
+    def doubleClick(x, y):
+        position = editor.toWindow(editor.content, x, y)
+        QTest.mouseClick(editor.window, Qt.LeftButton, pos=position)
+        QTest.mouseDClick(editor.window, Qt.LeftButton, pos=position)
+        QTest.qWait(500)  # The next click is not a third one.
+        return len(shapes.getPointsAt(1001))
+
+    assert doubleClick(19.8, 20) == 0  # Just outside of a shape: this does not select it.
+    shapes.select(0)
+    # Just outside of the outline of the selected shape. Then on a point, and inside.
+    assert [doubleClick(19.8, 20), doubleClick(20, 10), doubleClick(30, 25)] == [5, 5, 5]
+    assert shapes.getPointsAt(1001)[4][:2] == pytest.approx([20, 20], abs=0.1)
+    assert (shapes.selected, len(shapes.data.shapes)) == (0, 1)
+
+
+def testClickOnTheOutlineKeepsTheSelectedShape(editor):
+    shapes = editor.backend.shapes
+    editor.setShapes(makeBox(20, 10, 40, 40), makeBox(5, 5, 60, 45))
+    shapes.select(0)
+    shapes.selectPoint(2, False)
+    position = editor.toWindow(editor.content, 20, 25)  # On its outline, below the other shape.
+    QTest.mouseClick(editor.window, Qt.LeftButton, pos=position)
+    assert (shapes.selected, shapes.selectedPoints) == (0, [])
+    QTest.mouseDClick(editor.window, Qt.LeftButton, pos=position)
+    assert (shapes.selected, [shape.pointCount for shape in shapes.data.shapes]) == (0, [5, 4])
+    editor.click(editor.content, 30, 25)  # Away from its outline, the top one is selected at once.
+    assert shapes.selected == 1
+    shapes.select(0)
+    editor.press(Qt.Key_H)
+    editor.click(editor.content, 20, 25)  # Its outline is hidden.
+    assert shapes.selected == 1
+
+
+def testHiddenPointsAreNotSelected(editor):
+    shapes = editor.backend.shapes
+    editor.setShapes(replace(makeBox(20, 10, 40, 40), range=(1001, 1002)))
+    shapes.select(0)
+
+    def isKeptAfter(*keys):
+        """Select a point, press some keys, and return True if it is still selected."""
+        shapes.selectPoint(1, False)
+        for key in keys:
+            editor.press(key)
+        QTest.qWait(1)
+        return shapes.selectedPoints == [1]
+
+    assert isKeptAfter(Qt.Key_Right)
+    assert not isKeptAfter(Qt.Key_Right)  # Out of the range of the shape.
+    editor.press(Qt.Key_Left)
+    assert isKeptAfter(Qt.Key_Space, Qt.Key_Space)  # The playback.
+    assert not isKeptAfter(Qt.Key_H)
+    assert shapes.selected == 0
+    editor.press(Qt.Key_H)
+    assert not isKeptAfter(Qt.Key_R)  # The other tools do not show the points.
+    editor.press(Qt.Key_Q)
+    before = shapes.data
+    editor.drag((40, 10), (45, 5))
+    editor.press(Qt.Key_H)  # This cancels the move.
+    QTest.qWait(1)
+    editor.release(45, 5)
+    assert shapes.data is before
 
 
 def testKeysOnTheTimeline(editor):
