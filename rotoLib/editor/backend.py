@@ -160,7 +160,7 @@ class Backend(QObject):
         self._blockReason = reason
         self.blockReasonChanged.emit()
 
-    def _drawOutlines(self) -> list[dict[str, Any]]:
+    def _describeOutlines(self) -> list[dict[str, Any]]:
         """Return the outlines of the shapes that change the current mask."""
         return [{"path": outlineToSvg(shape.getOutlineAt(self._frame)),
                  "operation": shape.operation, "selected": index == self._shapes.selected}
@@ -175,7 +175,7 @@ class Backend(QObject):
     hasImage = Property(bool, lambda self: self.imageProvider.image is not None,
                         notify=frameChanged)
     maskVersion = Property(int, lambda self: self._maskVersion, notify=maskChanged)
-    outlines = Property(list, _drawOutlines, notify=outlinesChanged)
+    outlines = Property(list, _describeOutlines, notify=outlinesChanged)
     points = Property(list, lambda self: self._shapes.getPointsAt(self._frame),
                       notify=outlinesChanged)
     shapes = Property(QObject, lambda self: self._shapes, constant=True)

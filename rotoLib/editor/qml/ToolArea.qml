@@ -27,8 +27,8 @@ MouseArea {
     /// What the left button does while it is down: "draw" a box, "curve" a new point, "click", then
     /// "move" if the mouse goes further, or nothing.
     property string action: ""
-    /// Point or control point under the mouse when the button went down. See findHandle.
-    property var handle: []
+    /// Point or control point under the mouse when the button went down. See findControlPoint.
+    property var controlPoint: []
     property bool alone: false  // True to move a control point without the opposite one.
     property point start
     property point end
@@ -40,7 +40,7 @@ MouseArea {
         if (action === "draw")
             return { path: shapes.previewShape(tool, box) }
         if (action === "move")
-            return shapes.previewMove(handle, offset, frame, alone)
+            return shapes.previewMove(controlPoint, offset, frame, alone)
         return drawing ? shapes.drawing : null
     }
 
@@ -64,8 +64,8 @@ MouseArea {
     /// Select what is under the mouse, which a drag can then move.
     function grab(extend) {
         action = "click"
-        handle = pointsVisible ? shapes.findHandle(start, radius, frame) : []
-        if (handle.length === 0) {
+        controlPoint = pointsVisible ? shapes.findControlPoint(start, radius, frame) : []
+        if (controlPoint.length === 0) {
             // A Shift + click that misses the points must not lose the selected ones.
             if (extend) {
                 action = ""
@@ -75,10 +75,10 @@ MouseArea {
             // one.
             if (!shapes.isSelectedUnder(start, frame) && !isOnOutline())
                 shapes.selectAt(start, frame)
-        } else if (handle[1] === 0) {
+        } else if (controlPoint[1] === 0) {
             // A drag moves all the selected points. Only a click selects a single one of them.
-            if (extend || !shapes.selectedPoints.includes(handle[0]))
-                shapes.selectPoint(handle[0], extend)
+            if (extend || !shapes.selectedPoints.includes(controlPoint[0]))
+                shapes.selectPoint(controlPoint[0], extend)
             if (extend)
                 action = ""
         }
@@ -117,7 +117,7 @@ MouseArea {
 
     /// Open the menu of the selected points, if there is one of the points at this position.
     function openMenu(position) {
-        const under = pointsVisible ? shapes.findHandle(position, radius, frame) : []
+        const under = pointsVisible ? shapes.findControlPoint(position, radius, frame) : []
         if (under.length === 0)
             return
         if (!shapes.selectedPoints.includes(under[0]))
@@ -145,7 +145,7 @@ MouseArea {
         alone = mouse.modifiers & Qt.AltModifier
         // A click that shakes a little must not move the shape. Points need smaller moves.
         const distance = Math.hypot(offset.x, offset.y) * image.scale
-        const smallest = handle.length > 0 ? 3 : Application.styleHints.startDragDistance
+        const smallest = controlPoint.length > 0 ? 3 : Application.styleHints.startDragDistance
         if (action === "click" && shapes.selected >= 0 && distance >= smallest)
             action = "move"
         else if (action === "curve" && drawing && distance >= 3)
@@ -156,12 +156,12 @@ MouseArea {
         if (mouse.button !== Qt.LeftButton)
             return
         if (action === "click") {
-            if (handle.length === 0)
+            if (controlPoint.length === 0)
                 selectShape()
-            else if (handle[1] === 0)
-                shapes.selectPoint(handle[0], false)
+            else if (controlPoint[1] === 0)
+                shapes.selectPoint(controlPoint[0], false)
         } else if (action === "move") {
-            shapes.move(handle, offset, frame, alone)
+            shapes.move(controlPoint, offset, frame, alone)
         } else if (action === "draw" && box.width >= 1 && box.height >= 1) {
             // A simple click draws nothing, and the tool stays active.
             shapes.addShape(tool, box, frame)
@@ -170,7 +170,7 @@ MouseArea {
         action = ""
     }
     onDoubleClicked: mouse => {
-        if (mouse.button === Qt.LeftButton && pointsVisible && handle.length === 0)
+        if (mouse.button === Qt.LeftButton && pointsVisible && controlPoint.length === 0)
             shapes.addPointAt(start, radius, frame)
     }
 
@@ -213,7 +213,7 @@ MouseArea {
 
         /// The points are no longer selected if they are hidden during a drag.
         function onSelectionChanged() {
-            if (root.handle.length > 0 && root.shapes.selectedPoints.length === 0)
+            if (root.controlPoint.length > 0 && root.shapes.selectedPoints.length === 0)
                 root.action = ""
         }
     }
