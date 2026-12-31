@@ -1058,6 +1058,26 @@ def testSettingsOfTheSelectedShape(editor):
     assert shape().range is None
 
 
+def testHiddenSettingsGiveTheirPlaceToTheList(editor):
+    shapes, button = editor.backend.shapes, editor.find("settingsButton")
+    shapeList, nameBox = editor.find("shapeList"), editor.find("nameBox")
+    editor.setShapes(*[makeBox(0, 0, 10, 10) for _ in range(40)])
+    assert not button.isVisible()  # No shape is selected.
+    shapes.select(20)
+    editor.window.grabWindow()  # Places the settings.
+    before = shapeList.height()
+    editor.click(button, 10, 10)
+    editor.window.grabWindow()
+    assert not nameBox.isVisible() and shapeList.height() > before + 100
+    shapes.select(3)
+    assert not nameBox.isVisible()  # They stay hidden for the other shapes.
+    editor.press(Qt.Key_I)
+    assert shapes.data.shapes[3].range == (1001, 1011)  # The shortcuts still work.
+    editor.click(button, 10, 10)
+    editor.window.grabWindow()
+    assert nameBox.isVisible() and shapeList.height() == before
+
+
 def testKeysSetTheRangeOfTheSelectedShape(editor):
     shapes = editor.backend.shapes
     editor.setShapes(makeBox(0, 0, 10, 10))

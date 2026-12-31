@@ -14,6 +14,9 @@ Pane {
     required property var shapes
     required property int frame
 
+    /// False to leave more room for the list.
+    property bool settingsVisible: true
+
     signal toolChosen(string tool)
 
     /// Settings of the selected shape, or null.
@@ -186,12 +189,24 @@ Pane {
             }
         }
 
+        BarButton {
+            objectName: "settingsButton"
+            text: "Settings"
+            icon.source: root.settingsVisible ? "icons/hide.svg" : "icons/show.svg"
+            description: root.settingsVisible ? "Hide the settings of the shape"
+                                              : "Show the settings of the shape"
+            visible: root.shape !== null
+            onClicked: root.settingsVisible = !root.settingsVisible
+            Layout.margins: 8
+        }
+
         GridLayout {
             columns: 2
             columnSpacing: 12
             rowSpacing: 8
-            visible: root.shape !== null
+            visible: root.shape !== null && root.settingsVisible
             Layout.margins: 8
+            Layout.topMargin: 0
 
             Label {
                 text: "Name"
