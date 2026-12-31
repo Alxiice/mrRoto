@@ -465,6 +465,102 @@ def testDrawingIsCancelled(editor):
     assert editor.backend.shapes.data.shapes == []
 
 
+def testShapeList(editor):
+    shapes = editor.backend.shapes
+    editor.setShapes(makeBox(0, 0, 10, 10), makeBox(0, 0, 20, 20, operation="subtract"))
+    shapeList = editor.find("shapeList")
+    editor.window.grabWindow()  # Places the rows.
+    assert (shapeList.property("count"), shapes.selected) == (2, -1)
+    assert not editor.find("deleteButton").property("enabled")
+    # The last shape is at the top.
+    editor.click(shapeList, 100, 16)
+    assert shapes.selected == 1
+    assert editor.find("subtractButton").property("highlighted")
+    editor.click(shapeList, 14, 48)  # The checkbox of the first shape.
+    assert [shape.enabled for shape in shapes.data.shapes] == [False, True]
+    assert shapes.selected == 1
+    editor.press(Qt.Key_Delete)
+    assert [shape.operation for shape in shapes.data.shapes] == ["add"]
+    editor.window.grabWindow()
+    editor.click(shapeList, 100, 16)
+    assert shapes.selected == 0
+    editor.click(editor.find("emptyArea"), 100, 10)
+    assert shapes.selected == -1
+
+
+def testShapeListScrollsToTheSelectedShape(editor):
+    editor.setShapes(*[makeBox(0, 0, 10, 10)] * 40)
+    shapeList = editor.find("shapeList")
+    for index in (0, 39, 20):
+        editor.backend.shapes.select(index)
+        editor.window.grabWindow()  # Places the rows.
+        assert shapeList.property("currentIndex") == index
+        row = shapeList.property("currentItem")
+        top = row.mapToItem(shapeList, QPointF(0, 0)).y()
+        assert 0 <= top <= shapeList.height() - row.height()
+
+
+def testIncomingMaskCheckbox(editor):
+    editor.press(Qt.Key_2)
+    editor.click(editor.find("incomingBox"), 12, 16)
+    assert editor.colors() == [(0, 0, 0)] * 2
+    editor.click(editor.find("incomingBox"), 12, 16)
+    assert editor.colors() == [(255, 255, 255), (0, 0, 0)]
+
+
+def testEnterWithoutAChangeKeepsAllTheFrames(editor):
+    editor.setShapes(makeBox(0, 0, 10, 10))
+    editor.backend.shapes.select(0)
+    editor.window.grabWindow()  # Places the settings.
+    editor.enter("firstFrameBox", "")
+    assert editor.backend.shapes.data.shapes[0].range is None
+
+
+def testSettingsOfTheSelectedShape(editor):
+    editor.setShapes(makeBox(0, 0, 10, 10))
+    editor.backend.shapes.select(0)
+    editor.window.grabWindow()  # Places the settings.
+
+    def shape():
+        return editor.backend.shapes.data.shapes[0]
+
+    editor.enter("nameBox", "arm")
+    editor.click(editor.find("subtractButton"), 10, 10)
+    editor.click(editor.find("allFramesBox"), 12, 10)
+    assert (shape().name, shape().operation, shape().range) == ("arm", "subtract", (1001, 1011))
+    editor.enter("firstFrameBox", "1003")
+    editor.enter("lastFrameBox", "1008")
+    assert shape().range == (1003, 1008)
+    editor.click(editor.find("allFramesBox"), 12, 10)
+    assert shape().range is None
+
+
+def testKeysInTheNameBoxDoNotChangeTheShapes(editor):
+    editor.setShapes(makeBox(0, 0, 10, 10))
+    editor.backend.shapes.select(0)
+    editor.window.grabWindow()
+    editor.click(editor.find("nameBox"), 10, 10)
+    QTest.qWait(1)
+    for key in (Qt.Key_Delete, Qt.Key_Space, Qt.Key_F, Qt.Key_2):
+        editor.press(key)
+    assert [(shape.name, shape.range) for shape in editor.backend.shapes.data.shapes] \
+        == [("box", None)]
+    assert editor.colors()[1] == (101, 101, 101)  # Still in Overlay.
+
+
+def testSavingShowsTheNameThatIsSaved(editor):
+    editor.setShapes(makeBox(0, 0, 10, 10))
+    editor.backend.shapes.select(0)
+    editor.window.grabWindow()  # Places the settings.
+    editor.click(editor.find("nameBox"), 10, 10)
+    QTest.qWait(1)
+    editor.press("a")
+    assert editor.find("nameBox").property("text") == "a"
+    editor.press(Qt.Key_S, Qt.ControlModifier)  # Without Enter, the name is not applied.
+    assert [shape.name for shape in fromJson(editor.savedText()).shapes] == ["box"]
+    assert editor.find("nameBox").property("text") == "box"
+
+
 def testChangesAreUnsavedUntilMeshroomHasThem(editor):
     backend = editor.backend
     assert (backend.isUnsaved, backend.saveStatus) == (False, "")

@@ -14,6 +14,8 @@ TextField {
     signal submitted(string typed)
 
     text: shown
+    leftPadding: 8
+    rightPadding: 8
     background: Rectangle {
         implicitHeight: 28
         radius: 4

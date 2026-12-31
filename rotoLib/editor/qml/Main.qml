@@ -17,7 +17,7 @@ ApplicationWindow {
     width: 1280
     height: 820
     minimumWidth: viewBar.minimumWidth
-    minimumHeight: 320
+    minimumHeight: 440
     visible: true
 
     // The dark colors of Meshroom.
@@ -59,6 +59,7 @@ ApplicationWindow {
 
         ShapePanel {
             objectName: "shapePanel"
+            shapes: root.backend.shapes
             onTestShapesAsked: root.backend.shapes.addTestShapes(root.backend.imageSize,
                                                                  root.backend.frame)
             Layout.preferredWidth: 270
