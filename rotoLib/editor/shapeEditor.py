@@ -27,6 +27,8 @@ class ShapeEditor(QObject):
 
     dataChanged = Signal()
     selectionChanged = Signal()
+    drawingChanged = Signal()
+    historyChanged = Signal()  # What undo and redo can do.
 
     def __init__(self, data: RotoData, frames: list[int]) -> None:
         super().__init__()
@@ -34,6 +36,7 @@ class ShapeEditor(QObject):
         self._sequenceRange: tuple[int, int] = (min(frames), max(frames))
         self._selected: int = -1  # No shape.
         self._selectedPoints: list[int] = []  # In the selected shape.
+        self._drawn: list[list[float]] = []  # Bezier points of the shape being drawn.
 
     @property
     def data(self) -> RotoData:
@@ -175,10 +178,46 @@ class ShapeEditor(QObject):
     @Slot(str, QRectF, int)
     def addShape(self, tool: str, box: QRectF, frame: int) -> None:
         """Add the shape that a tool draws in a box, with a key at this frame, and select it."""
-        path = Curve({frame: Key(BOX_TOOLS[tool](*box.getCoords()))})
-        self._setSelected(len(self.data.shapes))
-        shapes = [*self.data.shapes, Shape(self._findName(tool), path)]
-        self._change(replace(self.data, shapes=shapes))
+        self._addShape(tool, BOX_TOOLS[tool](*box.getCoords()), frame)
+
+    @Slot(QPointF, float, result=bool)
+    def isOnFirstPoint(self, position: QPointF, radius: float) -> bool:
+        """Return True if a position is on the first point of the shape being drawn.
+
+        The only point of a shape does not count, as it can still be curved.
+        """
+        return len(self._drawn) > 1 and dist(position.toTuple(), self._drawn[0][:2]) <= radius
+
+    @Slot(QPointF, float)
+    def drawPoint(self, position: QPointF, radius: float) -> None:
+        """Add a corner to the shape being drawn.
+
+        Nothing is added on the last point, so that it can still be curved.
+        """
+        if not self._drawn:
+            self.select(-1)
+        if not self._drawn or dist(position.toTuple(), self._drawn[-1][:2]) > radius:
+            self._setDrawn([*self._drawn, [*position.toTuple(), 0, 0, 0, 0]])
+
+    @Slot(QPointF)
+    def curveDrawnPoint(self, tangent: QPointF) -> None:
+        """Turn the last point of the shape being drawn into a smooth one."""
+        x, y = tangent.toTuple()
+        self._setDrawn([*self._drawn[:-1], [*self._drawn[-1][:2], -x, -y, x, y]])
+
+    @Slot(int, result=bool)
+    def closeDrawing(self, frame: int) -> bool:
+        """Add the shape being drawn, with a key at this frame. Return False if it is too small."""
+        if len(self._drawn) < MIN_POINTS:
+            return False
+        points = np.array(self._drawn)
+        self._setDrawn([])
+        self._addShape("Bezier", points, frame)
+        return True
+
+    @Slot()
+    def cancelDrawing(self) -> None:
+        self._setDrawn([])
 
     @Slot(bool)
     def setUseIncomingMask(self, used: bool) -> None:
@@ -230,11 +269,27 @@ class ShapeEditor(QObject):
 
     @Slot()
     def undo(self) -> None:
-        self._move(self._history.undo)
+        """Undo the last change, or the last point of the shape being drawn."""
+        if self._drawn:
+            self._setDrawn(self._drawn[:-1])
+        else:
+            self._move(self._history.undo)
 
     @Slot()
     def redo(self) -> None:
         self._move(self._history.redo)
+
+    def _setDrawn(self, points: list[list[float]]) -> None:
+        """Change the points of the shape being drawn. Without points, nothing is drawn."""
+        self._drawn = points
+        self.drawingChanged.emit()
+        self.historyChanged.emit()
+
+    def _addShape(self, tool: str, points: np.ndarray, frame: int) -> None:
+        """Add a shape with a key at this frame, and select it."""
+        self._setSelected(len(self.data.shapes))
+        shape = Shape(self._findName(tool), Curve({frame: Key(points)}))
+        self._change(replace(self.data, shapes=[*self.data.shapes, shape]))
 
     def getPointsAt(self, frame: int) -> list[list[float]]:
         """Return the points of the selected shape at a frame, if it changes the mask there."""
@@ -336,6 +391,13 @@ class ShapeEditor(QObject):
     def _emitAll(self) -> None:
         self.dataChanged.emit()
         self.selectionChanged.emit()
+        self.historyChanged.emit()
+
+    def _describeDrawing(self) -> dict[str, Any]:
+        """Return the outline and the points of the shape being drawn, or nothing."""
+        if not self._drawn:
+            return {}
+        return {"path": outlineToSvg(np.array(self._drawn), closed=False), "points": self._drawn}
 
     def _describeShapes(self) -> list[dict[str, Any]]:
         """Return what the list and the settings show, for each shape."""
@@ -355,8 +417,12 @@ class ShapeEditor(QObject):
 
     items = Property(list, _describeShapes, notify=dataChanged)
     useIncomingMask = Property(bool, lambda self: self.data.useIncomingMask, notify=dataChanged)
-    canUndo = Property(bool, lambda self: self._history.canUndo, notify=dataChanged)
-    canRedo = Property(bool, lambda self: self._history.canRedo, notify=dataChanged)
+    canUndo = Property(bool, lambda self: bool(self._drawn) or self._history.canUndo,
+                       notify=historyChanged)
+    canRedo = Property(bool, lambda self: not self._drawn and self._history.canRedo,
+                       notify=historyChanged)
     selected = Property(int, lambda self: self._selected, notify=selectionChanged)
     selectedPoints = Property(list, lambda self: self._selectedPoints, notify=selectionChanged)
+    drawing = Property("QVariantMap",  # pyright: ignore[reportArgumentType]
+                       _describeDrawing, notify=drawingChanged)
     keys = Property(list, _describeKeys, notify=selectionChanged)

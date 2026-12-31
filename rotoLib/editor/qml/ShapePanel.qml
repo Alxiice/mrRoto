@@ -57,6 +57,12 @@ Pane {
                     objectName: "newShapeMenu"
 
                     MenuItem {
+                        text: "Bezier"
+                        icon.source: "icons/bezier.svg"
+                        onTriggered: root.toolChosen("Bezier")
+                    }
+
+                    MenuItem {
                         text: "Rectangle"
                         icon.source: "icons/rectangle.svg"
                         onTriggered: root.toolChosen("Rectangle")
