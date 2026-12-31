@@ -76,9 +76,9 @@ class ShapeEditor(QObject):
         shape = self.data.shapes[self._selected]
         if frame not in shape.path.keys:
             points = shape.path.getValueAt(frame)
-            self._replaceShape(self._selected, shape.copyWithKey(frame, points))
+            self._replaceShape(self._selected, shape.copyAndSetKey(frame, points))
         elif len(shape.path.keys) > 1:
-            self._replaceShape(self._selected, shape.copyWithoutKey(frame))
+            self._replaceShape(self._selected, shape.copyAndDeleteKey(frame))
 
     @Slot(str, QRectF, result=str)
     def previewShape(self, tool: str, box: QRectF) -> str:
@@ -151,7 +151,8 @@ class ShapeEditor(QObject):
     def _getMovedShape(self, offset: QPointF, frame: int) -> Shape:
         """Return a copy of the selected shape, moved at this frame."""
         shape = self.data.shapes[self._selected]
-        return shape.copyWithKey(frame, movePoints(shape.path.getValueAt(frame), *offset.toTuple()))
+        points = movePoints(shape.path.getValueAt(frame), *offset.toTuple())
+        return shape.copyAndSetKey(frame, points)
 
     def _findName(self, tool: str) -> str:
         """Return the first name that is free: Rectangle 1, Rectangle 2..."""

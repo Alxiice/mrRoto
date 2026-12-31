@@ -161,10 +161,10 @@ def testMovingPointsKeepsTheirTangents(size):
 def testKeysAreSetAndDeletedInACopy():
     shape = makeShape()
     points = shape.getOutlineAt(5) + 1
-    keyed = shape.copyWithKey(5, points).copyWithKey(10, points)
+    keyed = shape.copyAndSetKey(5, points).copyAndSetKey(10, points)
     assert [keyed.path.keys[frame].interpolation for frame in (0, 5, 10)] == [
         LINEAR, SMOOTH, LINEAR]
     assert (keyed.getOutlineAt(5) == points).all() and (keyed.getOutlineAt(10) == points).all()
-    assert list(keyed.copyWithoutKey(5).path.keys) == [0, 10]
+    assert list(keyed.copyAndDeleteKey(5).path.keys) == [0, 10]
     assert list(shape.path.keys) == [0, 10]
     assert shape.getOutlineAt(10)[0, 0] == 100
