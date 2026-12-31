@@ -16,10 +16,11 @@ Rectangle {
     required property real gamma
     required property bool outlinesVisible
     required property string tool
-    required property var curvePreview  // The shape while its curves are dragged, or null.
+    /// The shape while its keys or its curves are dragged, or null.
+    required property var keyPreview
 
     /// The shape being drawn or moved, or null: its outline as an SVG path, and its points.
-    readonly property var preview: toolArea.preview ?? curvePreview
+    readonly property var preview: toolArea.preview ?? keyPreview
     /// Only the Select tool uses the points.
     readonly property bool pointsVisible: outlinesVisible && tool === "Select"
     readonly property real zoom: content.scale

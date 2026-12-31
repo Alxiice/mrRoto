@@ -26,8 +26,8 @@ Bar {
     /// Height that the curves need above the height of the timeline.
     readonly property int smallestExtraHeight: curvesVisible
         ? smallestCurvesHeight - timeline.implicitHeight : 0
-    /// The shape while its curves are dragged, or null: its outline and its points.
-    readonly property var preview: (curvesLoader.item as CurvePanel)?.preview ?? null
+    /// The shape while its keys or its curves are dragged, or null: its outline and its points.
+    readonly property var preview: (curvesLoader.item as CurvePanel)?.preview ?? timeline.preview
     readonly property var keyFrames: backend.shapes.keys.map(key => key.frame)
     readonly property bool onKey: keyFrames.includes(backend.frame)
 
@@ -202,6 +202,7 @@ Bar {
             id: timeline
             objectName: "timeline"
             view: timeView
+            shapes: root.backend.shapes
             keyFrames: root.keyFrames
             visible: !root.curvesVisible
             onFrameChosen: frame => root.choose(frame)

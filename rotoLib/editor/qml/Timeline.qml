@@ -4,12 +4,16 @@ import QtQuick
 
 /**
  * Timeline of the visible frames, with a diamond on each key of the selected shape.
+ * Drag a key to change its frame. A click goes to its frame.
  */
 
 FrameRuler {
     id: root
 
+    required property var shapes
     property var keyFrames: []
+    /// The shape while a key is dragged, or null. See previewKeyMove.
+    readonly property var preview: mouseArea.preview
 
     implicitHeight: 48
 
@@ -24,18 +28,27 @@ FrameRuler {
         color: palette.base
 
         Repeater {
-            model: root.keyFrames.filter(key => root.view.contains(key))
+            // With a number, the diamonds are not created again when the keys change.
+            model: root.keyFrames.length
 
             Rectangle {
-                required property int modelData
+                required property int index
+                readonly property int key: root.keyFrames[index] ?? 0
+                readonly property bool dragged: mouseArea.dragging && key === mouseArea.grabbed
+                readonly property int frame: dragged ? root.preview?.key ?? key : key
 
-                x: root.toX(modelData) - bar.x - width / 2
+                x: root.toX(frame) - bar.x - width / 2
                 y: (parent.height - height) / 2
                 width: 9
                 height: 9
                 rotation: 45
                 antialiasing: true
-                color: Colors.key
+                color: dragged ? "white" : Colors.key
+                visible: root.view.contains(frame)
+
+                HoverHandler {
+                    cursorShape: Qt.SizeHorCursor
+                }
             }
         }
 
@@ -47,5 +60,73 @@ FrameRuler {
             color: "white"
             visible: root.view.contains(root.view.frame)
         }
+
+        // Outside the keys, the mouse goes to the ruler, which chooses a frame.
+        MouseArea {
+            id: mouseArea
+
+            /// Frame of the key under the mouse when the button went down, or null.
+            property var grabbed: null
+            /// True when the mouse has moved far enough from there.
+            property bool dragging: false
+            property real start
+            property int offset  // Distance from there, in frames.
+            readonly property var preview: dragging
+                ? root.shapes.previewKeyMove(grabbed, grabbed + offset, 0, 0, root.view.frame)
+                : null
+
+            anchors.fill: parent
+            onPressed: mouse => {
+                grabbed = findKey(mouse.x)
+                mouse.accepted = grabbed !== null
+                if (!mouse.accepted)
+                    return
+                forceActiveFocus()  // Takes the keyboard back from the text boxes.
+                start = mouse.x
+            }
+            onPositionChanged: mouse => {
+                offset = Math.round((mouse.x - start) / root.frameWidth)
+                // A click that shakes a little must not move the key.
+                if (grabbed !== null && Math.abs(mouse.x - start) >= 3)
+                    dragging = true
+            }
+            onReleased: {
+                if (dragging)
+                    root.shapes.moveKey(grabbed, grabbed + offset, 0, 0)
+                else if (grabbed !== null)
+                    root.frameChosen(root.view.closestFrame(grabbed))
+                cancel()
+            }
+            onCanceled: cancel()
+
+            /// Return the closest visible key under the mouse, or null.
+            function findKey(x) {
+                const distance = key => Math.abs(root.toX(key) - bar.x - x)
+                return root.keyFrames
+                    .filter(key => root.view.contains(key) && distance(key) <= 6)
+                    .sort((first, second) => distance(first) - distance(second))[0] ?? null
+            }
+
+            /// Forget the current drag.
+            function cancel() {
+                dragging = false
+                grabbed = null
+            }
+        }
+    }
+
+    Connections {
+        target: root.shapes
+
+        /// The key may be deleted during a drag, or another shape selected.
+        function onSelectionChanged() {
+            mouseArea.cancel()
+        }
+    }
+
+    Shortcut {
+        sequence: "Esc"
+        enabled: mouseArea.dragging
+        onActivated: mouseArea.cancel()
     }
 }

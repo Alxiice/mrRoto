@@ -882,6 +882,84 @@ def testKeysOnTheTimeline(editor):
     assert not editor.find("keyButton").property("enabled")
 
 
+def openKeys(editor):
+    """Show a box in the timeline. It moves by 20 pixels to the right from 1002 to 1006."""
+    shapes = editor.backend.shapes
+    editor.setShapes(makeBox(10, 10, 20, 20))
+    shapes.select(0)
+    shapes.toggleKey(1002)
+    shapes.move([], QPointF(20, 0), 1006, False)
+    return editor.find("timeline"), shapes
+
+
+def pressTimeline(editor, *frames):
+    """Press the button in the timeline at a frame, then move to other ones. Return the last."""
+    timeline = editor.find("timeline")
+    first, *others = [editor.toWindow(timeline, timeline.toX(frame), 34) for frame in frames]
+    QTest.mousePress(editor.window, Qt.LeftButton, pos=first)
+    for position in others:
+        QTest.mouseMove(editor.window, position)
+    return others[-1] if others else first
+
+
+def getKeyFrames(shapes):
+    return [key["frame"] for key in shapes.keys]
+
+
+def testDraggingAKeyInTheTimeline(editor):
+    _, shapes = openKeys(editor)
+    editor.backend.showFrame(1003)
+    before, version = shapes.data, editor.backend.maskVersion
+    x = editor.backend.points[0][0]
+    last = pressTimeline(editor, 1006, 1005, 1004)
+    # During the drag, only the outline follows.
+    preview = editor.content.parentItem().property("preview")
+    assert preview["points"][0][0] > x + 1
+    assert (shapes.data, editor.backend.maskVersion) == (before, version)
+    editor.window.grabWindow()  # Drawn without errors.
+    QTest.mouseRelease(editor.window, Qt.LeftButton, pos=last)
+    assert getKeyFrames(shapes) == [1, 1002, 1004]
+    assert editor.backend.points[0][0] == pytest.approx(preview["points"][0][0])
+    assert editor.backend.frame == 1003  # The current frame stays.
+    assert shapes.historyNames[-1] == "box: move the key at 1006 to 1004"
+    last = pressTimeline(editor, 1004, 1001)  # It cannot pass the key before it.
+    QTest.mouseRelease(editor.window, Qt.LeftButton, pos=last)
+    assert getKeyFrames(shapes) == [1, 1002, 1003]
+    for _ in range(2):
+        editor.press(Qt.Key_Z, Qt.ControlModifier)
+    assert shapes.data is before
+
+
+def testClickingAKeyInTheTimelineGoesToIt(editor):
+    _, shapes = openKeys(editor)
+    before = shapes.data
+    for key, frame in ((1002, 1002), (1006, 1008)):  # The closest image.
+        last = pressTimeline(editor, key)
+        QTest.mouseMove(editor.window, last + QPoint(2, 0))  # It shakes a little.
+        QTest.mouseRelease(editor.window, Qt.LeftButton, pos=last)
+        assert editor.backend.frame == frame
+    last = pressTimeline(editor, 1006, 1004, 1006)  # A drag that comes back changes nothing.
+    QTest.mouseRelease(editor.window, Qt.LeftButton, pos=last)
+    assert shapes.data is before
+
+
+@pytest.mark.parametrize("stop", [
+    lambda editor: editor.press(Qt.Key_Escape),
+    lambda editor: editor.press(Qt.Key_Z, Qt.ControlModifier),
+    lambda editor: editor.press(Qt.Key_Delete),
+    lambda editor: editor.press(Qt.Key_C)])
+def testDragInTheTimelineIsCancelled(editor, stop):
+    timeline, shapes = openKeys(editor)
+    last = pressTimeline(editor, 1006, 1004)
+    assert timeline.property("preview") is not None
+    stop(editor)
+    after = shapes.data
+    QTest.mouseMove(editor.window, last + QPoint(5, 0))
+    QTest.mouseRelease(editor.window, Qt.LeftButton, pos=last)
+    assert shapes.data is after
+    assert timeline.property("preview") is None
+
+
 def testInterpolationOfTheKeyAtTheFrame(editor):
     shapes, group = editor.backend.shapes, editor.find("interpolationGroup")
     editor.setShapes(makeBox(40, 10, 50, 40))
