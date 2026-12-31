@@ -27,10 +27,26 @@ def testSettingsChangeOnlyTheSelectedShape(shapes):
     shapes.setOperation("subtract")
     shapes.rename(" lamp ")
     assert shapes.data.shapes == [a, replace(b, name="lamp", operation="subtract"), c]
-    assert b.name == "b"  # A change makes a copy.
+    assert b.name == "b"  # The history still needs the previous shape.
     shapes.setEnabled(2, False)
     assert [shape.enabled for shape in shapes.data.shapes] == [True, True, False]
     assert shapes.selected == 1
+
+
+def testEachChangeIsUndone(shapes):
+    states = [shapes.data]
+    for change in (lambda: shapes.rename("lamp"), lambda: shapes.setUseIncomingMask(False),
+                   shapes.deleteSelected, lambda: shapes.setEnabled(0, False)):
+        change()
+        states.append(shapes.data)
+    for state in reversed(states[:-1]):
+        shapes.undo()
+        assert shapes.data is state
+    assert not shapes.canUndo
+    for state in states[1:]:
+        shapes.redo()
+        assert shapes.data is state
+    assert not shapes.canRedo
 
 
 @pytest.mark.parametrize("change", [
@@ -78,6 +94,33 @@ def testRangeStartsWithTheWholeSequenceAndStaysInOrder(shapes):
     assert frameRange() is None
     shapes.setLastFrame(15)
     assert frameRange() == (10, 15)
+
+
+def testUndoSelectsTheShapeThatChanges(shapes):
+    shapes.deleteSelected()
+    assert (names(shapes), shapes.selected) == ("ac", -1)
+    shapes.undo()
+    assert (names(shapes), shapes.selected) == ("abc", 1)
+    shapes.setEnabled(2, False)
+    shapes.undo()
+    assert shapes.selected == 2
+    shapes.deleteSelected()
+    shapes.undo()
+    shapes.redo()
+    assert (names(shapes), shapes.selected) == ("ab", -1)
+
+
+def testRedoOfADeletionSelectsNothing(shapes):
+    shapes.deleteSelected()  # In the middle: the next shape takes its place in the list.
+    shapes.undo()
+    shapes.redo()
+    assert (names(shapes), shapes.selected) == ("ac", -1)
+
+
+def testUndoOfANewShapeSelectsNothing(shapes):
+    shapes.addShape("Rectangle", QRectF(0, 0, 1, 1), 15)
+    shapes.undo()
+    assert (names(shapes), shapes.selected) == ("abc", -1)
 
 
 def testSettingsSentToQml(shapes):

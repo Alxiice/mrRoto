@@ -39,7 +39,7 @@ class Editor:
         QTest.keyClick(self.window, key, modifier)
 
     def setShapes(self, *shapes):
-        """Replace the shapes."""
+        """Replace the shapes, in one undo step."""
         self.backend.shapes._change(RotoData(shapes=list(shapes)))
 
     def savedText(self):
@@ -504,6 +504,10 @@ def testShapeList(editor):
     assert shapes.selected == 1
     editor.press(Qt.Key_Delete)
     assert [shape.operation for shape in shapes.data.shapes] == ["add"]
+    editor.press(Qt.Key_Z, Qt.ControlModifier)
+    assert (len(shapes.data.shapes), shapes.selected) == (2, 1)
+    editor.press(Qt.Key_Z, Qt.ControlModifier | Qt.ShiftModifier)
+    assert len(shapes.data.shapes) == 1
     editor.window.grabWindow()
     editor.click(shapeList, 100, 16)
     assert shapes.selected == 0
@@ -527,8 +531,9 @@ def testIncomingMaskCheckbox(editor):
     editor.press(Qt.Key_2)
     editor.click(editor.find("incomingBox"), 12, 16)
     assert editor.colors() == [(0, 0, 0)] * 2
-    editor.click(editor.find("incomingBox"), 12, 16)
+    editor.click(editor.find("undoButton"), 10, 10)
     assert editor.colors() == [(255, 255, 255), (0, 0, 0)]
+    assert editor.find("incomingBox").property("checked")
 
 
 def testEnterWithoutAChangeKeepsAllTheFrames(editor):
@@ -577,6 +582,7 @@ def testKeysInTheNameBoxDoNotChangeTheShapes(editor):
     QTest.qWait(1)
     for key in (Qt.Key_Delete, Qt.Key_Space, Qt.Key_F, Qt.Key_2, Qt.Key_I, Qt.Key_O):
         editor.press(key)
+    editor.press(Qt.Key_Z, Qt.ControlModifier)
     assert [(shape.name, shape.range) for shape in editor.backend.shapes.data.shapes] \
         == [("box", None)]
     assert editor.colors()[1] == (101, 101, 101)  # Still in Overlay.
@@ -602,11 +608,10 @@ def testChangesAreUnsavedUntilMeshroomHasThem(editor):
     assert (backend.isUnsaved, backend.saveStatus) == (True, "Unsaved changes")
     editor.press(Qt.Key_S, Qt.ControlModifier)
     assert [shape.name for shape in fromJson(editor.savedText()).shapes] == ["box"]
-    sent = backend.shapes.data
     editor.setShapes()  # Before the answer of Meshroom.
     editor.session.receive("ok")
     assert backend.saveStatus == "Unsaved changes"
-    backend.shapes._change(sent)
+    backend.shapes.undo()
     assert (backend.isUnsaved, backend.saveStatus) == (False, "Saved")
 
 

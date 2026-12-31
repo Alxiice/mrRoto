@@ -58,6 +58,24 @@ Pane {
             }
 
             BarButton {
+                objectName: "undoButton"
+                icon.source: "icons/undo.svg"
+                description: "Undo"
+                shortcut: "Ctrl+Z"
+                enabled: root.shapes.canUndo
+                onClicked: root.shapes.undo()
+            }
+
+            BarButton {
+                objectName: "redoButton"
+                icon.source: "icons/redo.svg"
+                description: "Redo"
+                shortcut: "Ctrl+Shift+Z"
+                enabled: root.shapes.canRedo
+                onClicked: root.shapes.redo()
+            }
+
+            BarButton {
                 objectName: "deleteButton"
                 icon.source: "icons/delete.svg"
                 description: "Delete the shape"

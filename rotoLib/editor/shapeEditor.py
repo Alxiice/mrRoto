@@ -6,6 +6,7 @@ from PySide6.QtCore import Property, QObject, QRectF, QSize, Signal, Slot
 
 from rotoLib.curves import Curve, Key
 from rotoLib.editor.display import outlineToSvg
+from rotoLib.editor.history import History
 from rotoLib.shapes import Shape, makeRectangle
 
 # What draws each tool in a box. The result is an ordinary bezier shape.
@@ -13,16 +14,21 @@ BOX_TOOLS = {"Rectangle": makeRectangle}
 
 
 class ShapeEditor(QObject):
-    """Gives the shapes to QML, with the selected one, and makes the changes."""
+    """Gives the shapes to QML, with the selected one, and keeps each change in the history."""
 
     dataChanged = Signal()
     selectionChanged = Signal()
 
     def __init__(self, data, frames):
         super().__init__()
-        self.data = data  # The RotoData to show and to save. A change makes a new one.
+        self._history = History(data)
         self._sequenceRange = (min(frames), max(frames))
         self._selected = -1  # No shape.
+
+    @property
+    def data(self):
+        """Return the RotoData to show and to save."""
+        return self._history.data
 
     @Slot(int)
     def select(self, index):
@@ -98,6 +104,14 @@ class ShapeEditor(QObject):
             self._selected = -1
             self._change(replace(self.data, shapes=shapes))
 
+    @Slot()
+    def undo(self):
+        self._move(self._history.undo)
+
+    @Slot()
+    def redo(self):
+        self._move(self._history.redo)
+
     def _findName(self, tool):
         """Return the first name that is free: Rectangle 1, Rectangle 2..."""
         names = {shape.name for shape in self.data.shapes}
@@ -120,8 +134,25 @@ class ShapeEditor(QObject):
         self._change(replace(self.data, shapes=shapes))
 
     def _change(self, data):
-        """Show new data."""
-        self.data = data
+        """Show new data, and add it to the history."""
+        self._history.add(data)
+        self._emitAll()
+
+    def _move(self, move):
+        """Undo or redo, and select the shape that comes back or changes."""
+        before = self.data.shapes
+        move()
+        after = self.data.shapes
+        # The shapes that are the same in both states are the same objects.
+        changed = [index for index, shape in enumerate(after)
+                   if not any(shape is old for old in before)]
+        if changed:
+            self._selected = changed[0]
+        elif len(after) < len(before):
+            self._selected = -1
+        self._emitAll()
+
+    def _emitAll(self):
         self.dataChanged.emit()
         self.selectionChanged.emit()
 
@@ -135,4 +166,6 @@ class ShapeEditor(QObject):
 
     items = Property(list, _describeShapes, notify=dataChanged)
     useIncomingMask = Property(bool, lambda self: self.data.useIncomingMask, notify=dataChanged)
+    canUndo = Property(bool, lambda self: self._history.canUndo, notify=dataChanged)
+    canRedo = Property(bool, lambda self: self._history.canRedo, notify=dataChanged)
     selected = Property(int, lambda self: self._selected, notify=selectionChanged)
