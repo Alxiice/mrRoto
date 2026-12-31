@@ -174,6 +174,8 @@ class Backend(QObject):
                         notify=frameChanged)
     maskVersion = Property(int, lambda self: self._maskVersion, notify=maskChanged)
     outlines = Property(list, _drawOutlines, notify=outlinesChanged)
+    points = Property(list, lambda self: self._shapes.getPointsAt(self._frame),
+                      notify=outlinesChanged)
     shapes = Property(QObject, lambda self: self._shapes, constant=True)
     saveStatus = Property(str, lambda self: self._saveStatus, notify=saveStatusChanged)
     isUnsaved = Property(bool, _isUnsaved, notify=saveStatusChanged)

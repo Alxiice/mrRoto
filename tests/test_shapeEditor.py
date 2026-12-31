@@ -171,7 +171,7 @@ def testClickSelectsTheShapeOnTop(shapes):
 def testMovingIsUndone(shapes):
     before = shapes.data
     a, _, c = before.shapes
-    shapes.moveSelected(QPointF(10, 5), 20)
+    shapes.move([], QPointF(10, 5), 20, False)
     assert (shapes.data.shapes[0], shapes.data.shapes[2]) == (a, c)
     assert shapes.data.shapes[1].getOutlineAt(20)[0, :2].tolist() == [10, 5]
     shapes.undo()
@@ -181,10 +181,11 @@ def testMovingIsUndone(shapes):
 
 def testPreviewIsTheOutlineAfterTheMove(shapes):
     before = shapes.data
-    preview = shapes.previewMove(QPointF(3, 4), 15)
+    preview = shapes.previewMove([], QPointF(3, 4), 15, False)
     assert shapes.data is before
-    shapes.moveSelected(QPointF(3, 4), 15)
-    assert preview == outlineToSvg(shapes.data.shapes[1].getOutlineAt(15))
+    shapes.move([], QPointF(3, 4), 15, False)
+    assert preview["path"] == outlineToSvg(shapes.data.shapes[1].getOutlineAt(15))
+    assert preview["points"] == shapes.getPointsAt(15)
 
 
 def testSelectedShapeIsFoundBelowTheOthers(shapes):
@@ -204,17 +205,17 @@ def testMovingSetsAKeyAtTheFrame(shapes):
         return shapes.data.shapes[1].getOutlineAt(frame)[0, 0]
 
     assert keyFrames(shapes) == [1]
-    shapes.moveSelected(QPointF(20, 0), 21)
+    shapes.move([], QPointF(20, 0), 21, False)
     assert keyFrames(shapes) == [1, 21]
     assert [corner(1), corner(11), corner(21)] == pytest.approx([0, 10, 20])
-    shapes.moveSelected(QPointF(5, 0), 21)
+    shapes.move([], QPointF(5, 0), 21, False)
     assert (keyFrames(shapes), corner(21)) == ([1, 21], 25)
     shapes.select(-1)
     assert keyFrames(shapes) == []
 
 
 def testKeyIsSetAndDeleted(shapes):
-    shapes.moveSelected(QPointF(20, 0), 21)
+    shapes.move([], QPointF(20, 0), 21, False)
     shapes.toggleKey(11)
     assert keyFrames(shapes) == [1, 11, 21]
     assert shapes.data.shapes[1].getOutlineAt(11)[0, 0] == pytest.approx(10)
@@ -235,3 +236,53 @@ def testInterpolationIsUndone(shapes):
     shapes.undo()
     assert shapes.data is before
     assert shapes.keys == [{"frame": 1, "interpolation": "linear"}]
+
+
+def testOnlyTheSelectedPointsMove(shapes):
+    shapes.selectPoint(0, False)
+    shapes.selectPoint(2, True)
+    shapes.selectPoint(3, True)
+    shapes.selectPoint(3, True)  # Removes it.
+    assert shapes.selectedPoints == [0, 2]
+    shapes.move([0, 0], QPointF(1, 2), 15, False)
+    assert [row[:2] for row in shapes.getPointsAt(15)] == [[1, 2], [9, 0], [10, 11], [0, 9]]
+    assert shapes.selectedPoints == [0, 2]
+    shapes.undo()
+    assert (shapes.getPointsAt(15)[0][:2], shapes.selectedPoints) == ([0, 0], [0, 2])
+    shapes.select(1)
+    assert shapes.selectedPoints == []
+
+
+def testPointsBelongToTheSelectedShape(shapes):
+    for change in (lambda: shapes.select(0), shapes.deleteSelected, shapes.undo,
+                   lambda: shapes.addShape("Rectangle", QRectF(0, 0, 1, 1), 15)):
+        shapes.select(1)
+        shapes.selectPoint(2, False)
+        change()
+        assert shapes.selectedPoints == []
+
+
+def testHandlesUnderThePointer(shapes):
+    def find(x, y):
+        return shapes.findHandle(QPointF(x, y), 2, 15)
+
+    shapes.addShape("Ellipse", QRectF(0, 0, 100, 100), 15)
+    assert (find(50, 1), find(77, 0), find(50, 50)) == ([0, 0], [], [])
+    shapes.selectPoint(0, False)  # Its control points are now visible.
+    assert (find(50, 1), find(77, 0), find(23, 0)) == ([0, 0], [0, 4], [0, 2])
+    shapes.setLastFrame(14)
+    assert find(50, 1) == []
+    shapes.select(1)
+    shapes.selectPoint(0, False)  # A corner: its control points cannot be grabbed.
+    assert find(0, 0) == [0, 0]
+    shapes.select(-1)
+    assert find(0, 0) == []
+
+
+def testMovingAControlPoint(shapes):
+    shapes.addShape("Ellipse", QRectF(0, 0, 100, 100), 15)
+    before = shapes.getPointsAt(15)
+    shapes.move([0, 4], QPointF(0, 5), 15, True)
+    after = shapes.getPointsAt(15)
+    assert after[0] == [*before[0][:5], 5]
+    assert after[1:] == before[1:]

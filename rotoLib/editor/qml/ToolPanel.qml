@@ -26,7 +26,7 @@ Pane {
 
         Repeater {
             model: [
-                { tool: "Select", shortcut: "Q", description: "Select and move the shapes" },
+                { tool: "Select", shortcut: "Q", description: "Move the shapes and their points" },
                 { tool: "Rectangle", shortcut: "R", description: "Draw a rectangle" },
                 { tool: "Ellipse", shortcut: "E", description: "Draw an ellipse" }
             ]

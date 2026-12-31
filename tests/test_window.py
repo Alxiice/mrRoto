@@ -50,10 +50,10 @@ class Editor:
     def click(self, item, x, y):
         QTest.mouseClick(self.window, Qt.LeftButton, pos=self.toWindow(item, x, y))
 
-    def drag(self, *points):
+    def drag(self, *points, modifier=Qt.NoModifier):
         """Drag the left button through points of the image, then return without releasing it."""
         first, *others = [self.toWindow(self.content, x, y) for x, y in points]
-        QTest.mousePress(self.window, Qt.LeftButton, pos=first)
+        QTest.mousePress(self.window, Qt.LeftButton, modifier, first)
         for position in others:
             QTest.mouseMove(self.window, position)
 
@@ -512,6 +512,50 @@ def testDraggingAShapeMovesIt(editor):
     assert shapes.data.shapes[0] is before
 
 
+def testDraggingPoints(editor):
+    shapes = editor.backend.shapes
+
+    def corners():
+        return np.round(shapes.getPointsAt(1001))[:, :2].tolist()
+
+    editor.setShapes(makeBox(20, 10, 40, 40))
+    editor.drag((20.3, 10.3), (10.3, 5.3))  # Its points cannot be grabbed until it is selected.
+    editor.release(10.3, 5.3)
+    assert corners() == [[10, 5], [30, 5], [30, 35], [10, 35]]
+    assert shapes.selectedPoints == []
+    editor.press(Qt.Key_Z, Qt.ControlModifier)
+    for point, modifier in (((20, 10), Qt.NoModifier), ((40, 10), Qt.ShiftModifier)):
+        editor.drag(point, modifier=modifier)
+        editor.release(*point)
+    for missed in ((30, 25), (55, 25)):  # Inside the shape, then outside.
+        editor.drag(missed, modifier=Qt.ShiftModifier)
+        editor.release(*missed)
+    assert shapes.selectedPoints == [0, 1]
+    editor.drag((40, 10), (42, 6), (45, 5))
+    editor.release(45, 5)
+    assert corners() == [[25, 5], [45, 5], [40, 40], [20, 40]]
+    assert shapes.selectedPoints == [0, 1]
+    editor.drag((45, 5))  # A click selects a single one.
+    editor.release(45, 5)
+    assert shapes.selectedPoints == [1]
+    editor.press(Qt.Key_H)  # Hidden points cannot be grabbed.
+    editor.drag((41, 10), (31, 10))
+    editor.release(31, 10)
+    assert corners() == [[15, 5], [35, 5], [30, 40], [10, 40]]
+
+
+def testDraggingAControlPoint(editor):
+    shapes = editor.backend.shapes
+    shapes.addShape("Ellipse", QRectF(12, 4, 40, 40), 1001)  # The top is at 32, 4.
+    shapes.selectPoint(0, False)
+    x = 32 + shapes.getPointsAt(1001)[0][4]
+    editor.drag((x, 4), (32, 15))
+    editor.window.grabWindow()  # Draws the points, to find the errors.
+    editor.release(32, 15)
+    top = shapes.getPointsAt(1001)[0]
+    assert top == pytest.approx([32, 4, 0, -11.05, 0, 11], abs=0.1)
+
+
 def testKeysOnTheTimeline(editor):
     shapes, bar = editor.backend.shapes, editor.find("bar")
 
@@ -545,7 +589,7 @@ def testInterpolationOfTheKeyAtTheFrame(editor):
     shapes, group = editor.backend.shapes, editor.find("interpolationGroup")
     editor.setShapes(makeBox(40, 10, 50, 40))
     shapes.select(0)
-    shapes.moveSelected(QPointF(10, 0), 1011)
+    shapes.move([], QPointF(10, 0), 1011, False)
     QTest.qWait(1)  # The settings open.
     assert not group.property("enabled")
     assert group.x() == editor.find("nameBox").x()  # In the same column.

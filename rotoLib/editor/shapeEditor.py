@@ -1,9 +1,10 @@
 """The shapes being edited, and the changes that the user makes to them."""
 # The stubs of PySide6 do not say that getCoords returns a tuple.
 # pyright: reportGeneralTypeIssues=false
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import replace
 from itertools import count
+from math import dist
 from typing import Any
 
 import numpy as np
@@ -13,7 +14,7 @@ from rotoLib.curves import Curve, Key
 from rotoLib.editor.display import outlineToSvg
 from rotoLib.editor.history import History
 from rotoLib.rasterizer import toPath
-from rotoLib.shapes import RotoData, Shape, makeEllipse, makeRectangle, movePoints
+from rotoLib.shapes import RotoData, Shape, makeEllipse, makeRectangle, moveControlPoint, movePoints
 
 # What draws each tool in a box. The result is an ordinary bezier shape.
 BOX_TOOLS: dict[str, Callable[[float, float, float, float], np.ndarray]] = {
@@ -31,6 +32,7 @@ class ShapeEditor(QObject):
         self._history: History = History(data)
         self._sequenceRange: tuple[int, int] = (min(frames), max(frames))
         self._selected: int = -1  # No shape.
+        self._selectedPoints: list[int] = []  # In the selected shape.
 
     @property
     def data(self) -> RotoData:
@@ -39,10 +41,46 @@ class ShapeEditor(QObject):
 
     @Slot(int)
     def select(self, index: int) -> None:
-        """Select a shape by its position in the list, or none with -1."""
-        if index != self._selected:
-            self._selected = index
+        """Select a shape by its position in the list, or none with -1, without its points."""
+        if index != self._selected or self._selectedPoints:
+            self._setSelected(index)
+            self._selectedPoints = []
             self.selectionChanged.emit()
+
+    @Slot(int, bool)
+    def selectPoint(self, index: int, extend: bool) -> None:
+        """Select only this point of the selected shape.
+
+        To extend the selection, add the point to the others, or remove it if it is already there.
+        """
+        if extend:
+            points = set(self._selectedPoints) ^ {index}
+        else:
+            points = {index}
+        self._selectedPoints = sorted(points)
+        self.selectionChanged.emit()
+
+    @Slot(QPointF, float, int, result=list)
+    def findHandle(self, position: QPointF, radius: float, frame: int) -> list[int]:
+        """Return what the mouse can grab in the selected shape, or an empty list.
+
+        It is the index of a point, then 0 for the point itself, or the column of a control point:
+        2 for the incoming one, 4 for the outgoing one. Only selected points show theirs.
+        """
+        found: list[tuple[float, int, int]] = []  # Distance, column and index.
+        for index, (x, y, *tangents) in enumerate(self.getPointsAt(frame)):
+            handles: dict[int, Sequence[float]] = {0: (0, 0)}
+            if index in self._selectedPoints and tangents:
+                handles |= {2: tangents[:2], 4: tangents[2:]}
+            for column, (alongX, alongY) in handles.items():
+                distance = dist(position.toTuple(), (x + alongX, y + alongY))
+                if distance <= radius:
+                    # At the same distance, the point goes before its control points.
+                    found.append((distance, column, index))
+        if not found:
+            return []
+        _, column, index = min(found)
+        return [index, column]
 
     @Slot(QPointF, int)
     def selectAt(self, position: QPointF, frame: int) -> None:
@@ -55,15 +93,22 @@ class ShapeEditor(QObject):
         """Return True if the selected shape is under a position, even below other shapes."""
         return self._selected in self._findUnder(position, frame)
 
-    @Slot(QPointF, int, result=str)
-    def previewMove(self, offset: QPointF, frame: int) -> str:
-        """Return the outline of the selected shape after a move, as an SVG path."""
-        return outlineToSvg(self._getMovedShape(offset, frame).getOutlineAt(frame))
+    @Slot(list, QPointF, int, bool, result="QVariantMap")
+    def previewMove(self, handle: list[int], offset: QPointF, frame: int,
+                    alone: bool) -> dict[str, Any]:
+        """Return the outline and the points of the selected shape after a move."""
+        shape = self._getMovedShape(handle, offset, frame, alone)
+        return {"path": outlineToSvg(shape.getOutlineAt(frame)),
+                "points": shape.path.getValueAt(frame).tolist()}
 
-    @Slot(QPointF, int)
-    def moveSelected(self, offset: QPointF, frame: int) -> None:
-        """Move the selected shape at this frame, which sets a key."""
-        self._replaceShape(self._selected, self._getMovedShape(offset, frame))
+    @Slot(list, QPointF, int, bool)
+    def move(self, handle: list[int], offset: QPointF, frame: int, alone: bool) -> None:
+        """Move the selected shape at this frame, which sets a key.
+
+        With a handle, only move the selected points, or one control point. It can move alone,
+        without the opposite one.
+        """
+        self._replaceShape(self._selected, self._getMovedShape(handle, offset, frame, alone))
 
     @Slot(int)
     def toggleKey(self, frame: int) -> None:
@@ -96,7 +141,7 @@ class ShapeEditor(QObject):
     def addShape(self, tool: str, box: QRectF, frame: int) -> None:
         """Add the shape that a tool draws in a box, with a key at this frame, and select it."""
         path = Curve({frame: Key(BOX_TOOLS[tool](*box.getCoords()))})
-        self._selected = len(self.data.shapes)
+        self._setSelected(len(self.data.shapes))
         shapes = [*self.data.shapes, Shape(self._findName(tool), path)]
         self._change(replace(self.data, shapes=shapes))
 
@@ -139,7 +184,7 @@ class ShapeEditor(QObject):
         if self._selected >= 0:
             shapes = list(self.data.shapes)
             del shapes[self._selected]
-            self._selected = -1
+            self._setSelected(-1)
             self._change(replace(self.data, shapes=shapes))
 
     @Slot()
@@ -150,15 +195,34 @@ class ShapeEditor(QObject):
     def redo(self) -> None:
         self._move(self._history.redo)
 
+    def getPointsAt(self, frame: int) -> list[list[float]]:
+        """Return the points of the selected shape at a frame, if it changes the mask there."""
+        if self._selected < 0:
+            return []
+        shape = self.data.shapes[self._selected]
+        return shape.path.getValueAt(frame).tolist() if shape.isActive(frame) else []
+
+    def _setSelected(self, index: int) -> None:
+        """Change the selected shape. The selected points stay only if it is the same shape."""
+        if index != self._selected:
+            self._selected = index
+            self._selectedPoints = []
+
     def _findUnder(self, position: QPointF, frame: int) -> list[int]:
         """Return the indices of the shapes under a position of the image."""
         return [index for index, shape in enumerate(self.data.shapes)
                 if shape.isActive(frame) and toPath(shape.getOutlineAt(frame)).contains(position)]
 
-    def _getMovedShape(self, offset: QPointF, frame: int) -> Shape:
-        """Return a copy of the selected shape, moved at this frame."""
+    def _getMovedShape(self, handle: list[int], offset: QPointF, frame: int, alone: bool) -> Shape:
+        """Return a copy of the selected shape, moved like in the method "move"."""
         shape = self.data.shapes[self._selected]
-        points = movePoints(shape.path.getValueAt(frame), *offset.toTuple())
+        points = shape.path.getValueAt(frame)
+        if not handle:
+            points = movePoints(points, *offset.toTuple())
+        elif handle[1] == 0:
+            points = movePoints(points, *offset.toTuple(), self._selectedPoints)
+        else:
+            points = moveControlPoint(points, handle[0], handle[1], *offset.toTuple(), alone)
         return shape.copyAndSetKey(frame, points)
 
     def _findName(self, tool: str) -> str:
@@ -196,13 +260,15 @@ class ShapeEditor(QObject):
         before = self.data.shapes
         move()
         after = self.data.shapes
+        if [shape.pointCount for shape in before] != [shape.pointCount for shape in after]:
+            self._selectedPoints = []  # Their indices may now be those of other points.
         # The shapes that are the same in both states are the same objects.
         changed = [index for index, shape in enumerate(after)
                    if not any(shape is old for old in before)]
         if changed:
-            self._selected = changed[0]
+            self._setSelected(changed[0])
         elif len(after) < len(before):
-            self._selected = -1
+            self._setSelected(-1)
         self._emitAll()
 
     def _emitAll(self) -> None:
@@ -230,4 +296,5 @@ class ShapeEditor(QObject):
     canUndo = Property(bool, lambda self: self._history.canUndo, notify=dataChanged)
     canRedo = Property(bool, lambda self: self._history.canRedo, notify=dataChanged)
     selected = Property(int, lambda self: self._selected, notify=selectionChanged)
+    selectedPoints = Property(list, lambda self: self._selectedPoints, notify=selectionChanged)
     keys = Property(list, _describeKeys, notify=selectionChanged)

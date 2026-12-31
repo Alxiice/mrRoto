@@ -17,6 +17,8 @@ Rectangle {
     required property bool outlinesVisible
     required property string tool
 
+    /// Only the Select tool uses the points.
+    readonly property bool pointsVisible: outlinesVisible && tool === "Select"
     readonly property real zoom: content.scale
     readonly property real zoomStep: 1.25
     property bool fitted: true  // True until the user zooms or pans.
@@ -99,10 +101,19 @@ Rectangle {
         }
 
         Outline {
-            path: toolArea.preview
+            path: toolArea.preview?.path ?? ""
             lineColor: "white"
             zoom: content.scale
             visible: path !== ""
+        }
+
+        ShapePoints {
+            points: toolArea.preview?.points ?? root.backend.points
+            selectedPoints: root.backend.shapes.selectedPoints
+            color: Colors.shapeColor(root.backend.shapes.items[root.backend.shapes.selected]
+                                     ?.operation)
+            zoom: content.scale
+            visible: root.pointsVisible
         }
     }
 
@@ -118,6 +129,7 @@ Rectangle {
         shapes: root.backend.shapes
         frame: root.backend.frame
         tool: root.tool
+        pointsVisible: root.pointsVisible
         image: content
         onDrawn: root.drawn()
         // HoverHandler does not follow the mouse during a drag.
