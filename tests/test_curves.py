@@ -3,7 +3,7 @@ import numpy as np
 import pytest
 
 from rotoLib.curves import (BEZIER, CONSTANT, INTERPOLATIONS, LINEAR, SMOOTH,
-                            Curve, Handle, Key)
+                            Curve, Handle, Key, computeBezier)
 
 
 def makeCurve(values, interpolation, **handles):
@@ -67,6 +67,16 @@ def testTooLongHandlesStopAtTheNextKey():
     curve = makeCurve({0: 0, 10: 100}, BEZIER, handleIn=tooLong, handleOut=tooLong)
     values = [curve.getValueAt(frame)[0] for frame in np.linspace(0, 10, 50)]
     assert values == sorted(values)
+
+
+@pytest.mark.parametrize("interpolation", [LINEAR, SMOOTH, BEZIER])
+def testControlPointsDrawTheCurve(interpolation):
+    curve = makeCurve({0: 0, 10: 100, 14: 30}, interpolation,
+                      handleOut=Handle(6, np.array([-5.0])))
+    times, values = curve.getControlPoints(0, 10)
+    for position in (0, 0.2, 0.7, 1):
+        frame = computeBezier(position, *times)
+        assert curve.getValueAt(frame) == pytest.approx(computeBezier(position, *values))
 
 
 def testKeysKeepTheShapeOfTheirValues():

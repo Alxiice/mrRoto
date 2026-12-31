@@ -49,18 +49,24 @@ class Curve:
         frames = sorted(self.keys)
         previous = max((f for f in frames if f <= frame), default=frames[0])
         following = min((f for f in frames if f > frame), default=frames[-1])
-        start, end = self.keys[previous], self.keys[following]
+        start = self.keys[previous]
         if frame <= previous or previous == following or start.interpolation == CONSTANT:
             return start.values
 
-        # Between two keys, the curve is a cubic bezier, both in time and in value.
-        handleOut = self._getHandle(previous, following)
-        handleIn = self._getHandle(following, previous)
-        position = _solveTime(frame, previous, previous + handleOut.length,
-                              following - handleIn.length, following)
-        return computeBezier(position, start.values,
-                             start.values + handleOut.length * handleOut.slopes,
-                             end.values - handleIn.length * handleIn.slopes, end.values)
+        times, values = self.getControlPoints(previous, following)
+        return computeBezier(_solveTime(frame, *times), *values)
+
+    def getControlPoints(self, first: int, second: int) -> tuple[list[float], list[np.ndarray]]:
+        """Return the frames and the values of the four points that draw a curve between two keys.
+
+        The keys must be neighbours. The curve is a cubic bezier, both in time and in value,
+        except after a constant key.
+        """
+        start, end = self.keys[first].values, self.keys[second].values
+        handleOut, handleIn = self._getHandle(first, second), self._getHandle(second, first)
+        return ([first, first + handleOut.length, second - handleIn.length, second],
+                [start, start + handleOut.length * handleOut.slopes,
+                 end - handleIn.length * handleIn.slopes, end])
 
     def _getHandle(self, frame: int, neighbour: int) -> Handle:
         """Return the handle of a key, on the side of a neighbour key."""

@@ -6,7 +6,8 @@ from typing import Any
 
 import numpy as np
 import pytest
-from PySide6.QtCore import QObject, QPoint, QPointF, QRectF, Qt, qInstallMessageHandler
+from PySide6.QtCore import (QObject, QPoint, QPointF, QRectF, QSettings, Qt,
+                            qInstallMessageHandler)
 from PySide6.QtTest import QTest
 
 from rotoLib.editor.backend import Backend
@@ -99,6 +100,9 @@ def editor(app, tmp_path):
     path = tmp_path / "session.json"
     path.write_text(json.dumps({"nodeName": "Roto_1", "nodeLabel": "Roto", "shapes": "",
                                 "scene": "", "sfmData": "", "masksFolder": str(masksFolder)}))
+    # The tests do not read or change the settings of the user.
+    QSettings.setDefaultFormat(QSettings.IniFormat)
+    QSettings.setPath(QSettings.IniFormat, QSettings.UserScope, str(tmp_path))
     warnings = []
     qInstallMessageHandler(lambda kind, context, message: warnings.append(message))
     yield Editor(Session(path), views)
@@ -342,14 +346,90 @@ def testBlockedEditorDoesNotPlay(editor):
 def testLabelsDoNotOverlap(editor, last, step):
     timeline = editor.find("timeline")
     timeline.setProperty("width", 1080)
-    timeline.setProperty("frames", [1001, last])
+    editor.find("timeView").setProperty("frames", [1001, last])
     assert timeline.property("labelStep") == step
 
 
 def testSingleImage(editor):
-    editor.find("timeline").setProperty("frames", [1001])
+    editor.find("timeView").setProperty("frames", [1001])
     editor.window.grabWindow()
     assert editor.find("timeline").property("labelStep") == 1
+
+
+def zoomTimeline(editor, item, x, steps):
+    """Turn the wheel over an item, at this distance from its left side."""
+    for _ in range(abs(steps)):
+        QTest.wheelEvent(editor.window, QPointF(editor.toWindow(item, x, 10)),
+                         QPoint(0, 120 if steps > 0 else -120))
+
+
+def getVisibleFrames(editor):
+    """Return the first and the last frames that the timeline shows."""
+    view = editor.find("timeView")
+    return view.property("start"), view.property("end")
+
+
+def testWheelZoomsInTheTimeline(editor):
+    bar = editor.find("bar")
+    zoomTimeline(editor, bar, bar.width() / 2, 1)
+    assert getVisibleFrames(editor) == pytest.approx((1002, 1010), abs=0.01)
+    zoomTimeline(editor, bar, 0, 20)  # At least 4 frames stay visible.
+    assert getVisibleFrames(editor) == pytest.approx((1002, 1006), abs=0.01)
+    zoomTimeline(editor, bar, bar.width() / 3, -20)
+    assert getVisibleFrames(editor) == (1001, 1011)
+    assert editor.content.scale() == editor.content.parentItem().height() / 48  # Not the image.
+
+
+def testMiddleButtonMovesInTheTimeline(editor):
+    bar = editor.find("bar")
+    zoomTimeline(editor, bar, 0, 20)
+    frameWidth = bar.width() / 4
+    for frames, expected in ((-2, 1003), (-99, 1007), (3, 1004), (99, 1001)):
+        start = editor.toWindow(bar, bar.width() / 2, 10)
+        end = start + QPoint(round(frames * frameWidth), 0)
+        QTest.mousePress(editor.window, Qt.MiddleButton, pos=start)
+        QTest.mouseMove(editor.window, (start + end) / 2)
+        QTest.mouseMove(editor.window, end)
+        QTest.mouseRelease(editor.window, Qt.MiddleButton, pos=end)
+        assert getVisibleFrames(editor) == pytest.approx((expected, expected + 4), abs=0.01)
+    assert editor.backend.frame == 1001
+
+
+def testZoomedTimelineFollowsTheCurrentFrame(editor):
+    bar, playhead = editor.find("bar"), editor.find("playhead")
+    zoomTimeline(editor, bar, 0, 20)
+    starts = []
+    for frame in (1003, 1008, 1011, 1008, 1001):
+        editor.backend.showFrame(frame)
+        starts.append(getVisibleFrames(editor)[0])
+        assert playhead.isVisible()
+    assert starts == [1001, 1004, 1007, 1007, 1001]
+    editor.find("timeView").moveTo(1005)
+    assert not playhead.isVisible()
+    editor.click(bar, bar.width() * 3 / 4, 10)
+    assert editor.backend.frame == 1008
+
+
+def testHandleOfTheCurrentFrame(editor):
+    timeline, handle = editor.find("timeline"), editor.find("frameHandle")
+    editor.find("timeView").setProperty("frames", [*range(1001, 1009), 1011, 9000])
+    editor.backend.showFrame(1008)
+    chosen = []
+    timeline.frameChosen.connect(chosen.append)
+    # A frame is less than a pixel wide, but the side of the handle does not move it.
+    side = editor.toWindow(handle, handle.width() - 3, 5)
+    QTest.mousePress(editor.window, Qt.LeftButton, pos=side)
+    assert chosen == []
+    editor.find("timeView").setProperty("frames", editor.backend.property("frames"))
+    QTest.mouseRelease(editor.window, Qt.LeftButton, pos=side)
+    side = editor.toWindow(handle, 3, 5)
+    end = side - QPoint(round(5 * timeline.property("frameWidth")), 0)
+    QTest.mousePress(editor.window, Qt.LeftButton, pos=side)
+    QTest.mouseMove(editor.window, end)
+    QTest.mouseRelease(editor.window, Qt.LeftButton, pos=end)
+    assert chosen == [1003]
+    assert handle.x() + handle.width() / 2 == pytest.approx(timeline.toX(1003))
+    assert editor.window.cursor().shape() == Qt.SizeHorCursor
 
 
 def testMissingFilesAreNamed(editor):
@@ -1123,3 +1203,190 @@ def testBlockedEditorClosesWithoutAsking(editor):
     editor.session.receive("blocked: The inputs of the node have changed.")
     editor.find("blockDialog").rejected.emit()
     assert not editor.window.isVisible()
+
+
+def openCurves(editor):
+    """Open the curves of a box, which moves by 20 pixels to the right from 1001 to 1011."""
+    editor.setShapes(makeBox(10, 10, 20, 20))
+    editor.backend.shapes.select(0)
+    editor.backend.shapes.toggleKey(1001)
+    editor.backend.shapes.move([], QPointF(20, 0), 1011, False)
+    editor.press(Qt.Key_C)
+    QTest.qWait(50)  # The panel takes its size.
+    return editor.find("curveGraph")
+
+
+def findRow(editor, name):
+    """Return an item of the list of curves. The method find does not see those of a Repeater."""
+    items = [editor.find("curveList")]
+    for item in items:
+        items += item.childItems()
+    return next(item for item in items if item.objectName() == name)
+
+
+def findInGraph(graph, frame, value):
+    """Return the position of a frame and a value in the graph."""
+    x = graph.toX(frame)
+    fromTop = (graph.property("topValue") - value) * graph.property("valueHeight")
+    return x, graph.property("rulerHeight") + fromTop
+
+
+def testCurvesReplaceTheTimeline(editor):
+    graph, timeline = openCurves(editor), editor.find("timeline")
+    assert graph.isVisible() and not timeline.isVisible()
+    assert editor.find("curvesButton").property("highlighted")
+    editor.press(Qt.Key_C)
+    QTest.qWait(1)
+    assert editor.find("curveGraph") is None and timeline.isVisible()
+    assert editor.find("keysButton").property("highlighted")
+
+
+def testCurvesAreDrawnThroughTheirValues(editor):
+    graph = openCurves(editor)
+
+    def isDrawn(frame, value):
+        """Return whether there is a line of a curve at this place."""
+        color = editor.window.grabWindow().pixelColor(
+            editor.toWindow(graph, *findInGraph(graph, frame, value)))
+        return max(color.red(), color.green()) > 130
+
+    editor.backend.showFrame(1003)
+    # Not at the middle, where a grid line can be.
+    places = [(1004.3, 21.6), (1008.2, 29.4), (1004.3, 15), (1004.3, 25)]
+    assert [isDrawn(*place) for place in places] == [True, True, True, False]
+    editor.click(findRow(editor, "curveName1"), 10, 10)
+    places = [(1004.3, 15), (1004.3, 14.4)]
+    assert [isDrawn(*place) for place in places] == [True, False]
+
+
+def testCurvesFitTheHeightOfThePanel(editor):
+    graph = openCurves(editor)
+    height = editor.find("plot").height()
+    lowest, highest = findInGraph(graph, 1001, 15)[1], findInGraph(graph, 1011, 35)[1]
+    assert graph.property("rulerHeight") < highest < lowest < height + 24
+    editor.click(findRow(editor, "curveName1"), 10, 10)  # The curve of y does not move.
+    assert findInGraph(graph, 1001, 15)[1] == pytest.approx(24 + height / 2)
+    editor.backend.shapes.select(-1)  # An empty graph has no error.
+    editor.window.grabWindow()
+
+
+def testChoosingTheVisibleCurves(editor):
+    openCurves(editor)
+
+    def visibleCurves():
+        return [findRow(editor, f"curveBox{index}").property("checked") for index in range(2)]
+
+    states = [visibleCurves()]
+    for name in ("curveName1", "curveBox0", "curveName0", "curveBox0"):
+        editor.click(findRow(editor, name), 8, 8)
+        states.append(visibleCurves())
+    assert states == [[True, True], [False, True], [True, True], [True, False], [False, False]]
+    editor.press(Qt.Key_C)
+    editor.press(Qt.Key_C)
+    assert visibleCurves() == [False, False]
+
+
+def testCurvesSayWhatTheyShow(editor):
+    openCurves(editor)
+
+    def texts():
+        return [findRow(editor, name).property("text")
+                for name in ("curvesTitle", "curveValue0", "curveValue1")]
+
+    assert texts() == ["box: whole shape", "15.0 px", "15.0 px"]
+    editor.backend.showFrame(1011)
+    editor.backend.shapes.selectPoint(0, False)
+    assert texts() == ["box: 1 point", "30.0 px", "10.0 px"]
+    editor.backend.shapes.selectPoint(2, True)
+    assert texts() == ["box: 2 points", "35.0 px", "15.0 px"]
+    editor.backend.shapes.select(-1)
+    assert texts() == ["No shape", "", ""]
+
+
+def testFrameNumbersOfTheCurvesChooseTheFrame(editor):
+    graph = openCurves(editor)
+    start, end = [editor.toWindow(graph, findInGraph(graph, frame, 0)[0], 10)
+                  for frame in (1003.2, 1010)]
+    QTest.mousePress(editor.window, Qt.LeftButton, pos=start)
+    assert editor.backend.frame == 1003
+    QTest.mouseMove(editor.window, end)
+    assert editor.backend.frame == 1011
+    QTest.mouseRelease(editor.window, Qt.LeftButton, pos=end)
+    playhead = editor.find("curvePlayhead")
+    assert playhead.x() + 1 == pytest.approx(findInGraph(graph, 1011, 0)[0])
+    editor.click(graph, *findInGraph(graph, 1003, 20))  # Not on the numbers.
+    assert editor.backend.frame == 1011
+
+
+def testCurvesKeepTheZoomOfTheTimeline(editor):
+    bar = editor.find("bar")
+    zoomTimeline(editor, bar, bar.width(), 20)
+    graph = openCurves(editor)
+    assert getVisibleFrames(editor) == (1007, 1011)
+    x = findInGraph(graph, 1009, 0)[0]
+    assert x == pytest.approx(graph.property("leftMargin") + editor.find("plot").width() / 2)
+    color = editor.window.grabWindow().pixelColor(
+        editor.toWindow(graph, *findInGraph(graph, 1008.2, 29.4)))
+    assert color.red() > 130  # The curve of x passes there.
+    zoomTimeline(editor, graph, x, -1)
+    assert getVisibleFrames(editor) == pytest.approx((1006, 1011), abs=0.01)
+    assert findInGraph(graph, 1009, 0)[0] == pytest.approx(x + graph.property("frameWidth") / 2,
+                                                           abs=1)
+
+
+def testLongNamesDoNotShrinkTheGraph(editor):
+    graph = openCurves(editor)
+    width = graph.width()
+    editor.backend.shapes.rename("left arm " * 20)
+    QTest.qWait(50)
+    assert graph.width() == width
+
+
+def testClickingTheTitleOfTheCurvesFreesTheKeyboard(editor):
+    openCurves(editor)
+    editor.click(editor.find("frameBox"), 10, 10)
+    assert editor.find("frameBox").property("activeFocus")
+    editor.click(findRow(editor, "curvesTitle"), 5, 5)
+    assert not editor.find("frameBox").property("activeFocus")
+
+
+def dragCurvesTo(editor, height):
+    """Drag the top of the curves, to give them this height. Return their new height."""
+    graph, resizer = editor.find("curveGraph"), editor.find("curvesResizer")
+    start = editor.toWindow(resizer, 200, 3)
+    end = start - QPoint(0, round(height - graph.height()))
+    QTest.mousePress(editor.window, Qt.LeftButton, pos=start)
+    QTest.mouseMove(editor.window, (start + end) / 2)
+    QTest.qWait(50)  # The bar moves with the mouse.
+    QTest.mouseMove(editor.window, end)
+    QTest.mouseRelease(editor.window, Qt.LeftButton, pos=end)
+    QTest.qWait(50)
+    return graph.height()
+
+
+def testCurvesAreResizedAndRememberTheirHeight(app, editor):
+    openCurves(editor)
+    assert dragCurvesTo(editor, 300) == 300
+    assert dragCurvesTo(editor, 10) == 150
+    largest = dragCurvesTo(editor, 9999)
+    assert largest == editor.window.height() - 440 + 48
+    assert dragCurvesTo(editor, 260) == 260
+    QTest.qWait(600)  # The settings are written a moment later.
+    other = Editor(editor.session, editor.views)
+    openCurves(other)
+    QTest.qWait(50)
+    assert other.find("curveGraph").height() == 260
+
+
+def testCurvesFitInTheSmallestWindow(editor):
+    editor.window.resize(900, 440)
+    QTest.qWait(1)
+    openCurves(editor)
+    QTest.qWait(50)
+    assert editor.window.height() == editor.window.minimumHeight() == 440 + 150 - 48
+    graph, title = editor.find("curveGraph"), editor.find("curveList")
+    assert graph.height() == 150
+    bottom = editor.toWindow(title, 0, title.implicitHeight()).y()
+    assert bottom <= editor.window.height()
+    editor.press(Qt.Key_C)
+    assert editor.window.minimumHeight() == 440

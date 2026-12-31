@@ -13,6 +13,9 @@ from rotoLib.sequence import checkSequence, loadViews
 def main() -> int | str:
     """Open the window until the user closes it. Return the error, which Meshroom shows."""
     app = QGuiApplication(sys.argv)
+    # Where the window keeps its settings.
+    app.setOrganizationName("mrRoto")
+    app.setApplicationName("mrRoto")
     try:
         session = Session(sys.argv[1])
         views = loadViews(session.sfmData)

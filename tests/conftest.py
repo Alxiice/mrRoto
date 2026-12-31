@@ -26,4 +26,7 @@ sys.path.insert(0, str(Path(__file__).parents[1] / "meshroom"))
 def app():
     """The Qt application that the windows need."""
     from PySide6.QtGui import QGuiApplication
-    return QGuiApplication.instance() or QGuiApplication([])
+    app = QGuiApplication.instance() or QGuiApplication([])
+    app.setOrganizationName("mrRoto")
+    app.setApplicationName("test")
+    return app

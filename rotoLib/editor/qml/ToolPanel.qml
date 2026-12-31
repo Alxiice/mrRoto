@@ -12,6 +12,7 @@ Pane {
 
     property string tool: "Select"
     property bool historyVisible: false
+    property bool curvesVisible: false  // Instead of the timeline.
     required property bool fullScreen
 
     signal fullScreenToggled()
@@ -44,11 +45,28 @@ Pane {
             }
         }
 
-        Rectangle {
-            width: parent.width
-            height: 1
-            color: "#55585c"
+        Separator {}
+
+        // The key C goes to the other panel, so it belongs to the button that is off.
+        BarButton {
+            objectName: "keysButton"
+            icon.source: "icons/keysPanel.svg"
+            description: "Show the keys in the timeline"
+            shortcut: highlighted ? "" : "C"
+            highlighted: !root.curvesVisible
+            onClicked: root.curvesVisible = false
         }
+
+        BarButton {
+            objectName: "curvesButton"
+            icon.source: "icons/curvesPanel.svg"
+            description: "Show the curves"
+            shortcut: highlighted ? "" : "C"
+            highlighted: root.curvesVisible
+            onClicked: root.curvesVisible = true
+        }
+
+        Separator {}
 
         BarButton {
             objectName: "historyButton"
@@ -65,5 +83,11 @@ Pane {
             highlighted: root.fullScreen
             onClicked: root.fullScreenToggled()
         }
+    }
+
+    component Separator: Rectangle {
+        width: parent?.width ?? 0
+        height: 1
+        color: "#55585c"
     }
 }

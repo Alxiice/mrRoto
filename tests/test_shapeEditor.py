@@ -420,3 +420,19 @@ def testGoingToAChangeForgetsTheSelectedPoints(shapes):
     shapes.selectPoint(0, False)
     shapes.goToChange(rectangle)
     assert shapes.selectedPoints == []
+
+
+def testCurvesAreThoseOfTheSelectedPoints(shapes):
+    def keyValues():
+        return [[value for _, value in curve["keys"]] for curve in shapes.curves]
+
+    shapes.move([], QPointF(10, 20), 15, False)
+    assert keyValues() == [[4.5, 14.5], [4.5, 24.5]]
+    assert shapes.getAveragePositionAt(8) == pytest.approx([9.5, 14.5])
+    shapes.selectPoint(0, False)
+    assert keyValues() == [[0, 10], [0, 20]]
+    shapes.selectPoint(1, True)
+    assert keyValues() == [[4.5, 14.5], [0, 20]]
+    assert shapes.getAveragePositionAt(8) == pytest.approx([9.5, 10])
+    shapes.select(-1)
+    assert (shapes.curves, shapes.getAveragePositionAt(8)) == ([], [])

@@ -12,11 +12,12 @@ import numpy as np
 from PySide6.QtCore import Property, QObject, QPointF, QRectF, Signal, Slot
 
 from rotoLib.curves import Curve, Key
+from rotoLib.editor.curveView import describeCurves
 from rotoLib.editor.display import outlineToSvg
 from rotoLib.editor.history import History
 from rotoLib.rasterizer import toPath
-from rotoLib.shapes import (MIN_POINTS, RotoData, Shape, findOnOutline, makeEllipse, makeRectangle,
-                            moveControlPoint, movePoints)
+from rotoLib.shapes import (MIN_POINTS, RotoData, Shape, averagePosition, findOnOutline,
+                            makeEllipse, makeRectangle, moveControlPoint, movePoints)
 
 # What draws each tool in a box. The result is an ordinary bezier shape.
 BOX_TOOLS: dict[str, Callable[[float, float, float, float], np.ndarray]] = {
@@ -320,6 +321,13 @@ class ShapeEditor(QObject):
         shape = self.data.shapes[self._selected]
         return shape.path.getValueAt(frame).tolist() if shape.isActive(frame) else []
 
+    def getAveragePositionAt(self, frame: int) -> list[float]:
+        """Return the average x and y of the selected points at a frame, or of the whole shape."""
+        if self._selected < 0:
+            return []
+        points = self.data.shapes[self._selected].path.getValueAt(frame)
+        return averagePosition(points, self._selectedPoints).tolist()
+
     def _findPoints(self, frame: int, smooth: bool) -> list[int]:
         """Return the selected points of a bezier shape that are smooth, or those that are corners.
 
@@ -444,6 +452,13 @@ class ShapeEditor(QObject):
         return [{"frame": frame, "interpolation": keys[frame].interpolation}
                 for frame in sorted(keys)]
 
+    def _describeCurves(self) -> list[dict[str, Any]]:
+        """Return the curves of the average x and y of the selected points. See describeCurves."""
+        if self._selected < 0:
+            return []
+        curve = self.data.shapes[self._selected].getAverageCurve(self._selectedPoints)
+        return describeCurves(curve, *self._sequenceRange)
+
     items = Property(list, _describeShapes, notify=dataChanged)
     useIncomingMask = Property(bool, lambda self: self.data.useIncomingMask, notify=dataChanged)
     canUndo = Property(bool, lambda self: bool(self._drawn) or self._history.canUndo,
@@ -458,3 +473,4 @@ class ShapeEditor(QObject):
     drawing = Property("QVariantMap",  # pyright: ignore[reportArgumentType]
                        _describeDrawing, notify=drawingChanged)
     keys = Property(list, _describeKeys, notify=selectionChanged)
+    curves = Property(list, _describeCurves, notify=selectionChanged)

@@ -35,7 +35,9 @@ mrRoto needs Meshroom with AliceVision, Python 3.10 to 3.12, and [uv](https://do
 4. To animate the shape, go to another frame and move it. Each move sets a key at the current
    frame, and the shape follows its keys on the other frames. **Key** chooses how it passes
    through the key at the current frame.
-5. Click **Save** to put the shapes in the node.
+5. To check the motion, press C. The curves of the position replace the timeline. They are those of
+   the selected points, or of the whole shape. Several points give the curve of their average.
+6. Click **Save** to put the shapes in the node.
 
 If the node is deleted or its inputs change while the editor is open, the editor is blocked.
 Undo the change to continue, or close the editor and open it again.
@@ -47,10 +49,10 @@ other changes. Each node has its own history for each scene file and each SfMDat
 
 | Action | Control |
 |---|---|
-| Previous or next image | Left and right arrows, or drag in the timeline |
+| Previous or next image | Left and right arrows, or drag the blue handle of the timeline |
 | Go to an image | Type its frame number, then Enter |
 | Play or stop | Space |
-| Zoom, pan | Mouse wheel, middle button |
+| Zoom, pan in the image, the timeline or the curves | Mouse wheel, middle button |
 | Reset the gain or the gamma | Click its name |
 | Position and color of a pixel | Move the mouse over it, and read the top bar |
 | Fit the image | F, or click the zoom level |
@@ -64,6 +66,9 @@ other changes. Each node has its own history for each scene file and each SfMDat
 | Add or remove control points, delete points | Right-click a point |
 | Set or delete a key of the selected shape | K |
 | Previous or next key of the selected shape | Ctrl+Left, Ctrl+Right |
+| Show the curves, or the timeline | C |
+| Show only one curve | Click its name |
+| Resize the curves | Drag the bar above them |
 | Draw a rectangle, an ellipse | R, E, then drag. Esc cancels |
 | Draw a bezier shape | B, then click or drag for each point. Enter closes it. Esc cancels |
 | Hide or show the outlines | H |

@@ -12,6 +12,8 @@ QtObject {
     readonly property color active: "#2a6fb8"  // A button or a checkbox that is on.
     readonly property color key: "#5cc4ff"
 
+    readonly property var curves: ["#ff9384", "#9be8a5"]  // Of x and y.
+
     /// Return the color of a shape, which depends on its operation.
     function shapeColor(operation) {
         return operation === "add" ? "#5cc4ff" : "#ffb340"

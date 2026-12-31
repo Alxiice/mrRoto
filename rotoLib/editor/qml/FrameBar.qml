@@ -1,8 +1,11 @@
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import QtQuick.Layouts
 
 /**
- * Bar with the playback, the keys of the selected shape, the current frame and the timeline.
+ * Bar with the playback, the keys of the selected shape and the current frame, then the timeline
+ * or the curves.
  */
 
 Bar {
@@ -10,9 +13,27 @@ Bar {
 
     required property var backend
 
+    required property bool curvesVisible  // Instead of the timeline.
+    /// Height that the window has above its smallest height with the timeline.
+    required property int spareHeight
+
+    focusPolicy: Qt.ClickFocus  // Takes the keyboard back from the text boxes.
+
     property bool playing: false
+    property var visibleCurves: [true, true]
+    property int curvesHeight: 220  // The one that the user chose.
+    readonly property int smallestCurvesHeight: 150
+    /// Height that the curves need above the height of the timeline.
+    readonly property int smallestExtraHeight: curvesVisible
+        ? smallestCurvesHeight - timeline.implicitHeight : 0
     readonly property var keyFrames: backend.shapes.keys.map(key => key.frame)
     readonly property bool onKey: keyFrames.includes(backend.frame)
+
+    /// Return the closest height of the curves that fits in the window.
+    function fitCurvesHeight(height) {
+        return Math.max(smallestCurvesHeight,
+                        Math.min(height, spareHeight + timeline.implicitHeight))
+    }
 
     /// Show a frame that the user has chosen, which stops the playback.
     function choose(frame) {
@@ -34,14 +55,54 @@ Bar {
             choose(direction > 0 ? keys[0] : keys[keys.length - 1])
     }
 
+    // The timeline and the curves share it, so both show the same frames.
+    TimeView {
+        id: timeView
+        objectName: "timeView"
+        frames: root.backend.frames
+        frame: root.backend.frame
+    }
+
+    // Dragging the top of the bar resizes the curves.
+    MouseArea {
+        objectName: "curvesResizer"
+
+        /// Position in the window where the height of the curves would be zero.
+        property real zero
+
+        parent: root  // Outside the layout of the content.
+        visible: root.curvesVisible
+        width: root.width
+        height: root.topPadding
+        cursorShape: Qt.SplitVCursor
+        onPressed: mouse => {
+            forceActiveFocus()  // Takes the keyboard back from the text boxes.
+            zero = toWindow(mouse.y) + root.fitCurvesHeight(root.curvesHeight)
+        }
+        onPositionChanged: mouse =>
+            root.curvesHeight = root.fitCurvesHeight(zero - toWindow(mouse.y))
+
+        /// The bar moves with the mouse, but the window does not.
+        function toWindow(y) {
+            return mapToItem(null, 0, y).y
+        }
+
+        Rectangle {
+            anchors.centerIn: parent
+            width: 44
+            height: 2
+            color: "#777c82"
+        }
+    }
+
     // Every image is shown, so large ones play slower than this.
     Timer {
         interval: 1000 / 24
         repeat: true
         running: root.playing && root.backend.blockReason === ""
         onTriggered: {
-            if (root.backend.frame === timeline.lastFrame)
-                root.backend.showFrame(timeline.firstFrame)
+            if (root.backend.frame === timeView.lastFrame)
+                root.backend.showFrame(timeView.firstFrame)
             else
                 root.backend.moveFrame(1)
         }
@@ -51,74 +112,112 @@ Bar {
         anchors.fill: parent
         spacing: 10
 
-        BarGroup {
-            BarButton {
-                icon.source: "icons/previous.svg"
-                description: "Previous frame"
-                shortcut: "Left"
-                onClicked: root.move(-1)
+        ColumnLayout {
+            Layout.fillWidth: false
+            spacing: 0
+
+            RowLayout {
+                spacing: 10
+
+                BarGroup {
+                    BarButton {
+                        icon.source: "icons/previous.svg"
+                        description: "Previous frame"
+                        shortcut: "Left"
+                        onClicked: root.move(-1)
+                    }
+
+                    BarButton {
+                        icon.source: root.playing ? "icons/pause.svg" : "icons/play.svg"
+                        description: root.playing ? "Stop" : "Play"
+                        shortcut: "Space"
+                        onClicked: root.playing = !root.playing
+                    }
+
+                    BarButton {
+                        icon.source: "icons/next.svg"
+                        description: "Next frame"
+                        shortcut: "Right"
+                        onClicked: root.move(1)
+                    }
+                }
+
+                BarGroup {
+                    BarButton {
+                        icon.source: "icons/previousKey.svg"
+                        description: "Previous key of the shape"
+                        shortcut: "Ctrl+Left"
+                        enabled: root.keyFrames.length > 0
+                        onClicked: root.moveToKey(-1)
+                    }
+
+                    BarButton {
+                        objectName: "keyButton"
+                        icon.source: "icons/key.svg"
+                        description: root.onKey ? "Delete the key" : "Set a key at this frame"
+                        shortcut: "K"
+                        highlighted: root.onKey
+                        // The only key of a shape cannot be deleted.
+                        enabled: root.keyFrames.length > (root.onKey ? 1 : 0)
+                        onClicked: root.backend.shapes.toggleKey(root.backend.frame)
+                    }
+
+                    BarButton {
+                        icon.source: "icons/nextKey.svg"
+                        description: "Next key of the shape"
+                        shortcut: "Ctrl+Right"
+                        enabled: root.keyFrames.length > 0
+                        onClicked: root.moveToKey(1)
+                    }
+                }
+
+                NumberBox {
+                    objectName: "frameBox"
+                    value: root.backend.frame
+                    onEntered: value => root.choose(timeView.closestFrame(value))
+                    onActiveFocusChanged: if (activeFocus) root.playing = false
+                    Layout.preferredWidth: 60
+                }
             }
 
-            BarButton {
-                icon.source: root.playing ? "icons/pause.svg" : "icons/play.svg"
-                description: root.playing ? "Stop" : "Play"
-                shortcut: "Space"
-                onClicked: root.playing = !root.playing
+            // The curves only exist while they are visible, so that they never slow down the rest.
+            Loader {
+                active: root.curvesVisible
+                visible: active
+                sourceComponent: CurveList {
+                    objectName: "curveList"
+                    shapes: root.backend.shapes
+                    position: root.backend.averagePosition
+                    visibleCurves: root.visibleCurves
+                    onVisibleCurvesChosen: chosen => root.visibleCurves = chosen
+                }
+                Layout.fillWidth: true
+                Layout.fillHeight: true
             }
-
-            BarButton {
-                icon.source: "icons/next.svg"
-                description: "Next frame"
-                shortcut: "Right"
-                onClicked: root.move(1)
-            }
-        }
-
-        BarGroup {
-            BarButton {
-                icon.source: "icons/previousKey.svg"
-                description: "Previous key of the shape"
-                shortcut: "Ctrl+Left"
-                enabled: root.keyFrames.length > 0
-                onClicked: root.moveToKey(-1)
-            }
-
-            BarButton {
-                objectName: "keyButton"
-                icon.source: "icons/key.svg"
-                description: root.onKey ? "Delete the key" : "Set a key at this frame"
-                shortcut: "K"
-                highlighted: root.onKey
-                // The only key of a shape cannot be deleted.
-                enabled: root.keyFrames.length > (root.onKey ? 1 : 0)
-                onClicked: root.backend.shapes.toggleKey(root.backend.frame)
-            }
-
-            BarButton {
-                icon.source: "icons/nextKey.svg"
-                description: "Next key of the shape"
-                shortcut: "Ctrl+Right"
-                enabled: root.keyFrames.length > 0
-                onClicked: root.moveToKey(1)
-            }
-        }
-
-        NumberBox {
-            objectName: "frameBox"
-            value: root.backend.frame
-            onEntered: value => root.choose(timeline.closestFrame(value))
-            onActiveFocusChanged: if (activeFocus) root.playing = false
-            Layout.preferredWidth: 60
         }
 
         Timeline {
             id: timeline
             objectName: "timeline"
-            frames: root.backend.frames
-            frame: root.backend.frame
+            view: timeView
             keyFrames: root.keyFrames
+            visible: !root.curvesVisible
             onFrameChosen: frame => root.choose(frame)
             Layout.fillWidth: true
+        }
+
+        Loader {
+            active: root.curvesVisible
+            visible: active
+            sourceComponent: CurveGraph {
+                objectName: "curveGraph"
+                view: timeView
+                curves: root.backend.shapes.curves
+                visibleCurves: root.visibleCurves
+                onFrameChosen: frame => root.choose(frame)
+            }
+            Layout.fillWidth: true
+            Layout.preferredHeight: root.fitCurvesHeight(root.curvesHeight)
         }
     }
 }
