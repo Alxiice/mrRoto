@@ -49,6 +49,11 @@ class Shape:
         key = replace(self.path.keys.get(frame, Key(points)), values=points)
         return replace(self, path=Curve({**self.path.keys, frame: key}))
 
+    def copyWithoutKey(self, frame):
+        """Return a copy without the key of a frame. It must have another key."""
+        keys = {other: key for other, key in self.path.keys.items() if other != frame}
+        return replace(self, path=Curve(keys))
+
     def addPoint(self, index, position):
         """Add a point after another one, in all the keys.
 

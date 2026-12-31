@@ -59,6 +59,21 @@ class ShapeEditor(QObject):
         """Move the selected shape at this frame, which sets a key."""
         self._replaceShape(self._selected, self._getMovedShape(offset, frame))
 
+    @Slot(int)
+    def toggleKey(self, frame):
+        """Delete the key of the selected shape at this frame, or set one with its current outline.
+
+        The only key of a shape stays.
+        """
+        if self._selected < 0:
+            return
+        shape = self.data.shapes[self._selected]
+        if frame not in shape.path.keys:
+            points = shape.path.getValueAt(frame)
+            self._replaceShape(self._selected, shape.copyWithKey(frame, points))
+        elif len(shape.path.keys) > 1:
+            self._replaceShape(self._selected, shape.copyWithoutKey(frame))
+
     @Slot(str, QRectF, result=str)
     def previewShape(self, tool, box):
         """Return the outline that a tool draws in a box, as an SVG path."""

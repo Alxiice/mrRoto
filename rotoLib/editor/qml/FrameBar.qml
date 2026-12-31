@@ -12,6 +12,7 @@ Bar {
 
     property bool playing: false
     readonly property var keyFrames: backend.shapes.keyFrames
+    readonly property bool onKey: keyFrames.includes(backend.frame)
 
     /// Show a frame that the user has chosen, which stops the playback.
     function choose(frame) {
@@ -80,6 +81,17 @@ Bar {
                 shortcut: "Ctrl+Left"
                 enabled: root.keyFrames.length > 0
                 onClicked: root.moveToKey(-1)
+            }
+
+            BarButton {
+                objectName: "keyButton"
+                icon.source: "icons/key.svg"
+                description: root.onKey ? "Delete the key" : "Set a key at this frame"
+                shortcut: "K"
+                highlighted: root.onKey
+                // The only key of a shape cannot be deleted.
+                enabled: root.keyFrames.length > (root.onKey ? 1 : 0)
+                onClicked: root.backend.shapes.toggleKey(root.backend.frame)
             }
 
             BarButton {

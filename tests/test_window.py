@@ -524,16 +524,20 @@ def testKeysOnTheTimeline(editor):
     editor.setShapes(makeBox(40, 10, 50, 40))
     shapes.select(0)
     assert diamonds() == []  # Its key is before the first image.
-    for frame in (1001, 1003, 1009):  # The last one has no image.
-        shapes.moveSelected(QPointF(1, 0), frame)
+    for key in (Qt.Key_K, Qt.Key_Right, Qt.Key_Right, Qt.Key_K):
+        editor.press(key)
+    shapes.toggleKey(1009)  # Without an image.
     assert diamonds() == [1001, 1003, 1009]
     shown = []
     for key in (Qt.Key_Right, Qt.Key_Left, Qt.Key_Left, Qt.Key_Right):
         editor.press(key, Qt.ControlModifier)
         shown.append(editor.backend.frame)
     assert shown == [1003, 1001, 1001, 1003]
+    editor.press(Qt.Key_K)
+    assert diamonds() == [1001, 1009]
     shapes.select(-1)
     assert diamonds() == []
+    assert not editor.find("keyButton").property("enabled")
 
 
 def testDraggingMovesTheSelectedShapeBelowAnother(editor):

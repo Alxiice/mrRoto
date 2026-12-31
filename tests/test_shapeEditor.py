@@ -205,3 +205,18 @@ def testMovingSetsAKeyAtTheFrame(shapes):
     assert (shapes.keyFrames, corner(21)) == ([1, 21], 25)
     shapes.select(-1)
     assert shapes.keyFrames == []
+
+
+def testKeyIsSetAndDeleted(shapes):
+    shapes.moveSelected(QPointF(20, 0), 21)
+    shapes.toggleKey(11)
+    assert shapes.keyFrames == [1, 11, 21]
+    assert shapes.data.shapes[1].getOutlineAt(11)[0, 0] == pytest.approx(10)
+    shapes.toggleKey(21)
+    shapes.toggleKey(1)
+    before = shapes.data
+    shapes.toggleKey(11)  # The only one left.
+    shapes.select(-1)
+    shapes.toggleKey(15)
+    assert shapes.data is before
+    assert list(before.shapes[1].path.keys) == [11]
