@@ -1080,6 +1080,7 @@ def testRedoBringsBackTheWorkOfACrash(app, editor, tmp_path):
     path = tmp_path / "history.txt"
     crashed = Backend(editor.session, editor.views, path)
     crashed.shapes.addShape("Rectangle", QRectF(0, 0, 9, 9), 1001)
+    crashed.shapes._history._file = None  # Closes the file.
     backend = Backend(editor.session, editor.views, path)  # The node still has no shapes.
     assert not backend.isUnsaved
     backend.shapes.redo()
