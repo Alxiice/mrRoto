@@ -2,7 +2,7 @@
 from dataclasses import replace
 
 import pytest
-from PySide6.QtCore import QRectF
+from PySide6.QtCore import QPointF, QRectF
 
 from rotoLib.editor.shapeEditor import ShapeEditor
 from rotoLib.shapes import RotoData
@@ -132,9 +132,11 @@ def testSettingsSentToQml(shapes):
 
 def testNewShapeIsOnTopAndSelected(shapes):
     shapes.addShape("Rectangle", QRectF(5, 6, 20, 10), 15)
+    shapes.addShape("Ellipse", QRectF(5, 6, 20, 10), 15)
     shapes.addShape("Rectangle", QRectF(0, 0, 1, 1), 15)
-    assert [shape.name for shape in shapes.data.shapes[3:]] == ["Rectangle 1", "Rectangle 2"]
-    assert shapes.selected == 4
+    assert [shape.name for shape in shapes.data.shapes[3:]] == [
+        "Rectangle 1", "Ellipse 1", "Rectangle 2"]
+    assert shapes.selected == 5
     added = shapes.data.shapes[3]
     assert (added.operation, added.range, list(added.path.keys)) == ("add", None, [15])
     assert added.outlineAt(15)[:, :2].tolist() == [[5, 6], [25, 6], [25, 16], [5, 16]]
@@ -147,3 +149,18 @@ def testDeletedNameIsFreeAgain(shapes):
     shapes.deleteSelected()
     shapes.addShape("Rectangle", QRectF(0, 0, 1, 1), 15)
     assert shapes.data.shapes[-1].name == "Rectangle 2"
+
+
+def testClickSelectsTheShapeOnTop(shapes):
+    shapes.addShape("Ellipse", QRectF(0, 0, 20, 20), 15)
+    ellipse = shapes.selected
+
+    def selectAt(x, y, frame=15):
+        shapes.selectAt(QPointF(x, y), frame)
+        return shapes.selected
+
+    assert selectAt(8, 8) == ellipse
+    assert selectAt(1, 1) == 2  # In the corner, outside of the ellipse.
+    assert selectAt(30, 30) == -1
+    shapes.setEnabled(ellipse, False)
+    assert selectAt(8, 8) == 2

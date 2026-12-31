@@ -2,15 +2,16 @@
 from dataclasses import replace
 from itertools import count
 
-from PySide6.QtCore import Property, QObject, QRectF, QSize, Signal, Slot
+from PySide6.QtCore import Property, QObject, QPointF, QRectF, QSize, Signal, Slot
 
 from rotoLib.curves import Curve, Key
 from rotoLib.editor.display import outlineToSvg
 from rotoLib.editor.history import History
-from rotoLib.shapes import Shape, makeRectangle
+from rotoLib.rasterizer import toPath
+from rotoLib.shapes import Shape, makeEllipse, makeRectangle
 
 # What draws each tool in a box. The result is an ordinary bezier shape.
-BOX_TOOLS = {"Rectangle": makeRectangle}
+BOX_TOOLS = {"Rectangle": makeRectangle, "Ellipse": makeEllipse}
 
 
 class ShapeEditor(QObject):
@@ -36,6 +37,13 @@ class ShapeEditor(QObject):
         if index != self._selected:
             self._selected = index
             self.selectionChanged.emit()
+
+    @Slot(QPointF, int)
+    def selectAt(self, position, frame):
+        """Select the shape under a position of the image, or none. The last shape is on top."""
+        under = [index for index, shape in enumerate(self.data.shapes)
+                 if shape.isActive(frame) and toPath(shape.outlineAt(frame)).contains(position)]
+        self.select(under[-1] if under else -1)
 
     @Slot(str, QRectF, result=str)
     def previewShape(self, tool, box):
