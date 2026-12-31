@@ -66,18 +66,18 @@ class ShapeEditor(QObject):
         self.selectionChanged.emit()
 
     @Slot(QPointF, float, int, result=list)
-    def findHandle(self, position: QPointF, radius: float, frame: int) -> list[int]:
-        """Return what the mouse can grab in the selected shape, or an empty list.
+    def findControlPoint(self, position: QPointF, radius: float, frame: int) -> list[int]:
+        """Return the control point that the mouse can grab, or the point itself, or an empty list.
 
         It is the index of a point, then 0 for the point itself, or the column of a control point:
         2 for the incoming one, 4 for the outgoing one. Only selected points show theirs.
         """
         found: list[tuple[float, int, int]] = []  # Distance, column and index.
         for index, (x, y, *tangents) in enumerate(self.getPointsAt(frame)):
-            handles: dict[int, Sequence[float]] = {0: (0, 0)}
+            offsets: dict[int, Sequence[float]] = {0: (0, 0)}
             if index in self._selectedPoints and tangents:
-                handles |= {2: tangents[:2], 4: tangents[2:]}
-            for column, (alongX, alongY) in handles.items():
+                offsets |= {2: tangents[:2], 4: tangents[2:]}
+            for column, (alongX, alongY) in offsets.items():
                 distance = dist(position.toTuple(), (x + alongX, y + alongY))
                 if distance <= radius:
                     # At the same distance, the point goes before its control points.
@@ -104,22 +104,25 @@ class ShapeEditor(QObject):
         return self._findOnSelectedOutline(position, radius, frame) is not None
 
     @Slot(list, QPointF, int, bool, result="QVariantMap")
-    def previewMove(self, handle: list[int], offset: QPointF, frame: int,
+    def previewMove(self, controlPoint: list[int], offset: QPointF, frame: int,
                     alone: bool) -> dict[str, Any]:
         """Return the outline and the points of the selected shape after a move."""
-        shape = self._getMovedShape(handle, offset, frame, alone)
+        shape = self._getMovedShape(controlPoint, offset, frame, alone)
         return {"path": outlineToSvg(shape.getOutlineAt(frame)),
                 "points": shape.path.getValueAt(frame).tolist()}
 
     @Slot(list, QPointF, int, bool)
-    def move(self, handle: list[int], offset: QPointF, frame: int, alone: bool) -> None:
+    def move(self, controlPoint: list[int], offset: QPointF, frame: int, alone: bool) -> None:
         """Move the selected shape at this frame, which sets a key.
 
-        With a handle, only move the selected points, or one control point. It can move alone,
-        without the opposite one.
+        With a result of findControlPoint, only move the selected points, or one control point. It
+        can move alone, without the opposite one.
         """
-        moved = "move" if not handle else "move points" if handle[1] == 0 else "curve a point"
-        self._replaceShape(self._selected, self._getMovedShape(handle, offset, frame, alone),
+        if not controlPoint:
+            moved = "move"
+        else:
+            moved = "move points" if controlPoint[1] == 0 else "curve a point"
+        self._replaceShape(self._selected, self._getMovedShape(controlPoint, offset, frame, alone),
                            f"{moved} at {frame}")
 
     @Slot(QPointF, float, int)
@@ -349,16 +352,18 @@ class ShapeEditor(QObject):
         index, along, distance = findOnOutline(outline, *position.toTuple())
         return (index, along) if distance <= radius else None
 
-    def _getMovedShape(self, handle: list[int], offset: QPointF, frame: int, alone: bool) -> Shape:
+    def _getMovedShape(self, controlPoint: list[int], offset: QPointF, frame: int,
+                       alone: bool) -> Shape:
         """Return a copy of the selected shape, moved like in the method "move"."""
         shape = self.data.shapes[self._selected]
         points = shape.path.getValueAt(frame)
-        if not handle:
+        if not controlPoint:
             points = movePoints(points, *offset.toTuple())
-        elif handle[1] == 0:
+        elif controlPoint[1] == 0:
             points = movePoints(points, *offset.toTuple(), self._selectedPoints)
         else:
-            points = moveControlPoint(points, handle[0], handle[1], *offset.toTuple(), alone)
+            index, column = controlPoint
+            points = moveControlPoint(points, index, column, *offset.toTuple(), alone)
         return shape.copyAndSetKey(frame, points)
 
     def _findName(self, tool: str) -> str:

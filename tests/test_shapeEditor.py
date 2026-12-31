@@ -262,9 +262,9 @@ def testPointsBelongToTheSelectedShape(shapes):
         assert shapes.selectedPoints == []
 
 
-def testHandlesUnderThePointer(shapes):
+def testControlPointsUnderThePointer(shapes):
     def find(x, y):
-        return shapes.findHandle(QPointF(x, y), 2, 15)
+        return shapes.findControlPoint(QPointF(x, y), 2, 15)
 
     shapes.addShape("Ellipse", QRectF(0, 0, 100, 100), 15)
     assert (find(50, 1), find(77, 0), find(50, 50)) == ([0, 0], [], [])
