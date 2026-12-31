@@ -42,9 +42,8 @@ FrameRuler {
         Rectangle {
             objectName: "playhead"
             x: root.toX(root.view.frame) - bar.x - 1
-            y: -8
             width: 2
-            height: 30
+            height: 22
             color: "white"
             visible: root.view.contains(root.view.frame)
         }

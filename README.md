@@ -49,7 +49,7 @@ other changes. Each node has its own history for each scene file and each SfMDat
 
 | Action | Control |
 |---|---|
-| Previous or next image | Left and right arrows, or drag in the timeline |
+| Previous or next image | Left and right arrows, or drag the blue handle of the timeline |
 | Go to an image | Type its frame number, then Enter |
 | Play or stop | Space |
 | Zoom, pan in the image, the timeline or the curves | Mouse wheel, middle button |

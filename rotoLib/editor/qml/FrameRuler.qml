@@ -5,7 +5,8 @@ import QtQuick.Controls
 
 /**
  * Numbers of the visible frames, at the top of what belongs to these frames.
- * Click or drag to choose a frame. The wheel zooms, and the middle button moves.
+ * Click, or drag the handle of the current frame, to choose a frame. The wheel zooms, and the
+ * middle button moves.
  */
 
 Item {
@@ -64,17 +65,55 @@ Item {
     }
 
     MouseArea {
+        /// Distance from the current frame to the mouse, so that the handle does not jump when it
+        /// is grabbed by its side.
+        property real grabOffset
+
         anchors.fill: parent
         onPressed: mouse => {
             forceActiveFocus()  // Takes the keyboard back from the text boxes.
-            choose(mouse.x)
+            const onHandle = handle.visible
+                && handle.contains(mapToItem(handle, mouse.x, mouse.y))
+            grabOffset = onHandle ? mouse.x - root.toX(root.view.frame) : 0
+            choose(mouse.x - grabOffset)
         }
-        onPositionChanged: mouse => choose(mouse.x)
+        onPositionChanged: mouse => choose(mouse.x - grabOffset)
 
         function choose(x) {
             const frame = root.view.closestFrame(root.toFrame(x))
             if (frame !== root.view.frame)
                 root.frameChosen(frame)
+        }
+    }
+
+    Rectangle {
+        id: handle
+        objectName: "frameHandle"
+        x: root.toX(root.view.frame) - width / 2
+        width: number.implicitWidth + 12
+        height: 18
+        radius: 3
+        color: Colors.active
+        visible: root.view.contains(root.view.frame)
+
+        Label {
+            id: number
+            anchors.centerIn: parent
+            text: root.view.frame
+            color: Colors.brightText
+        }
+
+        // It joins the handle to the line of the current frame.
+        Rectangle {
+            anchors.horizontalCenter: parent.horizontalCenter
+            anchors.top: parent.bottom
+            width: 2
+            height: root.rulerHeight - parent.height
+            color: "white"
+        }
+
+        HoverHandler {
+            cursorShape: Qt.SizeHorCursor
         }
     }
 

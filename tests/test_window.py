@@ -410,6 +410,28 @@ def testZoomedTimelineFollowsTheCurrentFrame(editor):
     assert editor.backend.frame == 1008
 
 
+def testHandleOfTheCurrentFrame(editor):
+    timeline, handle = editor.find("timeline"), editor.find("frameHandle")
+    editor.find("timeView").setProperty("frames", [*range(1001, 1009), 1011, 9000])
+    editor.backend.showFrame(1008)
+    chosen = []
+    timeline.frameChosen.connect(chosen.append)
+    # A frame is less than a pixel wide, but the side of the handle does not move it.
+    side = editor.toWindow(handle, handle.width() - 3, 5)
+    QTest.mousePress(editor.window, Qt.LeftButton, pos=side)
+    assert chosen == []
+    editor.find("timeView").setProperty("frames", editor.backend.property("frames"))
+    QTest.mouseRelease(editor.window, Qt.LeftButton, pos=side)
+    side = editor.toWindow(handle, 3, 5)
+    end = side - QPoint(round(5 * timeline.property("frameWidth")), 0)
+    QTest.mousePress(editor.window, Qt.LeftButton, pos=side)
+    QTest.mouseMove(editor.window, end)
+    QTest.mouseRelease(editor.window, Qt.LeftButton, pos=end)
+    assert chosen == [1003]
+    assert handle.x() + handle.width() / 2 == pytest.approx(timeline.toX(1003))
+    assert editor.window.cursor().shape() == Qt.SizeHorCursor
+
+
 def testMissingFilesAreNamed(editor):
     view = editor.views[1]
     view.path.unlink()
