@@ -16,7 +16,10 @@ Rectangle {
     required property real gamma
     required property bool outlinesVisible
     required property string tool
+    required property var curvePreview  // The shape while its curves are dragged, or null.
 
+    /// The shape being drawn or moved, or null: its outline as an SVG path, and its points.
+    readonly property var preview: toolArea.preview ?? curvePreview
     /// Only the Select tool uses the points.
     readonly property bool pointsVisible: outlinesVisible && tool === "Select"
     readonly property real zoom: content.scale
@@ -101,14 +104,14 @@ Rectangle {
         }
 
         Outline {
-            path: toolArea.preview?.path ?? ""
+            path: root.preview?.path ?? ""
             lineColor: "white"
             zoom: content.scale
             visible: path !== ""
         }
 
         ShapePoints {
-            points: toolArea.preview?.points ?? root.backend.points
+            points: root.preview?.points ?? root.backend.points
             selectedPoints: root.backend.shapes.selectedPoints
             color: Colors.shapeColor(root.backend.shapes.items[root.backend.shapes.selected]
                                      ?.operation)

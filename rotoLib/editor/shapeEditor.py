@@ -174,6 +174,29 @@ class ShapeEditor(QObject):
             self._replaceShape(self._selected, shape.copyAndDeleteKey(frame),
                                f"delete the key at {frame}")
 
+    @Slot(int, int, int, float, int, result="QVariantMap")
+    def previewKeyMove(self, key: int, newKey: int, column: int, offset: float,
+                       frame: int) -> dict[str, Any]:
+        """Return the frame of the key after moveKey, and the shape at the current frame."""
+        newKey = self._fitKeyFrame(key, newKey)
+        shape = self._getShapeWithMovedKey(key, newKey, column, offset)
+        return {"key": newKey} | self._describePreview(shape, frame)
+
+    @Slot(int, int, int, float, result=int)
+    def moveKey(self, key: int, newKey: int, column: int, offset: float) -> int:
+        """Move a key of the selected shape, given by its frame, to the closest frame it can go to.
+
+        Also add the offset to the x (column 0) or the y (column 1) of the selected points, or of
+        the whole shape. Return the new frame of the key.
+        """
+        newKey = self._fitKeyFrame(key, newKey)
+        if newKey != key or offset != 0:
+            self._replaceShape(self._selected,
+                               self._getShapeWithMovedKey(key, newKey, column, offset),
+                               f"change the key at {key}" if newKey == key
+                               else f"move the key at {key} to {newKey}")
+        return newKey
+
     @Slot(int, str)
     def setInterpolation(self, frame: int, interpolation: str) -> None:
         """Choose how the selected shape passes through its key at this frame."""
@@ -321,7 +344,8 @@ class ShapeEditor(QObject):
         shape = self.data.shapes[self._selected]
         return shape.path.getValueAt(frame).tolist() if shape.isActive(frame) else []
 
-    def getAveragePositionAt(self, frame: int) -> list[float]:
+    @Slot(float, result=list)
+    def getAveragePositionAt(self, frame: float) -> list[float]:
         """Return the average x and y of the selected points at a frame, or of the whole shape."""
         if self._selected < 0:
             return []
@@ -373,6 +397,37 @@ class ShapeEditor(QObject):
             index, column = controlPoint
             points = moveControlPoint(points, index, column, *offset.toTuple(), alone)
         return shape.copyAndSetKey(frame, points)
+
+    def _fitKeyFrame(self, key: int, frame: int) -> int:
+        """Return the closest frame where a key can go, between its neighbours and in the sequence.
+
+        A key that is already outside the sequence can stay there.
+        """
+        first, last = self._sequenceRange
+        others = self.data.shapes[self._selected].path.keys
+        lowest = max([min(first, key), *(other + 1 for other in others if other < key)])
+        highest = min([max(last, key), *(other - 1 for other in others if other > key)])
+        return max(lowest, min(frame, highest))
+
+    def _getShapeWithMovedKey(self, key: int, newKey: int, column: int, offset: float) -> Shape:
+        """Return a copy of the selected shape, with a key moved like in the method moveKey."""
+        shape = self.data.shapes[self._selected]
+        x, y = (offset, 0) if column == 0 else (0, offset)
+        points = movePoints(shape.path.keys[key].values, x, y,
+                            self._selectedPoints or slice(None))
+        return shape.copyAndMoveKey(key, newKey, points)
+
+    def _describePreview(self, shape: Shape, frame: int) -> dict[str, Any]:
+        """Return what a change of the curves shows before it is done, at the current frame.
+
+        It is the outline, the points and the average position of the shape, then its curves.
+        """
+        points = shape.path.getValueAt(frame)
+        isActive = shape.isActive(frame)
+        return {"path": outlineToSvg(shape.getOutlineAt(frame)) if isActive else "",
+                "points": points.tolist() if isActive else [],
+                "position": averagePosition(points, self._selectedPoints).tolist(),
+                "curves": self._describeCurvesOf(shape)}
 
     def _findName(self, tool: str) -> str:
         """Return the first name that is free: Rectangle 1, Rectangle 2..."""
@@ -453,11 +508,14 @@ class ShapeEditor(QObject):
                 for frame in sorted(keys)]
 
     def _describeCurves(self) -> list[dict[str, Any]]:
-        """Return the curves of the average x and y of the selected points. See describeCurves."""
+        """Return the curves of the selected shape. See _describeCurvesOf."""
         if self._selected < 0:
             return []
-        curve = self.data.shapes[self._selected].getAverageCurve(self._selectedPoints)
-        return describeCurves(curve, *self._sequenceRange)
+        return self._describeCurvesOf(self.data.shapes[self._selected])
+
+    def _describeCurvesOf(self, shape: Shape) -> list[dict[str, Any]]:
+        """Return the curves of the average x and y of the selected points. See describeCurves."""
+        return describeCurves(shape.getAverageCurve(self._selectedPoints), *self._sequenceRange)
 
     items = Property(list, _describeShapes, notify=dataChanged)
     useIncomingMask = Property(bool, lambda self: self.data.useIncomingMask, notify=dataChanged)

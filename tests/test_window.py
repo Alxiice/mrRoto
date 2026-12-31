@@ -8,6 +8,7 @@ import numpy as np
 import pytest
 from PySide6.QtCore import (QObject, QPoint, QPointF, QRectF, QSettings, Qt,
                             qInstallMessageHandler)
+from PySide6.QtGui import QColor
 from PySide6.QtTest import QTest
 
 from rotoLib.editor.backend import Backend
@@ -1352,16 +1353,16 @@ def testClickingTheTitleOfTheCurvesFreesTheKeyboard(editor):
 
 def dragCurvesTo(editor, height):
     """Drag the top of the curves, to give them this height. Return their new height."""
-    graph, resizer = editor.find("curveGraph"), editor.find("curvesResizer")
+    panel, resizer = editor.find("curvePanel"), editor.find("curvesResizer")
     start = editor.toWindow(resizer, 200, 3)
-    end = start - QPoint(0, round(height - graph.height()))
+    end = start - QPoint(0, round(height - panel.height()))
     QTest.mousePress(editor.window, Qt.LeftButton, pos=start)
     QTest.mouseMove(editor.window, (start + end) / 2)
     QTest.qWait(50)  # The bar moves with the mouse.
     QTest.mouseMove(editor.window, end)
     QTest.mouseRelease(editor.window, Qt.LeftButton, pos=end)
     QTest.qWait(50)
-    return graph.height()
+    return panel.height()
 
 
 def testCurvesAreResizedAndRememberTheirHeight(app, editor):
@@ -1375,7 +1376,7 @@ def testCurvesAreResizedAndRememberTheirHeight(app, editor):
     other = Editor(editor.session, editor.views)
     openCurves(other)
     QTest.qWait(50)
-    assert other.find("curveGraph").height() == 260
+    assert other.find("curvePanel").height() == 260
 
 
 def testCurvesFitInTheSmallestWindow(editor):
@@ -1384,9 +1385,194 @@ def testCurvesFitInTheSmallestWindow(editor):
     openCurves(editor)
     QTest.qWait(50)
     assert editor.window.height() == editor.window.minimumHeight() == 440 + 150 - 48
-    graph, title = editor.find("curveGraph"), editor.find("curveList")
-    assert graph.height() == 150
+    panel, title = editor.find("curvePanel"), editor.find("curveList")
+    assert panel.height() == 150
     bottom = editor.toWindow(title, 0, title.implicitHeight()).y()
     assert bottom <= editor.window.height()
     editor.press(Qt.Key_C)
     assert editor.window.minimumHeight() == 440
+
+
+def pressGraph(editor, graph, *places):
+    """Press the button at a frame and a value of the graph, then move through other ones."""
+    first, *others = [editor.toWindow(graph, *findInGraph(graph, *place)) for place in places]
+    QTest.mousePress(editor.window, Qt.LeftButton, pos=first)
+    for position in others:
+        QTest.mouseMove(editor.window, position)
+    return first, others[-1] if others else first
+
+
+def dragInGraph(editor, graph, *places):
+    """Drag from a frame and a value of the graph to other ones."""
+    _, last = pressGraph(editor, graph, *places)
+    QTest.mouseRelease(editor.window, Qt.LeftButton, pos=last)
+
+
+def testDraggingAKeyInTheCurves(editor):
+    graph, shapes = openCurves(editor), editor.backend.shapes
+    label = editor.find("selectedKeyLabel")
+    editor.backend.showFrame(1003)
+    before, version = shapes.data, editor.backend.maskVersion
+    points = editor.backend.points
+    top = graph.property("topValue")
+    first, last = pressGraph(editor, graph, (1011, 35), (1010, 36), (1008, 45))
+    # During the drag, the outline and the curve follow, but not the mask or the scale.
+    assert shapes.data is before and editor.backend.maskVersion == version
+    preview = editor.content.parentItem().property("preview")
+    assert preview["points"][0][0] > points[0][0] + 1
+    assert findRow(editor, "curveValue0").property("text") == "23.6 px"
+    assert label.property("text") == "Key at 1008"
+    assert graph.property("topValue") == top
+    QTest.mouseRelease(editor.window, Qt.LeftButton, pos=last)
+    assert [key["frame"] for key in shapes.keys] == [1, 1001, 1008]
+    assert shapes.curves[0]["keys"][2] == [1008, pytest.approx(45, abs=0.3)]
+    assert shapes.curves[1] == {**shapes.curves[1], "lowest": 15, "highest": 15}
+    assert editor.backend.maskVersion == version + 1
+    assert label.property("text") == "Key at 1008"
+    assert shapes.historyNames[-1] == "box: move the key at 1011 to 1008"
+    editor.press(Qt.Key_Z, Qt.ControlModifier)
+    assert shapes.data is before
+    assert label.property("text") == "No key selected"
+
+
+def testDraggingAKeyInAZoomedGraph(editor):
+    graph, shapes = openCurves(editor), editor.backend.shapes
+    zoomTimeline(editor, graph, graph.toX(1011), 20)  # From 1007 to 1011.
+    dragInGraph(editor, graph, (1011, 35), (1010, 36), (1009, 30))
+    assert [key["frame"] for key in shapes.keys] == [1, 1001, 1009]
+    assert shapes.curves[0]["keys"][2] == [1009, pytest.approx(30, abs=0.3)]
+    editor.find("timeView").moveTo(1001)  # The key is no longer visible.
+    assert graph.findKey(graph.toX(1009), graph.toY(30)) is None
+
+
+def testClickingAKeyOnlySelectsIt(editor):
+    graph, shapes = openCurves(editor), editor.backend.shapes
+    before, label = shapes.data, editor.find("selectedKeyLabel")
+    buttons = [editor.find(name) for name in ("curveInterpolationGroup", "deleteKeyButton")]
+    assert [button.property("enabled") for button in buttons] == [False, False]
+    x, y = findInGraph(graph, 1011, 35)
+    editor.click(graph, x + 5, y - 3)
+    assert label.property("text") == "Key at 1011"
+    assert [button.property("enabled") for button in buttons] == [True, True]
+    editor.click(graph, *findInGraph(graph, 1006, 20))
+    assert label.property("text") == "No key selected"
+    editor.click(graph, x, y)
+    shapes.select(-1)
+    shapes.select(0)
+    assert label.property("text") == "No key selected"
+    assert shapes.data is before
+
+
+@pytest.mark.parametrize("stop", [
+    lambda editor: editor.press(Qt.Key_Escape),
+    lambda editor: editor.press(Qt.Key_Z, Qt.ControlModifier),
+    lambda editor: editor.press(Qt.Key_Delete),
+    lambda editor: editor.press(Qt.Key_C)])
+def testDragOfAKeyIsCancelled(editor, stop):
+    graph, shapes = openCurves(editor), editor.backend.shapes
+    _, last = pressGraph(editor, graph, (1011, 35), (1009, 40))
+    stop(editor)
+    after = shapes.data
+    QTest.mouseMove(editor.window, last + QPoint(5, 5))
+    QTest.mouseRelease(editor.window, Qt.LeftButton, pos=last)
+    assert shapes.data is after
+    assert editor.content.parentItem().property("preview") is None
+
+
+def testHiddenCurvesCannotBeDragged(editor):
+    graph = openCurves(editor)
+    editor.click(findRow(editor, "curveBox1"), 8, 8)
+    QTest.qWait(1)
+    before = editor.backend.shapes.data
+    dragInGraph(editor, graph, (1011, 15), (1009, 18))  # The key of y, among the values of x.
+    assert editor.backend.shapes.data is before
+
+
+def testADragThatChangesNothingIsNotInTheHistory(editor):
+    graph = openCurves(editor)
+    before = editor.backend.shapes.data
+    dragInGraph(editor, graph, (1011, 35), (1009, 40), (1011.2, 35))
+    assert editor.backend.shapes.data is before
+
+
+def testKeysOutsideTheSequenceCannotBeDragged(editor):
+    graph, shapes = openCurves(editor), editor.backend.shapes
+    shapes.toggleKey(1000)
+    # A frame has a few pixels.
+    editor.find("timeView").setProperty("frames", list(range(1001, 1241)))
+    dragInGraph(editor, graph, (1000, 15), (1000, 25))  # It is hidden, but not the next one.
+    assert graph.property("selectedFrame") == 1001
+    assert shapes.getAveragePositionAt(1000) == pytest.approx([15, 15])
+
+
+def testTheKeyOnTopIsDragged(editor):
+    graph, shapes = openCurves(editor), editor.backend.shapes
+    dragInGraph(editor, graph, (1001, 15), (1001, 20))  # The keys of x and y are there.
+    assert shapes.getAveragePositionAt(1001) == pytest.approx([15, 20], abs=0.2)
+
+
+def testDraggedKeysStayInTheGraph(editor):
+    graph = openCurves(editor)
+    pressGraph(editor, graph, (1011, 35), (1011, 80))
+    above = editor.toWindow(graph, *findInGraph(graph, 1011, 80))
+    assert editor.window.grabWindow().pixelColor(above) != QColor("white")
+
+
+def testDoubleClickOnASteepCurveAddsAKey(editor):
+    graph, shapes = openCurves(editor), editor.backend.shapes
+    shapes.move([], QPointF(3000, 0), 1005, False)
+    # A frame has a few pixels.
+    editor.find("timeView").setProperty("frames", list(range(1001, 1241)))
+    count = len(shapes.keys)
+    for value in range(1000, 2000, 100):
+        position = editor.toWindow(graph, *findInGraph(graph, 1003, value))
+        QTest.mouseDClick(editor.window, Qt.LeftButton, pos=position)
+        assert len(shapes.keys) == count + 1
+        shapes.undo()
+
+
+def testDoubleClickOnACurveAddsAKey(editor):
+    graph, shapes = openCurves(editor), editor.backend.shapes
+    label = editor.find("selectedKeyLabel")
+
+    def doubleClick(frame, value):
+        position = editor.toWindow(graph, *findInGraph(graph, frame, value))
+        QTest.mouseClick(editor.window, Qt.LeftButton, pos=position)
+        QTest.mouseDClick(editor.window, Qt.LeftButton, pos=position)
+        QTest.qWait(500)  # The next click must not be part of this one.
+
+    before = shapes.data
+    for place in ((1006, 20), (1011, 35)):  # Between the curves, and on a key.
+        doubleClick(*place)
+    assert shapes.data is before
+    doubleClick(1004.3, 21.6)
+    assert [key["frame"] for key in shapes.keys] == [1, 1001, 1004, 1011]
+    assert label.property("text") == "Key at 1004"
+    assert shapes.curves[0]["keys"][2] == [1004, pytest.approx(21)]
+    doubleClick(1007, 15)  # On the curve of y.
+    assert label.property("text") == "Key at 1007"
+    assert shapes.historyNames[-1] == "box: set a key at 1007"
+
+
+def testButtonsOfTheCurves(editor):
+    graph, shapes = openCurves(editor), editor.backend.shapes
+    add, delete = editor.find("addKeyButton"), editor.find("deleteKeyButton")
+    group, label = editor.find("curveInterpolationGroup"), editor.find("selectedKeyLabel")
+    assert not add.property("enabled")  # There is a key at the current frame.
+    editor.backend.showFrame(1003)
+    editor.click(add, 10, 10)
+    assert label.property("text") == "Key at 1003"
+    editor.backend.showFrame(1008)  # The buttons change the selected key, not this frame.
+    for index, mode in enumerate(("constant", "linear", "smooth", "bezier")):
+        editor.click(group, group.width() * (index + 0.5) / 4, 10)
+        modes = [key["interpolation"] for key in shapes.keys]
+        assert modes == ["linear", "linear", mode, "linear"]
+    editor.click(delete, 10, 10)
+    assert [key["frame"] for key in shapes.keys] == [1, 1001, 1011]
+    assert label.property("text") == "No key selected" and not delete.property("enabled")
+    shapes.toggleKey(1)
+    shapes.toggleKey(1001)
+    editor.click(graph, *findInGraph(graph, 1011, 35))
+    assert label.property("text") == "Key at 1011" and not delete.property("enabled")
+    shapes.select(-1)
+    assert not add.property("enabled")

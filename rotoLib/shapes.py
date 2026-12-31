@@ -72,6 +72,15 @@ class Shape:
         del keys[frame]
         return replace(self, path=Curve(keys))
 
+    def copyAndMoveKey(self, frame: int, newFrame: int, points: np.ndarray) -> "Shape":
+        """Return a copy of the shape, where a key goes to another frame and has these points.
+
+        No other key can be at the new frame.
+        """
+        keys: dict[int, Key] = dict(self.path.keys)
+        keys[newFrame] = replace(keys.pop(frame), values=points)
+        return replace(self, path=Curve(keys))
+
     def copyAndSetInterpolation(self, frame: int, interpolation: str) -> "Shape":
         """Return a copy of the shape, where the key at this frame has another interpolation."""
         keys: dict[int, Key] = dict(self.path.keys)

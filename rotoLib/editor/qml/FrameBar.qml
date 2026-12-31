@@ -26,6 +26,8 @@ Bar {
     /// Height that the curves need above the height of the timeline.
     readonly property int smallestExtraHeight: curvesVisible
         ? smallestCurvesHeight - timeline.implicitHeight : 0
+    /// The shape while its curves are dragged, or null: its outline and its points.
+    readonly property var preview: (curvesLoader.item as CurvePanel)?.preview ?? null
     readonly property var keyFrames: backend.shapes.keys.map(key => key.frame)
     readonly property bool onKey: keyFrames.includes(backend.frame)
 
@@ -187,7 +189,7 @@ Bar {
                 sourceComponent: CurveList {
                     objectName: "curveList"
                     shapes: root.backend.shapes
-                    position: root.backend.averagePosition
+                    position: root.preview?.position ?? root.backend.averagePosition
                     visibleCurves: root.visibleCurves
                     onVisibleCurvesChosen: chosen => root.visibleCurves = chosen
                 }
@@ -207,12 +209,13 @@ Bar {
         }
 
         Loader {
+            id: curvesLoader
             active: root.curvesVisible
             visible: active
-            sourceComponent: CurveGraph {
-                objectName: "curveGraph"
+            sourceComponent: CurvePanel {
+                objectName: "curvePanel"
+                shapes: root.backend.shapes
                 view: timeView
-                curves: root.backend.shapes.curves
                 visibleCurves: root.visibleCurves
                 onFrameChosen: frame => root.choose(frame)
             }
