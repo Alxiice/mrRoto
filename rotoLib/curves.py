@@ -24,7 +24,7 @@ class Handle:
 class Key:
     """The values at one frame, in an array of any shape. All the values share the same timing."""
     values: np.ndarray
-    interpolation: str = SMOOTH
+    interpolation: str = LINEAR
     # Only used by bezier keys. A side without a handle behaves like a smooth key.
     handleIn: Handle | None = None
     handleOut: Handle | None = None

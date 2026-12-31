@@ -111,7 +111,8 @@ def makeCurvedShape():
         return random.uniform(-50, 50, (5, 6))
 
     middle = Key(values(), BEZIER, Handle(3, values()), Handle(4, values()))
-    return Shape("curved", Curve({0: Key(values()), 10: middle, 20: Key(values())}))
+    return Shape("curved", Curve({0: Key(values(), SMOOTH), 10: middle,
+                                  20: Key(values(), SMOOTH)}))
 
 
 @pytest.mark.parametrize("index", [0, 2, 4])  # 4 is the side that closes the shape.
@@ -161,9 +162,10 @@ def testMovingPointsKeepsTheirTangents(size):
 def testKeysAreSetAndDeletedInACopy():
     shape = makeShape()
     points = shape.getOutlineAt(5) + 1
-    keyed = shape.copyAndSetKey(5, points).copyAndSetKey(10, points)
+    smooth = shape.copyAndSetInterpolation(10, SMOOTH)
+    keyed = smooth.copyAndSetKey(5, points).copyAndSetKey(10, points)
     assert [keyed.path.keys[frame].interpolation for frame in (0, 5, 10)] == [
-        LINEAR, SMOOTH, LINEAR]
+        LINEAR, LINEAR, SMOOTH]  # A new key is linear. The other ones do not change.
     assert (keyed.getOutlineAt(5) == points).all() and (keyed.getOutlineAt(10) == points).all()
     assert list(keyed.copyAndDeleteKey(5).path.keys) == [0, 10]
     assert list(shape.path.keys) == [0, 10]

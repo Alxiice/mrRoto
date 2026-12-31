@@ -56,7 +56,7 @@ def testEachChangeIsUndone(shapes):
     lambda shapes: shapes.setOperation("add"),
     lambda shapes: shapes.setEnabled(1, True),
     lambda shapes: shapes.setAllFrames(True),
-    lambda shapes: shapes.setInterpolation(1, "smooth"),
+    lambda shapes: shapes.setInterpolation(1, "linear"),
 ])
 def testNothingToChangeKeepsTheSameData(shapes, change):
     before = shapes.data
@@ -234,4 +234,4 @@ def testInterpolationIsUndone(shapes):
     assert shapes.keys == [{"frame": 1, "interpolation": "constant"}]
     shapes.undo()
     assert shapes.data is before
-    assert shapes.keys == [{"frame": 1, "interpolation": "smooth"}]
+    assert shapes.keys == [{"frame": 1, "interpolation": "linear"}]
