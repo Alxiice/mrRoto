@@ -46,6 +46,7 @@ Undo the change to continue, or close the editor and open it again.
 | Fit the image | F, or click the zoom level |
 | Image with its mask, mask only, incoming mask only, image only | 1, 2, 3, 4 |
 | Draw a rectangle | R, then drag. Esc cancels |
+| Hide or show the outlines | H |
 | Delete the selected shape | Del |
 | Save | Ctrl+S |
 

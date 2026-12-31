@@ -4,7 +4,7 @@ import QtQuick
 import QtQuick.Controls
 
 /**
- * View of the image and its mask, with zoom and pan.
+ * View of the image, its mask and the shapes, with zoom and pan.
  */
 
 Rectangle {
@@ -14,6 +14,7 @@ Rectangle {
     required property string mode
     required property real gain
     required property real gamma
+    required property bool outlinesVisible
     required property string tool
 
     readonly property real zoom: content.scale
@@ -82,6 +83,19 @@ Rectangle {
 
             visible: root.mode !== "Plate"
             source: visible ? `image://roto/${kind}/${root.backend.maskVersion}` : ""
+        }
+
+        Repeater {
+            model: root.outlinesVisible ? root.backend.outlines : []
+
+            Outline {
+                required property var modelData
+
+                path: modelData.path
+                lineColor: Colors.shapeColor(modelData.operation)
+                selected: modelData.selected
+                zoom: content.scale
+            }
         }
 
         Outline {

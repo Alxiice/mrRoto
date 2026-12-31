@@ -417,6 +417,29 @@ def testSaveShowsTheAnswerOfMeshroom(editor, capsys):
     assert editor.backend.saveStatus == "Not saved: the node is computing"
 
 
+def testOutlinesFollowTheShapesOfTheFrame(editor):
+    def outlineColor():
+        """Return the color where the left side of the shape is. The images are gray."""
+        screen = editor.window.grabWindow()
+        color = screen.pixelColor(editor.toWindow(editor.content, 40, 24))
+        if abs(color.red() - color.blue()) < 50:
+            return "none"
+        return "blue" if color.blue() > color.red() else "orange"
+
+    editor.press(Qt.Key_4)
+    editor.setShapes(makeBox(40, -9, 80, 60, range=(1001, 1002)))
+    editor.backend.shapes.select(0)
+    assert outlineColor() == "blue"
+    editor.backend.shapes.setOperation("subtract")
+    assert outlineColor() == "orange"
+    editor.press(Qt.Key_H)
+    assert outlineColor() == "none"
+    editor.press(Qt.Key_H)
+    assert outlineColor() == "orange"
+    editor.backend.showFrame(1003)
+    assert outlineColor() == "none"
+
+
 def testDrawingARectangle(editor):
     editor.press(Qt.Key_2)
     editor.press(Qt.Key_Right)

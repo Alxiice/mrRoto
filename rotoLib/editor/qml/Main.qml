@@ -12,6 +12,7 @@ ApplicationWindow {
     required property var backend
 
     property string tool: "Select"
+    property bool outlinesHidden: false
 
     title: `${backend.nodeLabel} - mrRoto`
     width: 1280
@@ -51,6 +52,7 @@ ApplicationWindow {
             mode: viewBar.mode
             gain: viewBar.gain
             gamma: viewBar.gamma
+            outlinesVisible: !root.outlinesHidden && !frameBar.playing
             tool: root.tool
             onDrawn: root.tool = "Select"
             Layout.fillWidth: true
@@ -72,7 +74,13 @@ ApplicationWindow {
         onActivated: root.tool = root.tool === "Rectangle" ? "Select" : "Rectangle"
     }
 
+    Shortcut {
+        sequence: "H"
+        onActivated: root.outlinesHidden = !root.outlinesHidden
+    }
+
     footer: FrameBar {
+        id: frameBar
         backend: root.backend
     }
 
