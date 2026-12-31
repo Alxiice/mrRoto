@@ -170,7 +170,7 @@ def testClickSelectsTheShapeOnTop(shapes):
 def testMovingIsUndone(shapes):
     before = shapes.data
     a, _, c = before.shapes
-    shapes.moveSelected(QPointF(10, 5))
+    shapes.moveSelected(QPointF(10, 5), 20)
     assert (shapes.data.shapes[0], shapes.data.shapes[2]) == (a, c)
     assert shapes.data.shapes[1].getOutlineAt(20)[0, :2].tolist() == [10, 5]
     shapes.undo()
@@ -182,7 +182,7 @@ def testPreviewIsTheOutlineAfterTheMove(shapes):
     before = shapes.data
     preview = shapes.previewMove(QPointF(3, 4), 15)
     assert shapes.data is before
-    shapes.moveSelected(QPointF(3, 4))
+    shapes.moveSelected(QPointF(3, 4), 15)
     assert preview == outlineToSvg(shapes.data.shapes[1].getOutlineAt(15))
 
 
@@ -191,3 +191,14 @@ def testSelectedShapeIsFoundBelowTheOthers(shapes):
     assert not shapes.isSelectedUnder(QPointF(30, 30), 15)
     shapes.setEnabled(1, False)
     assert not shapes.isSelectedUnder(QPointF(5, 5), 15)
+
+
+def testMovingSetsAKeyAtTheFrame(shapes):
+    def corner(frame):
+        return shapes.data.shapes[1].getOutlineAt(frame)[0, 0]
+
+    shapes.moveSelected(QPointF(20, 0), 21)
+    assert [corner(1), corner(11), corner(21)] == pytest.approx([0, 10, 20])
+    shapes.moveSelected(QPointF(5, 0), 21)
+    assert corner(21) == 25
+    assert list(shapes.data.shapes[1].path.keys) == [1, 21]

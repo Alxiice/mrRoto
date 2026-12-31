@@ -8,7 +8,7 @@ from rotoLib.curves import Curve, Key
 from rotoLib.editor.display import outlineToSvg
 from rotoLib.editor.history import History
 from rotoLib.rasterizer import toPath
-from rotoLib.shapes import Shape, makeEllipse, makeRectangle
+from rotoLib.shapes import Shape, makeEllipse, makeRectangle, movePoints
 
 # What draws each tool in a box. The result is an ordinary bezier shape.
 BOX_TOOLS = {"Rectangle": makeRectangle, "Ellipse": makeEllipse}
@@ -52,14 +52,12 @@ class ShapeEditor(QObject):
     @Slot(QPointF, int, result=str)
     def previewMove(self, offset, frame):
         """Return the outline of the selected shape after a move, as an SVG path."""
-        return outlineToSvg(self._getMovedShape(offset).getOutlineAt(frame))
+        return outlineToSvg(self._getMovedShape(offset, frame).getOutlineAt(frame))
 
-    @Slot(QPointF)
-    def moveSelected(self, offset):
-        """Move the selected shape, on all the frames."""
-        shapes = list(self.data.shapes)
-        shapes[self._selected] = self._getMovedShape(offset)
-        self._change(replace(self.data, shapes=shapes))
+    @Slot(QPointF, int)
+    def moveSelected(self, offset, frame):
+        """Move the selected shape at this frame, which sets a key."""
+        self._replaceShape(self._selected, self._getMovedShape(offset, frame))
 
     @Slot(str, QRectF, result=str)
     def previewShape(self, tool, box):
@@ -129,9 +127,10 @@ class ShapeEditor(QObject):
         return [index for index, shape in enumerate(self.data.shapes)
                 if shape.isActive(frame) and toPath(shape.getOutlineAt(frame)).contains(position)]
 
-    def _getMovedShape(self, offset):
-        """Return a moved copy of the selected shape."""
-        return self.data.shapes[self._selected].moved(offset.x(), offset.y())
+    def _getMovedShape(self, offset, frame):
+        """Return a copy of the selected shape, moved at this frame."""
+        shape = self.data.shapes[self._selected]
+        return shape.copyWithKey(frame, movePoints(shape.path.getValueAt(frame), *offset.toTuple()))
 
     def _findName(self, tool):
         """Return the first name that is free: Rectangle 1, Rectangle 2..."""
@@ -148,10 +147,14 @@ class ShapeEditor(QObject):
         """Replace a shape by a copy with other settings. Without a shape, do nothing."""
         if index < 0:
             return
+        shape = self.data.shapes[index]
+        if any(getattr(shape, name) != value for name, value in settings.items()):
+            self._replaceShape(index, replace(shape, **settings))
+
+    def _replaceShape(self, index, shape):
+        """Put another shape at this position of the list."""
         shapes = list(self.data.shapes)
-        if all(getattr(shapes[index], name) == value for name, value in settings.items()):
-            return
-        shapes[index] = replace(shapes[index], **settings)
+        shapes[index] = shape
         self._change(replace(self.data, shapes=shapes))
 
     def _change(self, data):

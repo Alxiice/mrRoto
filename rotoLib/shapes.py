@@ -44,13 +44,10 @@ class Shape:
         points = self.path.getValueAt(frame)
         return bsplineToBezier(points) if self.kind == "bspline" else points
 
-    def moved(self, x, y):
-        """Return a copy moved by a distance in pixels, on all the frames."""
-        offset = np.zeros(POINT_SIZES[self.kind])
-        offset[:2] = (x, y)  # The tangents are relative to the points.
-        return replace(self, path=Curve({
-            frame: replace(key, values=key.values + offset)
-            for frame, key in self.path.keys.items()}))
+    def copyWithKey(self, frame, points):
+        """Return a copy with these points at a frame. A key already there keeps its mode."""
+        key = replace(self.path.keys.get(frame, Key(points)), values=points)
+        return replace(self, path=Curve({**self.path.keys, frame: key}))
 
     def addPoint(self, index, position):
         """Add a point after another one, in all the keys.
@@ -85,6 +82,13 @@ class RotoData:
     """Everything the editor saves in the node. The first shape of the list is applied first."""
     useIncomingMask: bool = True
     shapes: list[Shape] = field(default_factory=list)
+
+
+def movePoints(points, x, y):
+    """Return the points moved by a distance in pixels."""
+    points = points.copy()
+    points[:, :2] += (x, y)  # The tangents are relative to the points.
+    return points
 
 
 def makeRectangle(left, top, right, bottom):

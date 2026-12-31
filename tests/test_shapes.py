@@ -5,7 +5,7 @@ import numpy as np
 import pytest
 
 from rotoLib.curves import BEZIER, LINEAR, SMOOTH, Curve, Handle, Key
-from rotoLib.shapes import RotoData, Shape, bsplineToBezier, fromJson, toJson
+from rotoLib.shapes import RotoData, Shape, bsplineToBezier, fromJson, movePoints, toJson
 
 TRIANGLE = np.array([[0.0, 0.0], [90.0, 0.0], [0.0, 60.0]])
 
@@ -148,13 +148,21 @@ def testThreePointsAlwaysRemain():
     assert len(shape.getOutlineAt(0)) == 5
 
 
-@pytest.mark.parametrize("kind, size", [("bezier", 6), ("bspline", 2)])
-def testMovingChangesThePointsOfAllTheKeys(kind, size):
+@pytest.mark.parametrize("size", [6, 2])  # A bezier shape, and a B-spline.
+def testMovingPointsKeepsTheirTangents(size):
     points = np.arange(3.0 * size).reshape(3, size)
-    shape = Shape("a", Curve({1: Key(points, LINEAR), 9: Key(points * 2)}), kind=kind)
-    moved = shape.moved(10, 20).path.keys
-    assert [moved[1].interpolation, moved[9].interpolation] == [LINEAR, SMOOTH]
-    for frame, before in ((1, points), (9, points * 2)):
-        assert (moved[frame].values[:, :2] == before[:, :2] + [10, 20]).all()
-        assert (moved[frame].values[:, 2:] == before[:, 2:]).all()  # The tangents.
-        assert (shape.path.keys[frame].values == before).all()
+    moved = movePoints(points, 10, 20)
+    assert (moved[:, :2] == points[:, :2] + [10, 20]).all()
+    assert (moved[:, 2:] == points[:, 2:]).all()
+    assert points[0, 0] == 0
+
+
+def testKeysAreSetInACopy():
+    shape = makeShape()
+    points = shape.getOutlineAt(5) + 1
+    keyed = shape.copyWithKey(5, points).copyWithKey(10, points)
+    assert [keyed.path.keys[frame].interpolation for frame in (0, 5, 10)] == [
+        LINEAR, SMOOTH, LINEAR]
+    assert (keyed.getOutlineAt(5) == points).all() and (keyed.getOutlineAt(10) == points).all()
+    assert list(shape.path.keys) == [0, 10]
+    assert shape.getOutlineAt(10)[0, 0] == 100

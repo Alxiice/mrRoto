@@ -504,7 +504,8 @@ def testDraggingAShapeMovesIt(editor):
     assert before.getOutlineAt(1003)[0, :2].tolist() == [40, 10]  # Moved when it is released.
     editor.release(25, 22)
     moved = shapes.data.shapes[0]
-    assert list(moved.path.keys) == [1]  # No new key.
+    assert list(moved.path.keys) == [1, 1003]
+    assert moved.getOutlineAt(1)[0, :2].tolist() == [40, 10]
     assert moved.getOutlineAt(1003)[0, :2] == pytest.approx([20, 12], abs=0.1)
     editor.press(Qt.Key_Z, Qt.ControlModifier)
     assert shapes.data.shapes[0] is before

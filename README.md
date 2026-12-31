@@ -6,8 +6,8 @@ Automatic masks are rarely perfect: an arm is missing for a few frames, or a lam
 mistake. mrRoto lets you fix these frames with animated shapes, or draw a mask from scratch. The
 result is a folder of masks that the other nodes read like any other.
 
-**Status:** in development. The editor draws rectangles and ellipses, which cannot be
-animated yet.
+**Status:** in development. The editor draws rectangles and ellipses, and animates them with
+keys.
 
 ## Installation
 
@@ -31,7 +31,9 @@ mrRoto needs Meshroom with AliceVision, Python 3.10 to 3.12, and [uv](https://do
 2. Click **Edit Shapes** to open the editor.
 3. Click **New Shape** and drag on the image. The shape adds to the mask, or subtracts from it, on
    all the frames or on a range.
-4. Click **Save** to put the shapes in the node.
+4. To animate the shape, go to another frame and move it. Each move sets a key at the current
+   frame, and the shape follows its keys on the other frames.
+5. Click **Save** to put the shapes in the node.
 
 If the node is deleted or its inputs change while the editor is open, the editor is blocked.
 Undo the change to continue, or close the editor and open it again.
@@ -47,7 +49,7 @@ Undo the change to continue, or close the editor and open it again.
 | Fit the image | F, or click the zoom level |
 | Image with its mask, mask only, incoming mask only, image only | 1, 2, 3, 4 |
 | Select a shape | Q, then click it on the image or in the list |
-| Move the selected shape | Q, then drag it. Esc cancels |
+| Move the selected shape at the current frame | Q, then drag it. Esc cancels |
 | Draw a rectangle, an ellipse | R, E, then drag. Esc cancels |
 | Hide or show the outlines | H |
 | Undo, redo | Ctrl+Z, Ctrl+Shift+Z |

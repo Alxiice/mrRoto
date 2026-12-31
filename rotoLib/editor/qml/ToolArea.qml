@@ -59,7 +59,7 @@ MouseArea {
         if (action === "click") {
             shapes.selectAt(start, frame)
         } else if (action === "move") {
-            shapes.moveSelected(offset)
+            shapes.moveSelected(offset, frame)
         } else if (action === "draw" && box.width >= 1 && box.height >= 1) {
             // A simple click draws nothing, and the tool stays active.
             shapes.addShape(tool, box, frame)
