@@ -18,6 +18,8 @@ Pane {
 
     /// Settings of the selected shape, or null.
     readonly property var shape: shapes.items[shapes.selected] ?? null
+    /// Its key at the current frame, or null.
+    readonly property var key: shapes.keys.find(key => key.frame === frame) ?? null
 
     Shortcut {
         sequence: "I"
@@ -253,6 +255,37 @@ Pane {
                 onToggled: root.shapes.setAllFrames(checked)
                 Layout.column: 1
                 Layout.row: 3
+            }
+
+            Label {
+                text: "Key"
+                Layout.row: 4
+            }
+
+            BarGroup {
+                objectName: "interpolationGroup"
+                enabled: root.key !== null
+                Layout.column: 1
+                Layout.row: 4
+
+                Repeater {
+                    model: [
+                        { mode: "constant", description: "Constant: stay until the next key" },
+                        { mode: "linear", description: "Linear: straight to the keys around" },
+                        { mode: "smooth", description: "Smooth: follow the keys around" },
+                        { mode: "bezier", description: "Bezier: like Smooth, until the curve "
+                                                       + "view can edit its handles" }
+                    ]
+
+                    BarButton {
+                        required property var modelData
+
+                        icon.source: `icons/${modelData.mode}.svg`
+                        description: modelData.description
+                        highlighted: root.key?.interpolation === modelData.mode
+                        onClicked: root.shapes.setInterpolation(root.frame, modelData.mode)
+                    }
+                }
             }
         }
     }

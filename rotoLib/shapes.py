@@ -46,14 +46,32 @@ class Shape:
         points = self.path.getValueAt(frame)
         return bsplineToBezier(points) if self.kind == "bspline" else points
 
-    def copyWithKey(self, frame: int, points: np.ndarray) -> "Shape":
-        """Return a copy with these points at a frame. A key already there keeps its mode."""
-        key = replace(self.path.keys.get(frame, Key(points)), values=points)
-        return replace(self, path=Curve({**self.path.keys, frame: key}))
+    def copyAndSetKey(self, frame: int, points: np.ndarray) -> "Shape":
+        """Return a copy of the shape that has these points at this frame.
 
-    def copyWithoutKey(self, frame: int) -> "Shape":
-        """Return a copy without the key of a frame. It must have another key."""
-        keys = {other: key for other, key in self.path.keys.items() if other != frame}
+        This adds a key at the frame. If there is already one, only its points change, and it
+        keeps its interpolation.
+        """
+        keys: dict[int, Key] = dict(self.path.keys)
+        if frame in keys:
+            keys[frame] = replace(keys[frame], values=points)
+        else:
+            keys[frame] = Key(points)
+        return replace(self, path=Curve(keys))
+
+    def copyAndDeleteKey(self, frame: int) -> "Shape":
+        """Return a copy of the shape, where the key at this frame is deleted.
+
+        The shape must have another key, as a shape without keys has no points.
+        """
+        keys: dict[int, Key] = dict(self.path.keys)
+        del keys[frame]
+        return replace(self, path=Curve(keys))
+
+    def copyAndSetInterpolation(self, frame: int, interpolation: str) -> "Shape":
+        """Return a copy of the shape, where the key at this frame has another interpolation."""
+        keys: dict[int, Key] = dict(self.path.keys)
+        keys[frame] = replace(keys[frame], interpolation=interpolation)
         return replace(self, path=Curve(keys))
 
     def addPoint(self, index: int, position: float) -> None:

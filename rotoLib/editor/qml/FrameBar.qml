@@ -11,7 +11,7 @@ Bar {
     required property var backend
 
     property bool playing: false
-    readonly property var keyFrames: backend.shapes.keyFrames
+    readonly property var keyFrames: backend.shapes.keys.map(key => key.frame)
     readonly property bool onKey: keyFrames.includes(backend.frame)
 
     /// Show a frame that the user has chosen, which stops the playback.
