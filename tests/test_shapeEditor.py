@@ -140,7 +140,7 @@ def testNewShapeIsOnTopAndSelected(shapes):
     assert shapes.selected == 5
     added = shapes.data.shapes[3]
     assert (added.operation, added.range, list(added.path.keys)) == ("add", None, [15])
-    assert added.outlineAt(15)[:, :2].tolist() == [[5, 6], [25, 6], [25, 16], [5, 16]]
+    assert added.getOutlineAt(15)[:, :2].tolist() == [[5, 6], [25, 6], [25, 16], [5, 16]]
 
 
 def testDeletedNameIsFreeAgain(shapes):
@@ -170,20 +170,20 @@ def testClickSelectsTheShapeOnTop(shapes):
 def testMovingIsUndone(shapes):
     before = shapes.data
     a, _, c = before.shapes
-    shapes.moveSelected(QPointF(10, 5))
+    shapes.moveSelected(QPointF(10, 5), 20)
     assert (shapes.data.shapes[0], shapes.data.shapes[2]) == (a, c)
-    assert shapes.data.shapes[1].outlineAt(20)[0, :2].tolist() == [10, 5]
+    assert shapes.data.shapes[1].getOutlineAt(20)[0, :2].tolist() == [10, 5]
     shapes.undo()
     assert shapes.data is before
-    assert before.shapes[1].outlineAt(20)[0, :2].tolist() == [0, 0]
+    assert before.shapes[1].getOutlineAt(20)[0, :2].tolist() == [0, 0]
 
 
 def testPreviewIsTheOutlineAfterTheMove(shapes):
     before = shapes.data
     preview = shapes.previewMove(QPointF(3, 4), 15)
     assert shapes.data is before
-    shapes.moveSelected(QPointF(3, 4))
-    assert preview == outlineToSvg(shapes.data.shapes[1].outlineAt(15))
+    shapes.moveSelected(QPointF(3, 4), 15)
+    assert preview == outlineToSvg(shapes.data.shapes[1].getOutlineAt(15))
 
 
 def testSelectedShapeIsFoundBelowTheOthers(shapes):
@@ -191,3 +191,32 @@ def testSelectedShapeIsFoundBelowTheOthers(shapes):
     assert not shapes.isSelectedUnder(QPointF(30, 30), 15)
     shapes.setEnabled(1, False)
     assert not shapes.isSelectedUnder(QPointF(5, 5), 15)
+
+
+def testMovingSetsAKeyAtTheFrame(shapes):
+    def corner(frame):
+        return shapes.data.shapes[1].getOutlineAt(frame)[0, 0]
+
+    assert shapes.keyFrames == [1]
+    shapes.moveSelected(QPointF(20, 0), 21)
+    assert shapes.keyFrames == [1, 21]
+    assert [corner(1), corner(11), corner(21)] == pytest.approx([0, 10, 20])
+    shapes.moveSelected(QPointF(5, 0), 21)
+    assert (shapes.keyFrames, corner(21)) == ([1, 21], 25)
+    shapes.select(-1)
+    assert shapes.keyFrames == []
+
+
+def testKeyIsSetAndDeleted(shapes):
+    shapes.moveSelected(QPointF(20, 0), 21)
+    shapes.toggleKey(11)
+    assert shapes.keyFrames == [1, 11, 21]
+    assert shapes.data.shapes[1].getOutlineAt(11)[0, 0] == pytest.approx(10)
+    shapes.toggleKey(21)
+    shapes.toggleKey(1)
+    before = shapes.data
+    shapes.toggleKey(11)  # The only one left.
+    shapes.select(-1)
+    shapes.toggleKey(15)
+    assert shapes.data is before
+    assert list(before.shapes[1].path.keys) == [11]

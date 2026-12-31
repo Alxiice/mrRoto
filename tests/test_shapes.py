@@ -5,7 +5,7 @@ import numpy as np
 import pytest
 
 from rotoLib.curves import BEZIER, LINEAR, SMOOTH, Curve, Handle, Key
-from rotoLib.shapes import RotoData, Shape, bsplineToBezier, fromJson, toJson
+from rotoLib.shapes import RotoData, Shape, bsplineToBezier, fromJson, movePoints, toJson
 
 TRIANGLE = np.array([[0.0, 0.0], [90.0, 0.0], [0.0, 60.0]])
 
@@ -87,7 +87,7 @@ def testRangeAndCheckboxDecideTheActiveFrames():
 
 
 def testOutlineFollowsTheKeys():
-    assert makeShape().outlineAt(5)[:, :2] == pytest.approx(TRIANGLE + [50, 0])
+    assert makeShape().getOutlineAt(5)[:, :2] == pytest.approx(TRIANGLE + [50, 0])
 
 
 def testBsplineIsDrawnExactlyByItsBezier():
@@ -119,7 +119,7 @@ def testAddingAPointKeepsTheOutlineAtEveryFrame(index):
     split.addPoint(index, 0.3)
     positions = np.linspace(0, 1, 6)
     for frame in (0, 4, 10, 13, 20):
-        before, after = original.outlineAt(frame), split.outlineAt(frame)
+        before, after = original.getOutlineAt(frame), split.getOutlineAt(frame)
         assert len(after) == 6
         assert drawSide(after, index, positions) == pytest.approx(
             drawSide(before, index, 0.3 * positions))
@@ -138,23 +138,32 @@ def testDeletingPointsChangesAllTheKeys():
     original, shape = makeCurvedShape(), makeCurvedShape()
     shape.deletePoints([1, 3])
     for frame in (0, 4, 10, 13, 20):
-        assert shape.outlineAt(frame) == pytest.approx(original.outlineAt(frame)[[0, 2, 4]])
+        assert shape.getOutlineAt(frame) == pytest.approx(original.getOutlineAt(frame)[[0, 2, 4]])
 
 
 def testThreePointsAlwaysRemain():
     shape = makeCurvedShape()
     with pytest.raises(ValueError, match="at least 3 points"):
         shape.deletePoints([0, 1, 2])
-    assert len(shape.outlineAt(0)) == 5
+    assert len(shape.getOutlineAt(0)) == 5
 
 
-@pytest.mark.parametrize("kind, size", [("bezier", 6), ("bspline", 2)])
-def testMovingChangesThePointsOfAllTheKeys(kind, size):
+@pytest.mark.parametrize("size", [6, 2])  # A bezier shape, and a B-spline.
+def testMovingPointsKeepsTheirTangents(size):
     points = np.arange(3.0 * size).reshape(3, size)
-    shape = Shape("a", Curve({1: Key(points, LINEAR), 9: Key(points * 2)}), kind=kind)
-    moved = shape.moved(10, 20).path.keys
-    assert [moved[1].interpolation, moved[9].interpolation] == [LINEAR, SMOOTH]
-    for frame, before in ((1, points), (9, points * 2)):
-        assert (moved[frame].values[:, :2] == before[:, :2] + [10, 20]).all()
-        assert (moved[frame].values[:, 2:] == before[:, 2:]).all()  # The tangents.
-        assert (shape.path.keys[frame].values == before).all()
+    moved = movePoints(points, 10, 20)
+    assert (moved[:, :2] == points[:, :2] + [10, 20]).all()
+    assert (moved[:, 2:] == points[:, 2:]).all()
+    assert points[0, 0] == 0
+
+
+def testKeysAreSetAndDeletedInACopy():
+    shape = makeShape()
+    points = shape.getOutlineAt(5) + 1
+    keyed = shape.copyWithKey(5, points).copyWithKey(10, points)
+    assert [keyed.path.keys[frame].interpolation for frame in (0, 5, 10)] == [
+        LINEAR, SMOOTH, LINEAR]
+    assert (keyed.getOutlineAt(5) == points).all() and (keyed.getOutlineAt(10) == points).all()
+    assert list(keyed.copyWithoutKey(5).path.keys) == [0, 10]
+    assert list(shape.path.keys) == [0, 10]
+    assert shape.getOutlineAt(10)[0, 0] == 100

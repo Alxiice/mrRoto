@@ -451,7 +451,7 @@ def testDrawingARectangle(editor):
     assert editor.colors()[1] == (255, 255, 255)
     shape, = editor.backend.shapes.data.shapes
     assert (shape.name, list(shape.path.keys)) == ("Rectangle 1", [1002])
-    corners = shape.outlineAt(1002)[:, :2]
+    corners = shape.getOutlineAt(1002)[:, :2]
     assert corners.min(axis=0) == pytest.approx([40.5, 10.5], abs=0.1)
     assert corners.max(axis=0) == pytest.approx([60.5, 40.5], abs=0.1)
     # The Select tool is back.
@@ -501,13 +501,43 @@ def testDraggingAShapeMovesIt(editor):
     editor.press(Qt.Key_2)
     editor.drag((45, 20), (30, 20), (25, 22))
     before = shapes.data.shapes[0]
-    assert before.outlineAt(1003)[0, :2].tolist() == [40, 10]  # Moved when it is released.
+    assert before.getOutlineAt(1003)[0, :2].tolist() == [40, 10]  # Moved when it is released.
     editor.release(25, 22)
     moved = shapes.data.shapes[0]
-    assert list(moved.path.keys) == [1]  # No new key.
-    assert moved.outlineAt(1003)[0, :2] == pytest.approx([20, 12], abs=0.1)
+    assert list(moved.path.keys) == [1, 1003]
+    assert moved.getOutlineAt(1)[0, :2].tolist() == [40, 10]
+    assert moved.getOutlineAt(1003)[0, :2] == pytest.approx([20, 12], abs=0.1)
     editor.press(Qt.Key_Z, Qt.ControlModifier)
     assert shapes.data.shapes[0] is before
+
+
+def testKeysOnTheTimeline(editor):
+    shapes, bar = editor.backend.shapes, editor.find("bar")
+
+    def diamonds():
+        """Return the frames that have a diamond."""
+        screen = editor.window.grabWindow()
+        colors = {frame: screen.pixelColor(editor.toWindow(bar, (frame - 1001) * bar.width() / 10
+                                                           + 3, 10)) for frame in range(1001, 1012)}
+        return [frame for frame, color in colors.items() if color.blue() - color.red() > 80]
+
+    editor.setShapes(makeBox(40, 10, 50, 40))
+    shapes.select(0)
+    assert diamonds() == []  # Its key is before the first image.
+    for key in (Qt.Key_K, Qt.Key_Right, Qt.Key_Right, Qt.Key_K):
+        editor.press(key)
+    shapes.toggleKey(1009)  # Without an image.
+    assert diamonds() == [1001, 1003, 1009]
+    shown = []
+    for key in (Qt.Key_Right, Qt.Key_Left, Qt.Key_Left, Qt.Key_Right):
+        editor.press(key, Qt.ControlModifier)
+        shown.append(editor.backend.frame)
+    assert shown == [1003, 1001, 1001, 1003]
+    editor.press(Qt.Key_K)
+    assert diamonds() == [1001, 1009]
+    shapes.select(-1)
+    assert diamonds() == []
+    assert not editor.find("keyButton").property("enabled")
 
 
 def testDraggingMovesTheSelectedShapeBelowAnother(editor):
@@ -518,7 +548,7 @@ def testDraggingMovesTheSelectedShapeBelowAnother(editor):
     editor.drag((20, 20), (30, 25))
     editor.release(30, 25)
     assert shapes.data.shapes[1] is top
-    assert shapes.data.shapes[0].outlineAt(1001)[0, :2] == pytest.approx([20, 15], abs=0.1)
+    assert shapes.data.shapes[0].getOutlineAt(1001)[0, :2] == pytest.approx([20, 15], abs=0.1)
     editor.click(editor.content, 25, 25)  # Without moving, it selects the top one.
     assert shapes.selected == 1
 

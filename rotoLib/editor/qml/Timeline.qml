@@ -4,7 +4,8 @@ import QtQuick
 import QtQuick.Controls
 
 /**
- * Timeline of the frames that have an image. Click or drag to choose one.
+ * Timeline of the frames that have an image, with a diamond on each key of the selected shape.
+ * Click or drag to choose a frame.
  */
 
 Item {
@@ -12,6 +13,7 @@ Item {
 
     required property var frames
     required property int frame
+    property var keyFrames: []
 
     readonly property int firstFrame: frames[0]
     readonly property int lastFrame: frames[frames.length - 1]
@@ -70,6 +72,23 @@ Item {
                     height: 5
                     color: parent.color
                 }
+            }
+        }
+
+        Repeater {
+            // The sequence may have changed since the keys were set.
+            model: root.keyFrames.filter(key => key >= root.firstFrame && key <= root.lastFrame)
+
+            Rectangle {
+                required property int modelData
+
+                x: root.toX(modelData) - width / 2
+                y: (parent.height - height) / 2
+                width: 9
+                height: 9
+                rotation: 45
+                antialiasing: true
+                color: Colors.key
             }
         }
 
