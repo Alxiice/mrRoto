@@ -590,6 +590,28 @@ def testShapeListScrollsToTheSelectedShape(editor):
         assert 0 <= top <= shapeList.height() - row.height()
 
 
+def testSelectedShapeStaysVisibleWhenItsSettingsOpen(editor):
+    editor.setShapes(*[makeBox(0, 0, 10, 10) for _ in range(40)])
+    shapeList = editor.find("shapeList")
+
+    def isSelectedVisible():
+        editor.window.grabWindow()  # Places the rows.
+        row = shapeList.property("currentItem")
+        top = row.mapToItem(shapeList, QPointF(0, 0)).y()
+        return 0 <= top <= shapeList.height() - row.height()
+
+    editor.window.grabWindow()
+    editor.click(shapeList, 100, shapeList.height() - 16)
+    assert editor.backend.shapes.selected == 0
+    assert isSelectedVisible()
+    editor.backend.shapes.select(39)
+    editor.press(Qt.Key_Delete)
+    editor.window.grabWindow()
+    editor.press(Qt.Key_Z, Qt.ControlModifier)
+    assert editor.backend.shapes.selected == 39
+    assert isSelectedVisible()
+
+
 def testShapeListStaysInPlaceWhenAShapeIsRemoved(editor):
     shapes = editor.backend.shapes
     editor.setShapes(*[makeBox(0, 0, 10, 10) for _ in range(40)])
