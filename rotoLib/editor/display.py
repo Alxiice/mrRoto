@@ -38,7 +38,7 @@ def imageToScreen(pixels: np.ndarray, gain: float = 1, gamma: float = 1) -> QIma
     """
     table = _linearToSrgb(_STEPS ** (1 / gamma))
 
-    def convert(rows):
+    def convert(rows: np.ndarray) -> np.ndarray:
         # The first line makes a copy. The next ones reuse it, as new arrays take time.
         values = rows * np.float32(gain)
         np.clip(values, 0, 1, out=values)

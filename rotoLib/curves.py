@@ -1,7 +1,10 @@
 """Animated values: keys, and what happens between them."""
 from dataclasses import dataclass, field
+from typing import Any, TypeVar
 
 import numpy as np
+
+Value = TypeVar("Value", float, np.ndarray)  # One number, or an array of them.
 
 CONSTANT = "constant"  # Hold the value until the next key.
 LINEAR = "linear"      # Aim straight at the keys on each side.
@@ -75,7 +78,7 @@ class Curve:
         return (self.keys[second].values - self.keys[first].values) / (second - first)
 
 
-def _computeBezier(position, a, b, c, d):
+def _computeBezier(position: Any, a: Value, b: Value, c: Value, d: Value) -> Value:
     """Return the point of a cubic bezier, at a position from 0 to 1."""
     rest = 1 - position
     return (rest ** 3 * a + 3 * rest ** 2 * position * b

@@ -2,8 +2,12 @@
 from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import numpy as np
+
+if TYPE_CHECKING:  # Only for the type hints. The functions that use it import it.
+    import OpenImageIO as oiio
 
 MASK_EXTENSIONS: tuple[str, ...] = (".exr", ".png", ".jpg")
 NO_FRAME = 0xFFFFFFFF  # AliceVision's frame number for an image that has none.
@@ -29,7 +33,7 @@ def loadViews(sfmDataPath: str | Path) -> list[View]:
     if not sfmDataIO.load(data, str(sfmDataPath), sfmDataIO.VIEWS):
         raise ValueError(f"Cannot read the SfMData '{sfmDataPath}'.")
 
-    views = []
+    views: list[View] = []
     for viewId, view in data.getViews().items():
         image = view.getImage()
         views.append(View(viewId, view.getFrameId(), Path(image.getImagePath()),
@@ -74,7 +78,7 @@ def findMask(folder: str | Path, view: View) -> Path | None:
     return None
 
 
-def openImage(path: str | Path, view: View):
+def openImage(path: str | Path, view: View) -> "oiio.ImageBuf":
     """Return the image file of a view, or its mask file, if it has the size of the view."""
     import OpenImageIO as oiio
     image = oiio.ImageBuf(str(path))

@@ -2,6 +2,7 @@
 import json
 from collections.abc import Callable, Collection
 from dataclasses import dataclass, field, replace
+from typing import Any
 
 import numpy as np
 
@@ -156,7 +157,7 @@ def toJson(data: RotoData) -> str:
     """
     if data == RotoData():
         return ""
-    content = {
+    content: dict[str, Any] = {
         "version": JSON_VERSION,
         "useIncomingMask": data.useIncomingMask,
         "shapes": [_writeShape(shape) for shape in data.shapes],
@@ -172,7 +173,7 @@ def fromJson(text: str) -> RotoData:
     if not text.strip():
         return RotoData()
     try:
-        content = json.loads(text)
+        content: dict[str, Any] = json.loads(text)
         version = content["version"]
         if version != JSON_VERSION:
             raise ValueError(f"version {version} is not supported by this version of mrRoto")
@@ -184,7 +185,7 @@ def fromJson(text: str) -> RotoData:
         raise ValueError(f"Invalid shapes: {error}.") from error
 
 
-def _writeShape(shape: Shape) -> dict:
+def _writeShape(shape: Shape) -> dict[str, Any]:
     """Return a shape as JSON content."""
     return {
         "name": shape.name,
@@ -197,7 +198,7 @@ def _writeShape(shape: Shape) -> dict:
     }
 
 
-def _readShape(content: dict) -> Shape:
+def _readShape(content: dict[str, Any]) -> Shape:
     """Return the shape of a JSON content."""
     kind = _readChoice(content["kind"], POINT_SIZES)
     frameRange = content["range"]
@@ -218,14 +219,15 @@ def _readShape(content: dict) -> Shape:
     return shape
 
 
-def _writeCurve(curve: Curve) -> dict:
+def _writeCurve(curve: Curve) -> dict[str, Any]:
     """Return a curve as JSON content, in the order of the frames."""
     return {str(frame): _writeKey(key) for frame, key in sorted(curve.keys.items())}
 
 
-def _writeKey(key: Key) -> dict:
+def _writeKey(key: Key) -> dict[str, Any]:
     """Return a key as JSON content. Only bezier keys have handles."""
-    content = {"interpolation": key.interpolation, "values": _writeArray(key.values)}
+    content: dict[str, Any] = {"interpolation": key.interpolation,
+                               "values": _writeArray(key.values)}
     if key.interpolation == BEZIER:
         for side, handle in (("in", key.handleIn), ("out", key.handleOut)):
             if handle:
@@ -234,7 +236,7 @@ def _writeKey(key: Key) -> dict:
     return content
 
 
-def _readCurve(content: dict, pointSize: int) -> Curve:
+def _readCurve(content: dict[str, Any], pointSize: int) -> Curve:
     """Return the curve of a JSON content. All its keys must have the same number of values."""
     if not content:
         raise ValueError("a curve needs at least one key")
@@ -243,7 +245,7 @@ def _readCurve(content: dict, pointSize: int) -> Curve:
     return Curve({int(frame): _readKey(key, shape) for frame, key in content.items()})
 
 
-def _readKey(content: dict, shape: tuple[int, int]) -> Key:
+def _readKey(content: dict[str, Any], shape: tuple[int, int]) -> Key:
     """Return the key of a JSON content."""
     handles = [Handle(float(content[side]["length"]), _readArray(content[side]["slopes"], shape))
                if side in content else None for side in ("in", "out")]
@@ -251,12 +253,12 @@ def _readKey(content: dict, shape: tuple[int, int]) -> Key:
     return Key(_readArray(content["values"], shape), interpolation, *handles)
 
 
-def _writeArray(values: np.ndarray) -> list:
+def _writeArray(values: np.ndarray) -> list[list[float]]:
     """Return an array as lists. Four decimals are far below what can be seen."""
     return np.round(values, 4).tolist()
 
 
-def _readArray(content: list, shape: tuple[int, int]) -> np.ndarray:
+def _readArray(content: list[list[float]], shape: tuple[int, int]) -> np.ndarray:
     """Return the array of a JSON content, if it has the expected shape."""
     values = np.array(content, dtype=float)
     if values.shape != shape or not np.isfinite(values).all():

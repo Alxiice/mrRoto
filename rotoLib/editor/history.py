@@ -9,7 +9,7 @@ class History:
     changes and the same other shapes. So each state only takes the memory of one shape.
     """
 
-    def __init__(self, data: RotoData):
+    def __init__(self, data: RotoData) -> None:
         self._states: list[RotoData] = [data]
         self._index: int = 0  # Of the current state.
 

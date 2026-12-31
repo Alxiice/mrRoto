@@ -24,7 +24,7 @@ class ShapeEditor(QObject):
     dataChanged = Signal()
     selectionChanged = Signal()
 
-    def __init__(self, data: RotoData, frames: list[int]):
+    def __init__(self, data: RotoData, frames: list[int]) -> None:
         super().__init__()
         self._history: History = History(data)
         self._sequenceRange: tuple[int, int] = (min(frames), max(frames))
@@ -199,7 +199,7 @@ class ShapeEditor(QObject):
         self.dataChanged.emit()
         self.selectionChanged.emit()
 
-    def _describeShapes(self) -> list[dict]:
+    def _describeShapes(self) -> list[dict[str, Any]]:
         """Return what the list and the settings show, for each shape."""
         return [{"name": shape.name, "operation": shape.operation, "enabled": shape.enabled,
                  "allFrames": shape.range is None,

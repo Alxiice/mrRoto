@@ -29,7 +29,7 @@ class Session(QObject):
     shown = Signal()
     blocked = Signal(str)  # With the reason, or an empty text when the editor is free again.
 
-    def __init__(self, path: str | Path):
+    def __init__(self, path: str | Path) -> None:
         super().__init__()
         self.path: Path = Path(path)
         content: dict[str, Any] = json.loads(self.path.read_text("utf-8"))

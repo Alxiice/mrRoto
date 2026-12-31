@@ -1,4 +1,6 @@
 """Data and actions of the editor. The interface is in the qml folder."""
+from typing import Any
+
 import numpy as np
 from PySide6.QtCore import Property, QObject, QSize, Signal, Slot
 from PySide6.QtGui import QImage
@@ -21,7 +23,7 @@ class ImageProvider(QQuickImageProvider):
     again only when its address changes.
     """
 
-    def __init__(self):
+    def __init__(self) -> None:
         super().__init__(QQuickImageProvider.Image)
         self.image: np.ndarray | None = None  # None if it cannot be read.
         # The backend sets both masks before the window opens.
@@ -47,7 +49,7 @@ class Backend(QObject):
     saveStatusChanged = Signal()
     blockReasonChanged = Signal()
 
-    def __init__(self, session: Session, views: list[View]):
+    def __init__(self, session: Session, views: list[View]) -> None:
         super().__init__()
         self.imageProvider: ImageProvider = ImageProvider()
         self._session: Session = session
@@ -76,8 +78,10 @@ class Backend(QObject):
         view = self._views[frame]
         folder = self._session.masksFolder
         maskPath = findMask(folder, view) if folder else None
-        problems = ["No mask for this image: it starts black."] if folder and not maskPath else []
-        image = None
+        problems: list[str] = []
+        if folder and not maskPath:
+            problems.append("No mask for this image: it starts black.")
+        image: np.ndarray | None = None
         incoming = np.zeros((view.height, view.width), np.float32)
         try:
             image = readImage(view)
@@ -153,7 +157,7 @@ class Backend(QObject):
         self._blockReason = reason
         self.blockReasonChanged.emit()
 
-    def _drawOutlines(self) -> list[dict]:
+    def _drawOutlines(self) -> list[dict[str, Any]]:
         """Return the outlines of the shapes that change the current mask."""
         return [{"path": outlineToSvg(shape.getOutlineAt(self._frame)),
                  "operation": shape.operation, "selected": index == self._shapes.selected}
