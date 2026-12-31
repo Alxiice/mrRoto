@@ -10,7 +10,7 @@ import os
 from hashlib import sha256
 from pathlib import Path
 
-from PySide6.QtCore import QStandardPaths
+from PySide6.QtCore import QLockFile, QStandardPaths
 
 
 def findHistoryPath(nodeName: str, scene: str, sfmData: str) -> Path:
@@ -25,13 +25,22 @@ def findHistoryPath(nodeName: str, scene: str, sfmData: str) -> Path:
 
 
 class HistoryFile:
-    """The lines of the file. The texts must be JSON, which has no tabs and no line breaks."""
+    """The lines of the file. The texts must be JSON, which has no tabs and no line breaks.
+
+    Only one editor can use the file at a time, as each line depends on the previous ones.
+    """
 
     def __init__(self, path: Path) -> None:
         self._path: Path = path
+        self._lock: QLockFile = QLockFile(f"{path}.lock")  # Released with this object.
+        self._lock.setStaleLockTime(0)  # Never too old. The lock of a crashed editor is ignored.
 
     def read(self) -> list[tuple[int, str, str]]:
-        """Return the number of states before each state, its name and its text."""
+        """Lock the file. Return the number of states before each state, its name and its text."""
+        self._path.parent.mkdir(parents=True, exist_ok=True)
+        if not self._lock.tryLock(0):
+            raise OSError("Another editor uses it, or the folder cannot be written. If no other "
+                          f"editor is open, delete {self._path}.lock.")
         if not self._path.exists():
             return []
         content = self._path.read_bytes()
@@ -46,7 +55,6 @@ class HistoryFile:
 
     def add(self, kept: int, name: str, text: str) -> None:
         """Write a state that comes after the first ones, and replaces the next ones."""
-        self._path.parent.mkdir(parents=True, exist_ok=True)
         with self._path.open("ab") as file:
             file.write(f"{kept}\t{json.dumps(name)}\t{text}\n".encode("ascii"))
             file.flush()

@@ -1,7 +1,10 @@
 """Tests of the undo history, in memory and in its file."""
 # Simple texts replace the RotoData in the first tests.
 # pyright: reportArgumentType=false
+import subprocess
+import sys
 from dataclasses import replace
+from pathlib import Path
 
 import pytest
 
@@ -106,6 +109,7 @@ def testUndoneStatesAreAlsoReplacedInTheFile(path):
     history.undo()
     history.undo()
     history.add(states[3], "Change")
+    del history  # Closes the file.
     assert listStates(History(readBack(states[3]), path)) == [toJson(states[0]),
                                                               toJson(states[3])]
 
@@ -123,6 +127,7 @@ def testLineCutByACrashIsIgnored(path):
     history = History(readBack(states[2]), path)
     assert not history.canRedo and not history.problem
     history.add(states[3], "Change")
+    del history  # Closes the file.
     assert listStates(History(readBack(states[3]), path)) == [toJson(state) for state in states]
 
 
@@ -139,6 +144,29 @@ def testDamagedFileIsLeftAsItIs(path, line):
     history.undo()
     assert toJson(history.data) == toJson(states[1])
     assert path.read_bytes() == before
+
+
+def testOnlyOneEditorUsesTheFile(path):
+    states = makeStates()
+    first = writeStates(path, states[:2])
+    second = History(states[0], path)
+    assert "Another editor" in second.problem and f"{path}.lock" in second.problem
+    second.add(states[3], "Change")  # In memory only.
+    first.add(states[2], "Change")
+    del first
+    third = History(readBack(states[2]), path)
+    assert not third.problem
+    assert listStates(third) == [toJson(state) for state in states[:3]]
+
+
+def testLockOfACrashedEditorIsIgnored(path):
+    code = ("import os, sys; from pathlib import Path; from rotoLib.shapes import RotoData;"
+            "from rotoLib.editor.history import History;"
+            "history = History(RotoData(), Path(sys.argv[1])); os._exit(1)")
+    subprocess.run([sys.executable, "-c", code, str(path)], cwd=Path(__file__).parents[1])
+    assert Path(f"{path}.lock").exists()
+    history = History(RotoData(), path)
+    assert not history.problem and history.data == RotoData()
 
 
 def testFileThatCannotBeWrittenIsReported(path):
