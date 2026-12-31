@@ -118,8 +118,8 @@ def makeCurvedShape():
 
 @pytest.mark.parametrize("index", [0, 2, 4])  # 4 is the side that closes the shape.
 def testAddingAPointKeepsTheOutlineAtEveryFrame(index):
-    original, split = makeCurvedShape(), makeCurvedShape()
-    split.addPoint(index, 0.3)
+    original = makeCurvedShape()
+    split = original.copyAndAddPoint(index, 0.3)
     positions = np.linspace(0, 1, 6)
     for frame in (0, 4, 10, 13, 20):
         before, after = original.getOutlineAt(frame), split.getOutlineAt(frame)
@@ -132,14 +132,14 @@ def testAddingAPointKeepsTheOutlineAtEveryFrame(index):
 
 def testAddingAPointToABspline():
     shape = Shape("spline", Curve({0: Key(TRIANGLE), 9: Key(TRIANGLE + 5)}), kind="bspline")
-    shape.addPoint(2, 0.5)  # Between the last point and the first one.
-    assert shape.path.keys[0].values[3] == pytest.approx([0, 30])
-    assert shape.path.keys[9].values[3] == pytest.approx([5, 35])
+    added = shape.copyAndAddPoint(2, 0.5)  # Between the last point and the first one.
+    assert added.path.keys[0].values[3] == pytest.approx([0, 30])
+    assert added.path.keys[9].values[3] == pytest.approx([5, 35])
 
 
 def testDeletingPointsChangesAllTheKeys():
-    original, shape = makeCurvedShape(), makeCurvedShape()
-    shape.deletePoints([1, 3])
+    original = makeCurvedShape()
+    shape = original.copyAndDeletePoints([1, 3])
     for frame in (0, 4, 10, 13, 20):
         assert shape.getOutlineAt(frame) == pytest.approx(original.getOutlineAt(frame)[[0, 2, 4]])
 
@@ -147,8 +147,7 @@ def testDeletingPointsChangesAllTheKeys():
 def testThreePointsAlwaysRemain():
     shape = makeCurvedShape()
     with pytest.raises(ValueError, match="at least 3 points"):
-        shape.deletePoints([0, 1, 2])
-    assert len(shape.getOutlineAt(0)) == 5
+        shape.copyAndDeletePoints([0, 1, 2])
 
 
 @pytest.mark.parametrize("size", [6, 2])  # A bezier shape, and a B-spline.

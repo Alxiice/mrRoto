@@ -74,32 +74,34 @@ class Shape:
         keys[frame] = replace(keys[frame], interpolation=interpolation)
         return replace(self, path=Curve(keys))
 
-    def addPoint(self, index: int, position: float) -> None:
-        """Add a point after another one, in all the keys.
+    def copyAndAddPoint(self, index: int, position: float) -> "Shape":
+        """Return a copy with a new point after another one, in all the keys.
 
         The position goes from 0, at the point of this index, to 1, at the next point.
         On a bezier shape, the outline does not change.
         """
         split = _splitBspline if self.kind == "bspline" else _splitBezier
-        self._changePoints(lambda points: split(points, index, position))
+        return self._changePoints(lambda points: split(points, index, position))
 
-    def deletePoints(self, indices: list[int]) -> None:
-        """Delete points in all the keys."""
+    def copyAndDeletePoints(self, indices: list[int]) -> "Shape":
+        """Return a copy without these points, in all the keys."""
         if self.pointCount - len(set(indices)) < MIN_POINTS:
             raise ValueError(f"a shape needs at least {MIN_POINTS} points")
-        self._changePoints(lambda points: np.delete(points, indices, axis=0))
+        return self._changePoints(lambda points: np.delete(points, indices, axis=0))
 
-    def _changePoints(self, change: Callable[[np.ndarray], np.ndarray]) -> None:
-        """Apply a change to the points of all the keys, and to the slopes of their handles.
+    def _changePoints(self, change: Callable[[np.ndarray], np.ndarray]) -> "Shape":
+        """Return a copy with a change of the points, in all the keys and their handles.
 
         The change must only mix and scale the points, without adding a constant. The same change
         then suits the slopes, and the frames between the keys follow.
         """
-        for key in self.path.keys.values():
-            key.values = change(key.values)
-            for handle in (key.handleIn, key.handleOut):
-                if handle:
-                    handle.slopes = change(handle.slopes)
+        def changeHandle(handle: Handle | None) -> Handle | None:
+            return handle and replace(handle, slopes=change(handle.slopes))
+
+        return replace(self, path=Curve({
+            frame: replace(key, values=change(key.values), handleIn=changeHandle(key.handleIn),
+                           handleOut=changeHandle(key.handleOut))
+            for frame, key in self.path.keys.items()}))
 
 
 @dataclass
