@@ -49,6 +49,16 @@ class Editor:
     def click(self, item, x, y):
         QTest.mouseClick(self.window, Qt.LeftButton, pos=self.toWindow(item, x, y))
 
+    def drag(self, *points):
+        """Drag the left button through points of the image, then return without releasing it."""
+        first, *others = [self.toWindow(self.content, x, y) for x, y in points]
+        QTest.mousePress(self.window, Qt.LeftButton, pos=first)
+        for position in others:
+            QTest.mouseMove(self.window, position)
+
+    def release(self, x, y):
+        QTest.mouseRelease(self.window, Qt.LeftButton, pos=self.toWindow(self.content, x, y))
+
     def enter(self, name, text):
         """Type a text in a box, then press Enter."""
         box = self.find(name)
@@ -405,6 +415,46 @@ def testSaveShowsTheAnswerOfMeshroom(editor, capsys):
     assert editor.backend.saveStatus == "Saved"
     editor.session.receive("refused: the node is computing")
     assert editor.backend.saveStatus == "Not saved: the node is computing"
+
+
+def testDrawingARectangle(editor):
+    editor.press(Qt.Key_2)
+    editor.press(Qt.Key_Right)
+    editor.press(Qt.Key_R)
+    editor.drag((60.5, 40.5), (50, 30), (40.5, 10.5))  # From the bottom right corner.
+    assert editor.colors()[1] == (0, 0, 0)  # Added when the button is released.
+    assert readPixel(editor)[:2] == ["40", "10"]
+    editor.release(40.5, 10.5)
+    assert editor.colors()[1] == (255, 255, 255)
+    shape, = editor.backend.shapes.data.shapes
+    assert (shape.name, list(shape.path.keys)) == ("Rectangle 1", [1002])
+    corners = shape.outlineAt(1002)[:, :2]
+    assert corners.min(axis=0) == pytest.approx([40.5, 10.5], abs=0.1)
+    assert corners.max(axis=0) == pytest.approx([60.5, 40.5], abs=0.1)
+    # The Select tool is back.
+    editor.drag((45, 20), (55, 30))
+    editor.release(55, 30)
+    assert len(editor.backend.shapes.data.shapes) == 1
+
+
+def testDrawingFromOutsideOfTheImage(editor):
+    editor.press(Qt.Key_R)
+    editor.drag((-2, 5), (66, 45))
+    editor.release(66, 45)
+    assert [shape.name for shape in editor.backend.shapes.data.shapes] == ["Rectangle 1"]
+
+
+def testDrawingIsCancelled(editor):
+    editor.press(Qt.Key_R)
+    editor.drag((10, 10), (20, 20))
+    editor.press(Qt.Key_Escape)
+    editor.release(20, 20)
+    editor.drag((10, 10))
+    editor.release(10, 10)  # Without moving.
+    editor.drag((10, 10), (20, 20))
+    editor.press(Qt.Key_R)  # Puts the tool away.
+    editor.release(20, 20)
+    assert editor.backend.shapes.data.shapes == []
 
 
 def testChangesAreUnsavedUntilMeshroomHasThem(editor):

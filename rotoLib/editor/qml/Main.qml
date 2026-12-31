@@ -11,6 +11,8 @@ ApplicationWindow {
 
     required property var backend
 
+    property string tool: "Select"
+
     title: `${backend.nodeLabel} - mrRoto`
     width: 1280
     height: 820
@@ -49,6 +51,8 @@ ApplicationWindow {
             mode: viewBar.mode
             gain: viewBar.gain
             gamma: viewBar.gamma
+            tool: root.tool
+            onDrawn: root.tool = "Select"
             Layout.fillWidth: true
             Layout.fillHeight: true
         }
@@ -58,6 +62,11 @@ ApplicationWindow {
             Layout.preferredWidth: 270
             Layout.fillHeight: true
         }
+    }
+
+    Shortcut {
+        sequence: "R"
+        onActivated: root.tool = root.tool === "Rectangle" ? "Select" : "Rectangle"
     }
 
     footer: FrameBar {
