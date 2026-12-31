@@ -205,8 +205,8 @@ def testPanelStaysOnTheRightOfTheImage(editor):
     for width in (1280, editor.window.minimumWidth()):
         editor.window.resize(width, 500)
         QTest.qWait(1)
-        assert (panel.x(), panel.width()) == (view.width(), 270)
-        assert view.width() + panel.width() == width
+        assert (panel.x(), panel.width()) == (view.x() + view.width(), 270)
+        assert panel.x() + panel.width() == width
 
 
 def testBarFitsInTheSmallestWindow(editor):
@@ -316,7 +316,7 @@ def testFrameBoxStopsThePlayback(editor):
 
 
 @pytest.mark.parametrize("name", ["bar", "GainSlider", "zoomButton", "shapePanel",
-                                  "emptyArea"])
+                                  "emptyArea", "toolPanel"])
 def testClickingOutsideABoxFreesTheKeyboard(editor, name):
     editor.backend.showFrame(1002)
     box, item = editor.find("frameBox"), editor.find(name)
@@ -460,32 +460,38 @@ def testDrawingARectangle(editor):
     assert len(editor.backend.shapes.data.shapes) == 1
 
 
-def testDrawingFromOutsideOfTheImage(editor):
-    editor.press(Qt.Key_R)
-    editor.drag((-2, 5), (66, 45))
+def testDrawingAnEllipseFromTheMenu(editor):
+    editor.click(editor.find("newShapeButton"), 10, 10)
+    QTest.qWait(300)  # The menu opens with an animation.
+    entries = editor.find("newShapeMenu").property("contentItem")
+    editor.click(entries, 20, entries.height() * 0.75)  # The second of two.
+    QTest.qWait(300)
+    editor.drag((-2, 5), (66, 45))  # It can start outside of the image.
     editor.release(66, 45)
-    assert [shape.name for shape in editor.backend.shapes.data.shapes] == ["Rectangle 1"]
-
-
-def testCreatingTestShapes(editor):
-    editor.click(editor.find("testShapesButton"), 10, 10)
-    shapes = editor.backend.shapes.data.shapes
-    corners = np.concatenate([shape.outlineAt(1001)[:, :2] for shape in shapes])
-    assert len(shapes) == 20
-    assert corners.min() == 0 and (corners.max(axis=0) < (64, 48)).all()
+    assert [shape.name for shape in editor.backend.shapes.data.shapes] == ["Ellipse 1"]
 
 
 def testDrawingIsCancelled(editor):
-    editor.press(Qt.Key_R)
+    editor.press(Qt.Key_E)
     editor.drag((10, 10), (20, 20))
     editor.press(Qt.Key_Escape)
     editor.release(20, 20)
     editor.drag((10, 10))
     editor.release(10, 10)  # Without moving.
     editor.drag((10, 10), (20, 20))
-    editor.press(Qt.Key_R)  # Puts the tool away.
+    editor.press(Qt.Key_Q)
     editor.release(20, 20)
     assert editor.backend.shapes.data.shapes == []
+
+
+def testClickingAShapeSelectsIt(editor):
+    shapes = editor.backend.shapes
+    editor.setShapes(makeBox(0, 0, 20, 20), makeBox(10, 10, 40, 40))
+    selected = []
+    for x, y in ((15, 15), (5, 5), (50, 45)):
+        editor.click(editor.content, x, y)
+        selected.append(shapes.selected)
+    assert selected == [1, 0, -1]
 
 
 def testShapeList(editor):

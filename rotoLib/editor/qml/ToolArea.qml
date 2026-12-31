@@ -1,7 +1,7 @@
 import QtQuick
 
 /**
- * Left button of the mouse in the view: a drag draws a shape, if a tool is active.
+ * Left button of the mouse in the view: a click selects a shape, or a drag draws one.
  */
 
 MouseArea {
@@ -30,7 +30,10 @@ MouseArea {
     onPressed: mouse => {
         forceActiveFocus()  // Takes the keyboard back from the text boxes.
         start = end = mapToItem(image, mouse.x, mouse.y)
-        drawing = tool !== "Select"
+        if (tool === "Select")
+            shapes.selectAt(start, frame)
+        else
+            drawing = true
     }
     onPositionChanged: mouse => end = mapToItem(image, mouse.x, mouse.y)
     onCanceled: drawing = false
