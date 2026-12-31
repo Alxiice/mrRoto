@@ -50,7 +50,7 @@ class Backend(QObject):
         self._maskVersion = 0
         self._saveStatus = ""
         self._blockReason = ""
-        self._shapes = ShapeEditor(session.data)
+        self._shapes = ShapeEditor(session.data, list(self._views))
         self._savedData = self._sentData = session.data
         self._shapes.dataChanged.connect(self._onShapesChanged)
         session.saved.connect(self._onSaved)
