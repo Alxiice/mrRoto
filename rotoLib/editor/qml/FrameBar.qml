@@ -14,14 +14,26 @@ Bar {
     required property var backend
 
     required property bool curvesVisible  // Instead of the timeline.
+    /// Height that the window has above its smallest height with the timeline.
+    required property int spareHeight
 
     focusPolicy: Qt.ClickFocus  // Takes the keyboard back from the text boxes.
 
     property bool playing: false
     property var visibleCurves: [true, true]
-    property int curvesHeight: 220
+    property int curvesHeight: 220  // The one that the user chose.
+    readonly property int smallestCurvesHeight: 150
+    /// Height that the curves need above the height of the timeline.
+    readonly property int smallestExtraHeight: curvesVisible
+        ? smallestCurvesHeight - timeline.implicitHeight : 0
     readonly property var keyFrames: backend.shapes.keys.map(key => key.frame)
     readonly property bool onKey: keyFrames.includes(backend.frame)
+
+    /// Return the closest height of the curves that fits in the window.
+    function fitCurvesHeight(height) {
+        return Math.max(smallestCurvesHeight,
+                        Math.min(height, spareHeight + timeline.implicitHeight))
+    }
 
     /// Show a frame that the user has chosen, which stops the playback.
     function choose(frame) {
@@ -41,6 +53,38 @@ Bar {
                                              && backend.frames.includes(key))
         if (keys.length > 0)
             choose(direction > 0 ? keys[0] : keys[keys.length - 1])
+    }
+
+    // Dragging the top of the bar resizes the curves.
+    MouseArea {
+        objectName: "curvesResizer"
+
+        /// Position in the window where the height of the curves would be zero.
+        property real zero
+
+        parent: root  // Outside the layout of the content.
+        visible: root.curvesVisible
+        width: root.width
+        height: root.topPadding
+        cursorShape: Qt.SplitVCursor
+        onPressed: mouse => {
+            forceActiveFocus()  // Takes the keyboard back from the text boxes.
+            zero = toWindow(mouse.y) + root.fitCurvesHeight(root.curvesHeight)
+        }
+        onPositionChanged: mouse =>
+            root.curvesHeight = root.fitCurvesHeight(zero - toWindow(mouse.y))
+
+        /// The bar moves with the mouse, but the window does not.
+        function toWindow(y) {
+            return mapToItem(null, 0, y).y
+        }
+
+        Rectangle {
+            anchors.centerIn: parent
+            width: 44
+            height: 2
+            color: "#777c82"
+        }
     }
 
     // Every image is shown, so large ones play slower than this.
@@ -167,7 +211,7 @@ Bar {
                 onFrameChosen: frame => root.choose(frame)
             }
             Layout.fillWidth: true
-            Layout.preferredHeight: root.curvesHeight
+            Layout.preferredHeight: root.fitCurvesHeight(root.curvesHeight)
         }
     }
 }

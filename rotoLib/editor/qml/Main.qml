@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 
+import QtCore
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -13,6 +14,7 @@ ApplicationWindow {
 
     required property var backend
 
+    readonly property int smallestHeight: 440  // With the timeline.
     property bool outlinesHidden: false
     /// True when the points of the selected shape cannot be seen. They stay selected during the
     /// playback, which only hides them for a moment.
@@ -25,7 +27,7 @@ ApplicationWindow {
     width: 1280
     height: 820
     minimumWidth: viewBar.minimumWidth
-    minimumHeight: 440
+    minimumHeight: smallestHeight + frameBar.smallestExtraHeight
     visible: true
 
     // Del must not delete points that the user cannot see. This selects the shape without them.
@@ -134,6 +136,12 @@ ApplicationWindow {
         id: frameBar
         backend: root.backend
         curvesVisible: toolPanel.curvesVisible
+        spareHeight: root.height - root.smallestHeight
+    }
+
+    // Kept for the next time the editor opens.
+    Settings {
+        property alias curvesHeight: frameBar.curvesHeight
     }
 
     // A modal dialog also blocks the shortcuts of the window.

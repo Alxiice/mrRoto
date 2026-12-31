@@ -68,6 +68,7 @@ other changes. Each node has its own history for each scene file and each SfMDat
 | Previous or next key of the selected shape | Ctrl+Left, Ctrl+Right |
 | Show the curves, or the timeline | C |
 | Show only one curve | Click its name |
+| Resize the curves | Drag the bar above them |
 | Draw a rectangle, an ellipse | R, E, then drag. Esc cancels |
 | Draw a bezier shape | B, then click or drag for each point. Enter closes it. Esc cancels |
 | Hide or show the outlines | H |

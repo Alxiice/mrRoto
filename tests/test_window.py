@@ -6,7 +6,8 @@ from typing import Any
 
 import numpy as np
 import pytest
-from PySide6.QtCore import QObject, QPoint, QPointF, QRectF, Qt, qInstallMessageHandler
+from PySide6.QtCore import (QObject, QPoint, QPointF, QRectF, QSettings, Qt,
+                            qInstallMessageHandler)
 from PySide6.QtTest import QTest
 
 from rotoLib.editor.backend import Backend
@@ -99,6 +100,9 @@ def editor(app, tmp_path):
     path = tmp_path / "session.json"
     path.write_text(json.dumps({"nodeName": "Roto_1", "nodeLabel": "Roto", "shapes": "",
                                 "scene": "", "sfmData": "", "masksFolder": str(masksFolder)}))
+    # The tests do not read or change the settings of the user.
+    QSettings.setDefaultFormat(QSettings.IniFormat)
+    QSettings.setPath(QSettings.IniFormat, QSettings.UserScope, str(tmp_path))
     warnings = []
     qInstallMessageHandler(lambda kind, context, message: warnings.append(message))
     yield Editor(Session(path), views)
@@ -1252,3 +1256,45 @@ def testClickingTheTitleOfTheCurvesFreesTheKeyboard(editor):
     assert editor.find("frameBox").property("activeFocus")
     editor.click(findRow(editor, "curvesTitle"), 5, 5)
     assert not editor.find("frameBox").property("activeFocus")
+
+
+def dragCurvesTo(editor, height):
+    """Drag the top of the curves, to give them this height. Return their new height."""
+    graph, resizer = editor.find("curveGraph"), editor.find("curvesResizer")
+    start = editor.toWindow(resizer, 200, 3)
+    end = start - QPoint(0, round(height - graph.height()))
+    QTest.mousePress(editor.window, Qt.LeftButton, pos=start)
+    QTest.mouseMove(editor.window, (start + end) / 2)
+    QTest.qWait(50)  # The bar moves with the mouse.
+    QTest.mouseMove(editor.window, end)
+    QTest.mouseRelease(editor.window, Qt.LeftButton, pos=end)
+    QTest.qWait(50)
+    return graph.height()
+
+
+def testCurvesAreResizedAndRememberTheirHeight(app, editor):
+    openCurves(editor)
+    assert dragCurvesTo(editor, 300) == 300
+    assert dragCurvesTo(editor, 10) == 150
+    largest = dragCurvesTo(editor, 9999)
+    assert largest == editor.window.height() - 440 + 48
+    assert dragCurvesTo(editor, 260) == 260
+    QTest.qWait(600)  # The settings are written a moment later.
+    other = Editor(editor.session, editor.views)
+    openCurves(other)
+    QTest.qWait(50)
+    assert other.find("curveGraph").height() == 260
+
+
+def testCurvesFitInTheSmallestWindow(editor):
+    editor.window.resize(900, 440)
+    QTest.qWait(1)
+    openCurves(editor)
+    QTest.qWait(50)
+    assert editor.window.height() == editor.window.minimumHeight() == 440 + 150 - 48
+    graph, title = editor.find("curveGraph"), editor.find("curveList")
+    assert graph.height() == 150
+    bottom = editor.toWindow(title, 0, title.implicitHeight()).y()
+    assert bottom <= editor.window.height()
+    editor.press(Qt.Key_C)
+    assert editor.window.minimumHeight() == 440
