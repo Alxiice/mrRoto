@@ -114,7 +114,16 @@ Pane {
                 ListView {
                     id: list
                     objectName: "shapeList"
-                    model: root.shapes.items.length  // The list itself would reset the scroll.
+
+                    readonly property int shapeCount: root.shapes.items.length
+
+                    // A new model moves the list to the bottom, so its position is put back.
+                    onShapeCountChanged: {
+                        const position = contentY
+                        model = shapeCount
+                        contentY = position
+                    }
+
                     verticalLayoutDirection: ListView.BottomToTop
                     boundsBehavior: Flickable.StopAtBounds
                     // Scrolls to the selected shape.

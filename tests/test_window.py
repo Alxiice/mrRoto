@@ -4,7 +4,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-from PySide6.QtCore import QObject, QPoint, QPointF, Qt, qInstallMessageHandler
+from PySide6.QtCore import QObject, QPoint, QPointF, QRectF, Qt, qInstallMessageHandler
 from PySide6.QtTest import QTest
 
 from rotoLib.editor.backend import Backend
@@ -588,6 +588,28 @@ def testShapeListScrollsToTheSelectedShape(editor):
         row = shapeList.property("currentItem")
         top = row.mapToItem(shapeList, QPointF(0, 0)).y()
         assert 0 <= top <= shapeList.height() - row.height()
+
+
+def testShapeListStaysInPlaceWhenAShapeIsRemoved(editor):
+    shapes = editor.backend.shapes
+    editor.setShapes(*[makeBox(0, 0, 10, 10) for _ in range(40)])
+    shapeList = editor.find("shapeList")
+
+    def bottomEdge():
+        """Return where the list is scrolled. Its top moves when the settings are hidden."""
+        editor.window.grabWindow()  # Places the rows.
+        return shapeList.property("contentY") + shapeList.height()
+
+    shapes.select(15)
+    before = bottomEdge()
+    assert before < -100  # Not at the bottom, which is 0.
+    editor.press(Qt.Key_Delete)
+    assert bottomEdge() == before
+    editor.press(Qt.Key_Z, Qt.ControlModifier)
+    assert bottomEdge() == before
+    shapes.addShape("Rectangle", QRectF(0, 0, 9, 9), 1001)
+    editor.press(Qt.Key_Z, Qt.ControlModifier)
+    assert bottomEdge() < before  # Still near the top, where the new shape was.
 
 
 def testIncomingMaskCheckbox(editor):
