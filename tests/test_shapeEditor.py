@@ -1,6 +1,7 @@
 """Tests of the changes made to the shapes."""
 from dataclasses import replace
 
+import numpy as np
 import pytest
 from PySide6.QtCore import QPointF, QRectF
 
@@ -369,6 +370,71 @@ def testNoRedoWhileDrawing(shapes):
     assert not shapes.canRedo
     shapes.cancelDrawing()
     assert shapes.canRedo and not shapes.canUndo
+
+
+def testMovingAKeyChangesItsFrameAndTheSelectedPoints(shapes):
+    shapes.move([], QPointF(10, 0), 15, False)
+    shape = shapes.data.shapes[1]
+    before = shape.path.keys[15].values
+    shapes.selectPoint(0, False)
+    shapes.selectPoint(2, True)
+    preview = shapes.previewKeyMove(15, 17, 1, 5, 16)
+    assert shapes.data.shapes[1] is shape
+    assert shapes.moveKey(15, 17, 1, 5) == preview["key"] == 17
+    assert keyFrames(shapes) == [1, 17]
+    change = shapes.data.shapes[1].path.keys[17].values - before
+    assert change[:, 1].tolist() == [5, 0, 5, 0]
+    assert not np.delete(change, 1, axis=1).any()
+    # The preview is what the change gives, except for the mask.
+    assert preview["points"] == shapes.getPointsAt(16)
+    assert preview["path"] == outlineToSvg(shapes.data.shapes[1].getOutlineAt(16))
+    assert preview["position"] == shapes.getAveragePositionAt(16)
+    assert preview["curves"] == shapes.curves
+    shapes.undo()
+    assert shapes.data.shapes[1] is shape
+
+
+def testMovingAKeyWithoutPointsMovesTheWholeShape(shapes):
+    before = shapes.data.shapes[1].path.keys[1].values
+    shapes.moveKey(1, 1, 0, -3)
+    change = shapes.data.shapes[1].path.keys[1].values - before
+    assert change[:, 0].tolist() == [-3] * 4 and not change[:, 1:].any()
+
+
+def testMovedKeyIsInTheHistoryOnTheDisk(shapes, tmp_path):
+    before = shapes.data
+    edited = ShapeEditor(before, [10, 15, 20], tmp_path / "history.txt")
+    edited.select(1)
+    edited.moveKey(1, 3, 0, 2.5)
+    del edited._history  # It releases the file, like a crash.
+    reopened = ShapeEditor(before, [10, 15, 20], tmp_path / "history.txt")
+    reopened.redo()
+    assert reopened.data.shapes[1].path.keys[3].values[0, 0] == 2.5
+
+
+def testMovedKeyKeepsItsInterpolation(shapes):
+    shapes.setInterpolation(1, "constant")
+    shapes.moveKey(1, 3, 0, 0)
+    assert shapes.keys == [{"frame": 3, "interpolation": "constant"}]
+
+
+@pytest.mark.parametrize("key, newKey, expected", [
+    (12, 11, 11), (12, 5, 10), (12, 15, 14), (12, 99, 14),  # Between 9 and 15.
+    (15, 99, 20), (9, 3, 9), (9, 11, 11)])  # The sequence goes from 10 to 20.
+def testKeyStaysBetweenItsNeighboursAndInTheSequence(shapes, key, newKey, expected):
+    for frame in (9, 12, 15):
+        shapes.toggleKey(frame)
+    shapes.toggleKey(1)
+    assert shapes.moveKey(key, newKey, 0, 0) == expected
+    assert expected in keyFrames(shapes) and len(keyFrames(shapes)) == 3
+
+
+def testPreviewOfAnInactiveShapeHasNoOutline(shapes):
+    shapes.setLastFrame(15)
+    shapes.toggleKey(12)
+    preview = shapes.previewKeyMove(12, 13, 0, 1, 18)
+    assert (preview["path"], preview["points"]) == ("", [])
+    assert len(preview["curves"]) == 2
 
 
 def testEachChangeHasAName(shapes):

@@ -112,6 +112,7 @@ ApplicationWindow {
             gamma: viewBar.gamma
             outlinesVisible: !root.outlinesHidden && !frameBar.playing
             tool: toolPanel.tool
+            curvePreview: frameBar.preview
             onDrawn: toolPanel.tool = "Select"
             Layout.fillWidth: true
             Layout.fillHeight: true

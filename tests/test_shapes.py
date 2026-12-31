@@ -1,5 +1,6 @@
 """Tests of the shapes and their JSON."""
 import json
+from dataclasses import replace
 
 import numpy as np
 import pytest
@@ -230,6 +231,14 @@ def testKeysAreSetAndDeletedInACopy():
     assert list(keyed.copyAndDeleteKey(5).path.keys) == [0, 10]
     assert list(shape.path.keys) == [0, 10]
     assert shape.getOutlineAt(10)[0, 0] == 100
+
+
+def testKeyMovesInACopy():
+    shape = makeCurvedShape()
+    key = shape.path.keys[10]
+    moved = shape.copyAndMoveKey(10, 12, key.values + 1)
+    assert sorted(moved.path.keys) == [0, 12, 20] and sorted(shape.path.keys) == [0, 10, 20]
+    assert moved.path.keys[12] == replace(key, values=key.values + 1)
 
 
 def testInterpolationOfAKeyChangesInACopy():
