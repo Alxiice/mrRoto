@@ -5,6 +5,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import replace
 from itertools import count
 from math import dist
+from pathlib import Path
 from typing import Any
 
 import numpy as np
@@ -30,9 +31,9 @@ class ShapeEditor(QObject):
     drawingChanged = Signal()
     historyChanged = Signal()  # What undo and redo can do.
 
-    def __init__(self, data: RotoData, frames: list[int]) -> None:
+    def __init__(self, data: RotoData, frames: list[int], historyPath: Path | None = None) -> None:
         super().__init__()
-        self._history: History = History(data)
+        self._history: History = History(data, historyPath)
         self._sequenceRange: tuple[int, int] = (min(frames), max(frames))
         self._selected: int = -1  # No shape.
         self._selectedPoints: list[int] = []  # In the selected shape.
@@ -117,7 +118,9 @@ class ShapeEditor(QObject):
         With a handle, only move the selected points, or one control point. It can move alone,
         without the opposite one.
         """
-        self._replaceShape(self._selected, self._getMovedShape(handle, offset, frame, alone))
+        moved = "move" if not handle else "move points" if handle[1] == 0 else "curve a point"
+        self._replaceShape(self._selected, self._getMovedShape(handle, offset, frame, alone),
+                           f"{moved} at {frame}")
 
     @Slot(QPointF, float, int)
     def addPointAt(self, position: QPointF, radius: float, frame: int) -> None:
@@ -127,7 +130,7 @@ class ShapeEditor(QObject):
             index, along = found
             shape = self.data.shapes[self._selected]
             self._selectedPoints = [index + 1]
-            self._replaceShape(self._selected, shape.copyAndAddPoint(index, along))
+            self._replaceShape(self._selected, shape.copyAndAddPoint(index, along), "add a point")
 
     @Slot(int, result="QVariantMap")
     def describePoints(self, frame: int) -> dict[str, bool]:
@@ -140,13 +143,15 @@ class ShapeEditor(QObject):
         """Turn the selected points that are corners into smooth points."""
         corners = self._findPoints(frame, smooth=False)
         shape = self.data.shapes[self._selected]
-        self._replaceShape(self._selected, shape.copyAndAddControlPoints(corners))
+        self._replaceShape(self._selected, shape.copyAndAddControlPoints(corners),
+                           "add control points")
 
     @Slot()
     def removeControlPoints(self) -> None:
         """Turn the selected points into corners."""
         shape = self.data.shapes[self._selected]
-        self._replaceShape(self._selected, shape.copyAndRemoveControlPoints(self._selectedPoints))
+        self._replaceShape(self._selected, shape.copyAndRemoveControlPoints(self._selectedPoints),
+                           "remove control points")
 
     @Slot(int)
     def toggleKey(self, frame: int) -> None:
@@ -159,16 +164,19 @@ class ShapeEditor(QObject):
         shape = self.data.shapes[self._selected]
         if frame not in shape.path.keys:
             points = shape.path.getValueAt(frame)
-            self._replaceShape(self._selected, shape.copyAndSetKey(frame, points))
+            self._replaceShape(self._selected, shape.copyAndSetKey(frame, points),
+                               f"set a key at {frame}")
         elif len(shape.path.keys) > 1:
-            self._replaceShape(self._selected, shape.copyAndDeleteKey(frame))
+            self._replaceShape(self._selected, shape.copyAndDeleteKey(frame),
+                               f"delete the key at {frame}")
 
     @Slot(int, str)
     def setInterpolation(self, frame: int, interpolation: str) -> None:
         """Choose how the selected shape passes through its key at this frame."""
         shape = self.data.shapes[self._selected]
         if shape.path.keys[frame].interpolation != interpolation:
-            self._replaceShape(self._selected, shape.copyAndSetInterpolation(frame, interpolation))
+            self._replaceShape(self._selected, shape.copyAndSetInterpolation(frame, interpolation),
+                               f"{interpolation} key at {frame}")
 
     @Slot(str, QRectF, result=str)
     def previewShape(self, tool: str, box: QRectF) -> str:
@@ -221,36 +229,40 @@ class ShapeEditor(QObject):
 
     @Slot(bool)
     def setUseIncomingMask(self, used: bool) -> None:
-        self._change(replace(self.data, useIncomingMask=used))
+        self._change(replace(self.data, useIncomingMask=used),
+                     f"Incoming mask: turn {'on' if used else 'off'}")
 
     @Slot(int, bool)
     def setEnabled(self, index: int, enabled: bool) -> None:
-        self._changeShape(index, enabled=enabled)
+        self._changeShape(index, f"turn {'on' if enabled else 'off'}", enabled=enabled)
 
     @Slot(str)
     def rename(self, name: str) -> None:
         """Rename the selected shape. An empty name is ignored."""
         if name.strip():
-            self._changeShape(self._selected, name=name.strip())
+            self._changeShape(self._selected, f"rename to {name.strip()}", name=name.strip())
 
     @Slot(str)
     def setOperation(self, operation: str) -> None:
-        self._changeShape(self._selected, operation=operation)
+        self._changeShape(self._selected, f"set to {operation}", operation=operation)
 
     @Slot(bool)
     def setAllFrames(self, allFrames: bool) -> None:
         """Use the selected shape on all the frames, or on a range that the user can change."""
-        self._changeShape(self._selected, range=None if allFrames else self._sequenceRange)
+        if allFrames:
+            self._changeShape(self._selected, "all frames", range=None)
+        else:
+            self._setRange(*self._sequenceRange)
 
     @Slot(int)
     def setFirstFrame(self, frame: int) -> None:
         """Start the range of the selected shape at a frame."""
-        self._changeShape(self._selected, range=(frame, max(frame, self._getSelectedRange()[1])))
+        self._setRange(frame, max(frame, self._getSelectedRange()[1]))
 
     @Slot(int)
     def setLastFrame(self, frame: int) -> None:
         """End the range of the selected shape at a frame."""
-        self._changeShape(self._selected, range=(min(frame, self._getSelectedRange()[0]), frame))
+        self._setRange(min(frame, self._getSelectedRange()[0]), frame)
 
     @Slot()
     def deleteSelected(self) -> None:
@@ -260,12 +272,12 @@ class ShapeEditor(QObject):
         shape = self.data.shapes[self._selected]
         points, self._selectedPoints = self._selectedPoints, []
         if points and shape.pointCount - len(points) >= MIN_POINTS:
-            self._replaceShape(self._selected, shape.copyAndDeletePoints(points))
+            self._replaceShape(self._selected, shape.copyAndDeletePoints(points), "delete points")
         else:
             shapes = list(self.data.shapes)
             del shapes[self._selected]
             self._setSelected(-1)
-            self._change(replace(self.data, shapes=shapes))
+            self._change(replace(self.data, shapes=shapes), f"{shape.name}: delete")
 
     @Slot()
     def undo(self) -> None:
@@ -289,7 +301,7 @@ class ShapeEditor(QObject):
         """Add a shape with a key at this frame, and select it."""
         self._setSelected(len(self.data.shapes))
         shape = Shape(self._findName(tool), Curve({frame: Key(points)}))
-        self._change(replace(self.data, shapes=[*self.data.shapes, shape]))
+        self._change(replace(self.data, shapes=[*self.data.shapes, shape]), f"{shape.name}: draw")
 
     def getPointsAt(self, frame: int) -> list[list[float]]:
         """Return the points of the selected shape at a frame, if it changes the mask there."""
@@ -353,23 +365,28 @@ class ShapeEditor(QObject):
             return self._sequenceRange
         return self.data.shapes[self._selected].range or self._sequenceRange
 
-    def _changeShape(self, index: int, **settings: Any) -> None:
+    def _setRange(self, first: int, last: int) -> None:
+        """Use the selected shape from a frame to another one."""
+        self._changeShape(self._selected, f"frames {first} to {last}", range=(first, last))
+
+    def _changeShape(self, index: int, action: str, **settings: Any) -> None:
         """Replace a shape by a copy with other settings. Without a shape, do nothing."""
         if index < 0:
             return
         shape = self.data.shapes[index]
         if any(getattr(shape, name) != value for name, value in settings.items()):
-            self._replaceShape(index, replace(shape, **settings))
+            self._replaceShape(index, replace(shape, **settings), action)
 
-    def _replaceShape(self, index: int, shape: Shape) -> None:
-        """Put another shape at this position of the list."""
+    def _replaceShape(self, index: int, shape: Shape, action: str) -> None:
+        """Put another shape at this position of the list. The action is for the history."""
         shapes = list(self.data.shapes)
+        name = f"{shapes[index].name}: {action}"
         shapes[index] = shape
-        self._change(replace(self.data, shapes=shapes))
+        self._change(replace(self.data, shapes=shapes), name)
 
-    def _change(self, data: RotoData) -> None:
-        """Show new data, and add it to the history."""
-        self._history.add(data)
+    def _change(self, data: RotoData, name: str) -> None:
+        """Show new data, and add it to the history with the name of the change."""
+        self._history.add(data, name)
         self._emitAll()
 
     def _move(self, move: Callable[[], None]) -> None:
@@ -421,6 +438,7 @@ class ShapeEditor(QObject):
                        notify=historyChanged)
     canRedo = Property(bool, lambda self: not self._drawn and self._history.canRedo,
                        notify=historyChanged)
+    historyProblem = Property(str, lambda self: self._history.problem, notify=historyChanged)
     selected = Property(int, lambda self: self._selected, notify=selectionChanged)
     selectedPoints = Property(list, lambda self: self._selectedPoints, notify=selectionChanged)
     drawing = Property("QVariantMap",  # pyright: ignore[reportArgumentType]

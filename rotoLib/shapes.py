@@ -237,14 +237,7 @@ def toJson(data: RotoData) -> str:
 
     Another text would change the node, and Meshroom would compute its masks again.
     """
-    if data == RotoData():
-        return ""
-    content: dict[str, Any] = {
-        "version": JSON_VERSION,
-        "useIncomingMask": data.useIncomingMask,
-        "shapes": [_writeShape(shape) for shape in data.shapes],
-    }
-    return json.dumps(content, separators=(",", ":"))
+    return "" if data == RotoData() else toChangeJson(data, RotoData())
 
 
 def fromJson(text: str) -> RotoData:
@@ -252,18 +245,40 @@ def fromJson(text: str) -> RotoData:
 
     Raise a ValueError that names the problem if the text is not valid.
     """
-    if not text.strip():
-        return RotoData()
+    return fromChangeJson(text, RotoData()) if text.strip() else RotoData()
+
+
+def toChangeJson(data: RotoData, previous: RotoData) -> str:
+    """Return the JSON text of a RotoData that comes after another one.
+
+    A shape that did not change is only written as its position in the previous RotoData.
+    """
+    positions = {id(shape): index for index, shape in enumerate(previous.shapes)}
+    content: dict[str, Any] = {
+        "version": JSON_VERSION,
+        "useIncomingMask": data.useIncomingMask,
+        "shapes": [positions[id(shape)] if id(shape) in positions else _writeShape(shape)
+                   for shape in data.shapes],
+    }
+    return json.dumps(content, separators=(",", ":"))
+
+
+def fromChangeJson(text: str, previous: RotoData) -> RotoData:
+    """Return the RotoData of a text of toChangeJson. It shares the shapes that did not change.
+
+    Raise a ValueError that names the problem if the text is not valid.
+    """
     try:
         content: dict[str, Any] = json.loads(text)
         version = content["version"]
         if version != JSON_VERSION:
             raise ValueError(f"version {version} is not supported by this version of mrRoto")
-        shapes = [_readShape(shape) for shape in content["shapes"]]
+        shapes = [previous.shapes[shape] if isinstance(shape, int) else _readShape(shape)
+                  for shape in content["shapes"]]
         return RotoData(bool(content["useIncomingMask"]), shapes)
     except KeyError as error:
         raise ValueError(f"Invalid shapes: {error} is missing.") from error
-    except (AttributeError, TypeError, ValueError) as error:
+    except (AttributeError, IndexError, TypeError, ValueError) as error:
         raise ValueError(f"Invalid shapes: {error}.") from error
 
 

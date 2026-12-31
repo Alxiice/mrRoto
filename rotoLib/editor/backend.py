@@ -1,4 +1,5 @@
 """Data and actions of the editor. The interface is in the qml folder."""
+from pathlib import Path
 from typing import Any
 
 import numpy as np
@@ -50,7 +51,8 @@ class Backend(QObject):
     saveStatusChanged = Signal()
     blockReasonChanged = Signal()
 
-    def __init__(self, session: Session, views: list[View]) -> None:
+    def __init__(self, session: Session, views: list[View],
+                 historyPath: Path | None = None) -> None:
         super().__init__()
         self.imageProvider: ImageProvider = ImageProvider()
         self._session: Session = session
@@ -59,9 +61,9 @@ class Backend(QObject):
         self._maskVersion: int = 0
         self._saveStatus: str = ""
         self._blockReason: str = ""
-        self._shapes: ShapeEditor = ShapeEditor(session.data, list(self._views))
-        self._savedData: RotoData = session.data  # What the node has.
-        self._sentData: RotoData = session.data   # What the last save sent.
+        self._shapes: ShapeEditor = ShapeEditor(session.data, list(self._views), historyPath)
+        self._savedData: RotoData = self._shapes.data  # What the node has.
+        self._sentData: RotoData = self._shapes.data   # What the last save sent.
         self._shapes.dataChanged.connect(self._onShapesChanged)
         # A change of the shapes also emits selectionChanged.
         for signal in (self.frameChanged, self._shapes.selectionChanged):

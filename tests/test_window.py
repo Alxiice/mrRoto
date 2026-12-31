@@ -42,7 +42,7 @@ class Editor:
 
     def setShapes(self, *shapes):
         """Replace the shapes, in one undo step."""
-        self.backend.shapes._change(RotoData(shapes=list(shapes)))
+        self.backend.shapes._change(RotoData(shapes=list(shapes)), "Test")
 
     def savedText(self):
         """Return the shapes of the session file, which Meshroom reads."""
@@ -97,8 +97,8 @@ def editor(app, tmp_path):
         writeMask(masksFolder / f"image.{frame}.exr", mask)
         views.append(View(viewId=frame, frame=frame, path=path, width=64, height=48))
     path = tmp_path / "session.json"
-    path.write_text(json.dumps({"nodeLabel": "Roto", "sfmData": "", "shapes": "",
-                                "masksFolder": str(masksFolder)}))
+    path.write_text(json.dumps({"nodeName": "Roto_1", "nodeLabel": "Roto", "shapes": "",
+                                "scene": "", "sfmData": "", "masksFolder": str(masksFolder)}))
     warnings = []
     qInstallMessageHandler(lambda kind, context, message: warnings.append(message))
     yield Editor(Session(path), views)
@@ -1061,6 +1061,30 @@ def testClosingDoesNotAskWhenNothingIsLost(editor):
     editor.session.receive("ok")
     editor.window.close()
     assert not editor.window.isVisible()
+
+
+def testClosingSaysWhetherTheHistoryKeepsTheChanges(editor):
+    def dialogText():
+        return next(label.property("text") for label in editor.find("closeDialog").property(
+            "contentItem").childItems() if label.property("text"))
+
+    assert "They stay in the history" in dialogText()
+    assert not editor.find("message").property("visible")
+    editor.backend.shapes._history._stopFile(OSError("The disk is full."))
+    editor.setShapes(makeBox(0, 0, 9, 9))
+    assert "Closing loses them" in dialogText()
+    assert "The disk is full." in editor.find("message").property("text")
+
+
+def testRedoBringsBackTheWorkOfACrash(app, editor, tmp_path):
+    path = tmp_path / "history.txt"
+    crashed = Backend(editor.session, editor.views, path)
+    crashed.shapes.addShape("Rectangle", QRectF(0, 0, 9, 9), 1001)
+    backend = Backend(editor.session, editor.views, path)  # The node still has no shapes.
+    assert not backend.isUnsaved
+    backend.shapes.redo()
+    assert [shape.name for shape in backend.shapes.data.shapes] == ["Rectangle 1"]
+    assert backend.isUnsaved
 
 
 def testBlockedEditorClosesWithoutAsking(editor):

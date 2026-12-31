@@ -72,3 +72,12 @@ def testTooLongHandlesStopAtTheNextKey():
 def testKeysKeepTheShapeOfTheirValues():
     curve = Curve({0: Key(np.zeros((4, 6))), 10: Key(np.ones((4, 6)))})
     assert curve.getValueAt(5) == pytest.approx(np.full((4, 6), 0.5))
+
+
+def testKeysAreEqualWhenTheirValuesAre():
+    def makeKey(value=1.0, slope=2.0):
+        return Key(np.full((3, 6), value), "bezier", Handle(1, np.full((3, 6), slope)))
+
+    assert makeKey() == makeKey()
+    assert makeKey() != makeKey(value=3)
+    assert makeKey() != makeKey(slope=3)

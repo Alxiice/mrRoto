@@ -34,7 +34,9 @@ class Session(QObject):
         self.path: Path = Path(path)
         content: dict[str, Any] = json.loads(self.path.read_text("utf-8"))
         self._content: dict[str, Any] = content
+        self.nodeName: str = content["nodeName"]
         self.nodeLabel: str = content["nodeLabel"]
+        self.scene: str = content["scene"]
         self.sfmData: str = content["sfmData"]
         self.masksFolder: str = content["masksFolder"]
         self.data: RotoData = fromJson(content["shapes"])
