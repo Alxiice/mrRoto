@@ -541,6 +541,22 @@ def testKeysOnTheTimeline(editor):
     assert not editor.find("keyButton").property("enabled")
 
 
+def testInterpolationOfTheKeyAtTheFrame(editor):
+    shapes, group = editor.backend.shapes, editor.find("interpolationGroup")
+    editor.setShapes(makeBox(40, 10, 50, 40))
+    shapes.select(0)
+    shapes.moveSelected(QPointF(10, 0), 1011)
+    QTest.qWait(1)  # The settings open.
+    assert not group.property("enabled")
+    assert group.x() == editor.find("nameBox").x()  # In the same column.
+    editor.press(Qt.Key_K)
+    modes = []
+    for index in range(4):
+        editor.click(group, group.width() * (index + 0.5) / 4, 10)
+        modes.append(shapes.keys[1]["interpolation"])
+    assert modes == ["constant", "linear", "smooth", "bezier"]
+
+
 def testDraggingMovesTheSelectedShapeBelowAnother(editor):
     shapes = editor.backend.shapes
     editor.setShapes(makeBox(10, 10, 30, 30), makeBox(0, 0, 60, 45))

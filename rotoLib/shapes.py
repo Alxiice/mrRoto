@@ -68,6 +68,12 @@ class Shape:
         del keys[frame]
         return replace(self, path=Curve(keys))
 
+    def copyAndSetInterpolation(self, frame: int, interpolation: str) -> "Shape":
+        """Return a copy of the shape, where the key at this frame has another interpolation."""
+        keys: dict[int, Key] = dict(self.path.keys)
+        keys[frame] = replace(keys[frame], interpolation=interpolation)
+        return replace(self, path=Curve(keys))
+
     def addPoint(self, index: int, position: float) -> None:
         """Add a point after another one, in all the keys.
 

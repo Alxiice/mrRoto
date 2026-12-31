@@ -56,6 +56,7 @@ def testEachChangeIsUndone(shapes):
     lambda shapes: shapes.setOperation("add"),
     lambda shapes: shapes.setEnabled(1, True),
     lambda shapes: shapes.setAllFrames(True),
+    lambda shapes: shapes.setInterpolation(1, "smooth"),
 ])
 def testNothingToChangeKeepsTheSameData(shapes, change):
     before = shapes.data
@@ -193,24 +194,29 @@ def testSelectedShapeIsFoundBelowTheOthers(shapes):
     assert not shapes.isSelectedUnder(QPointF(5, 5), 15)
 
 
+def keyFrames(shapes):
+    """Return the frames of the keys that QML shows."""
+    return [key["frame"] for key in shapes.keys]
+
+
 def testMovingSetsAKeyAtTheFrame(shapes):
     def corner(frame):
         return shapes.data.shapes[1].getOutlineAt(frame)[0, 0]
 
-    assert shapes.keyFrames == [1]
+    assert keyFrames(shapes) == [1]
     shapes.moveSelected(QPointF(20, 0), 21)
-    assert shapes.keyFrames == [1, 21]
+    assert keyFrames(shapes) == [1, 21]
     assert [corner(1), corner(11), corner(21)] == pytest.approx([0, 10, 20])
     shapes.moveSelected(QPointF(5, 0), 21)
-    assert (shapes.keyFrames, corner(21)) == ([1, 21], 25)
+    assert (keyFrames(shapes), corner(21)) == ([1, 21], 25)
     shapes.select(-1)
-    assert shapes.keyFrames == []
+    assert keyFrames(shapes) == []
 
 
 def testKeyIsSetAndDeleted(shapes):
     shapes.moveSelected(QPointF(20, 0), 21)
     shapes.toggleKey(11)
-    assert shapes.keyFrames == [1, 11, 21]
+    assert keyFrames(shapes) == [1, 11, 21]
     assert shapes.data.shapes[1].getOutlineAt(11)[0, 0] == pytest.approx(10)
     shapes.toggleKey(21)
     shapes.toggleKey(1)
@@ -220,3 +226,12 @@ def testKeyIsSetAndDeleted(shapes):
     shapes.toggleKey(15)
     assert shapes.data is before
     assert list(before.shapes[1].path.keys) == [11]
+
+
+def testInterpolationIsUndone(shapes):
+    before = shapes.data
+    shapes.setInterpolation(1, "constant")
+    assert shapes.keys == [{"frame": 1, "interpolation": "constant"}]
+    shapes.undo()
+    assert shapes.data is before
+    assert shapes.keys == [{"frame": 1, "interpolation": "smooth"}]

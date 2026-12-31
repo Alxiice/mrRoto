@@ -4,7 +4,7 @@ import json
 import numpy as np
 import pytest
 
-from rotoLib.curves import BEZIER, LINEAR, SMOOTH, Curve, Handle, Key
+from rotoLib.curves import BEZIER, CONSTANT, LINEAR, SMOOTH, Curve, Handle, Key
 from rotoLib.shapes import RotoData, Shape, bsplineToBezier, fromJson, movePoints, toJson
 
 TRIANGLE = np.array([[0.0, 0.0], [90.0, 0.0], [0.0, 60.0]])
@@ -168,3 +168,9 @@ def testKeysAreSetAndDeletedInACopy():
     assert list(keyed.copyAndDeleteKey(5).path.keys) == [0, 10]
     assert list(shape.path.keys) == [0, 10]
     assert shape.getOutlineAt(10)[0, 0] == 100
+
+
+def testInterpolationOfAKeyChangesInACopy():
+    shape = makeShape()
+    assert shape.copyAndSetInterpolation(0, CONSTANT).getOutlineAt(9)[0, 0] == 0
+    assert shape.getOutlineAt(9)[0, 0] == pytest.approx(90)

@@ -32,7 +32,8 @@ mrRoto needs Meshroom with AliceVision, Python 3.10 to 3.12, and [uv](https://do
 3. Click **New Shape** and drag on the image. The shape adds to the mask, or subtracts from it, on
    all the frames or on a range.
 4. To animate the shape, go to another frame and move it. Each move sets a key at the current
-   frame, and the shape follows its keys on the other frames.
+   frame, and the shape follows its keys on the other frames. **Key** chooses how it passes
+   through the key at the current frame.
 5. Click **Save** to put the shapes in the node.
 
 If the node is deleted or its inputs change while the editor is open, the editor is blocked.
