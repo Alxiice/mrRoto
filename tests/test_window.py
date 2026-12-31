@@ -558,13 +558,24 @@ def testSettingsOfTheSelectedShape(editor):
     assert shape().range is None
 
 
+def testKeysSetTheRangeOfTheSelectedShape(editor):
+    shapes = editor.backend.shapes
+    editor.setShapes(makeBox(0, 0, 10, 10))
+    shapes.select(0)
+    editor.backend.showFrame(1003)
+    editor.press(Qt.Key_I)
+    editor.backend.showFrame(1008)
+    editor.press(Qt.Key_O)
+    assert shapes.data.shapes[0].range == (1003, 1008)
+
+
 def testKeysInTheNameBoxDoNotChangeTheShapes(editor):
     editor.setShapes(makeBox(0, 0, 10, 10))
     editor.backend.shapes.select(0)
     editor.window.grabWindow()
     editor.click(editor.find("nameBox"), 10, 10)
     QTest.qWait(1)
-    for key in (Qt.Key_Delete, Qt.Key_Space, Qt.Key_F, Qt.Key_2):
+    for key in (Qt.Key_Delete, Qt.Key_Space, Qt.Key_F, Qt.Key_2, Qt.Key_I, Qt.Key_O):
         editor.press(key)
     assert [(shape.name, shape.range) for shape in editor.backend.shapes.data.shapes] \
         == [("box", None)]

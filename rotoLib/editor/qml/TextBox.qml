@@ -10,6 +10,7 @@ TextField {
     id: root
 
     required property string shown
+    property string description
 
     signal submitted(string typed)
 
@@ -22,6 +23,10 @@ TextField {
         color: palette.base
         border.color: root.activeFocus ? palette.highlight : "transparent"
     }
+    ToolTip.text: description
+    ToolTip.visible: hovered && description !== ""
+    ToolTip.delay: 500
+
     // Losing the focus also gives the keyboard back to the shortcuts.
     onAccepted: {
         if (text !== shown)

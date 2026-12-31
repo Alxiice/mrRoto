@@ -12,11 +12,22 @@ Pane {
     id: root
 
     required property var shapes
+    required property int frame
 
     signal testShapesAsked()
 
     /// Settings of the selected shape, or null.
     readonly property var shape: shapes.items[shapes.selected] ?? null
+
+    Shortcut {
+        sequence: "I"
+        onActivated: root.shapes.setFirstFrame(root.frame)
+    }
+
+    Shortcut {
+        sequence: "O"
+        onActivated: root.shapes.setLastFrame(root.frame)
+    }
 
     focusPolicy: Qt.ClickFocus  // Takes the keyboard back from the text boxes.
     padding: 0
@@ -171,6 +182,7 @@ Pane {
                 NumberBox {
                     objectName: "firstFrameBox"
                     value: root.shape?.firstFrame ?? 0
+                    description: "First frame of the shape. I uses the current frame."
                     onEntered: value => root.shapes.setFirstFrame(value)
                     Layout.preferredWidth: 60
                 }
@@ -182,6 +194,7 @@ Pane {
                 NumberBox {
                     objectName: "lastFrameBox"
                     value: root.shape?.lastFrame ?? 0
+                    description: "Last frame of the shape. O uses the current frame."
                     onEntered: value => root.shapes.setLastFrame(value)
                     Layout.preferredWidth: 60
                 }
