@@ -36,6 +36,6 @@ Slider {
         width: 12
         height: 12
         radius: 6
-        color: root.pressed || root.hovered ? "#ffffff" : "#c8c8c8"
+        color: root.pressed || root.hovered ? Colors.brightText : Colors.text
     }
 }

@@ -2,7 +2,7 @@
 from dataclasses import replace
 from itertools import count
 
-from PySide6.QtCore import QObject, QRectF, QSize, Signal, Slot
+from PySide6.QtCore import Property, QObject, QRectF, QSize, Signal, Slot
 
 from rotoLib.curves import Curve, Key
 from rotoLib.editor.display import outlineToSvg
@@ -13,13 +13,23 @@ BOX_TOOLS = {"Rectangle": makeRectangle}
 
 
 class ShapeEditor(QObject):
-    """Holds the shapes, and adds those that the user draws in QML."""
+    """Gives the shapes to QML, with the selected one, and makes the changes."""
 
     dataChanged = Signal()
+    selectionChanged = Signal()
 
-    def __init__(self, data):
+    def __init__(self, data, frames):
         super().__init__()
         self.data = data  # The RotoData to show and to save. A change makes a new one.
+        self._sequenceRange = (min(frames), max(frames))
+        self._selected = -1  # No shape.
+
+    @Slot(int)
+    def select(self, index):
+        """Select a shape by its position in the list, or none with -1."""
+        if index != self._selected:
+            self._selected = index
+            self.selectionChanged.emit()
 
     @Slot(str, QRectF, result=str)
     def previewShape(self, tool, box):
@@ -40,17 +50,89 @@ class ShapeEditor(QObject):
 
     @Slot(str, QRectF, int)
     def addShape(self, tool, box, frame):
-        """Add the shape that a tool draws in a box, with a key at this frame."""
+        """Add the shape that a tool draws in a box, with a key at this frame, and select it."""
         path = Curve({frame: Key(BOX_TOOLS[tool](*box.getCoords()))})
+        self._selected = len(self.data.shapes)
         shapes = [*self.data.shapes, Shape(self._findName(tool), path)]
         self._change(replace(self.data, shapes=shapes))
+
+    @Slot(bool)
+    def setUseIncomingMask(self, used):
+        self._change(replace(self.data, useIncomingMask=used))
+
+    @Slot(int, bool)
+    def setEnabled(self, index, enabled):
+        self._changeShape(index, enabled=enabled)
+
+    @Slot(str)
+    def rename(self, name):
+        """Rename the selected shape. An empty name is ignored."""
+        if name.strip():
+            self._changeShape(self._selected, name=name.strip())
+
+    @Slot(str)
+    def setOperation(self, operation):
+        self._changeShape(self._selected, operation=operation)
+
+    @Slot(bool)
+    def setAllFrames(self, allFrames):
+        """Use the selected shape on all the frames, or on a range that the user can change."""
+        self._changeShape(self._selected, range=None if allFrames else self._sequenceRange)
+
+    @Slot(int)
+    def setFirstFrame(self, frame):
+        """Start the range of the selected shape at a frame."""
+        self._changeShape(self._selected, range=(frame, max(frame, self._selectedRange()[1])))
+
+    @Slot(int)
+    def setLastFrame(self, frame):
+        """End the range of the selected shape at a frame."""
+        self._changeShape(self._selected, range=(min(frame, self._selectedRange()[0]), frame))
+
+    @Slot()
+    def deleteSelected(self):
+        """Delete the selected shape."""
+        if self._selected >= 0:
+            shapes = list(self.data.shapes)
+            del shapes[self._selected]
+            self._selected = -1
+            self._change(replace(self.data, shapes=shapes))
 
     def _findName(self, tool):
         """Return the first name that is free: Rectangle 1, Rectangle 2..."""
         names = {shape.name for shape in self.data.shapes}
         return next(name for number in count(1) if (name := f"{tool} {number}") not in names)
 
+    def _selectedRange(self):
+        """Return the range of the selected shape. All the frames is the range of the sequence."""
+        if self._selected < 0:
+            return self._sequenceRange
+        return self.data.shapes[self._selected].range or self._sequenceRange
+
+    def _changeShape(self, index, **settings):
+        """Replace a shape by a copy with other settings. Without a shape, do nothing."""
+        if index < 0:
+            return
+        shapes = list(self.data.shapes)
+        if all(getattr(shapes[index], name) == value for name, value in settings.items()):
+            return
+        shapes[index] = replace(shapes[index], **settings)
+        self._change(replace(self.data, shapes=shapes))
+
     def _change(self, data):
         """Show new data."""
         self.data = data
         self.dataChanged.emit()
+        self.selectionChanged.emit()
+
+    def _describeShapes(self):
+        """Return what the list and the settings show, for each shape."""
+        return [{"name": shape.name, "operation": shape.operation, "enabled": shape.enabled,
+                 "allFrames": shape.range is None,
+                 "firstFrame": (shape.range or self._sequenceRange)[0],
+                 "lastFrame": (shape.range or self._sequenceRange)[1]}
+                for shape in self.data.shapes]
+
+    items = Property(list, _describeShapes, notify=dataChanged)
+    useIncomingMask = Property(bool, lambda self: self.data.useIncomingMask, notify=dataChanged)
+    selected = Property(int, lambda self: self._selected, notify=selectionChanged)

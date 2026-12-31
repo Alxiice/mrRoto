@@ -10,13 +10,14 @@ ToolButton {
 
     required property string description
     property string shortcut
-    readonly property color textColor: highlighted ? "#ffffff" : "#c8c8c8"
+    readonly property color textColor: highlighted ? Colors.brightText : Colors.text
 
     focusPolicy: Qt.ClickFocus  // Takes the keyboard back from the text boxes.
     implicitHeight: 28
     icon.width: 18
     icon.height: 18
     icon.color: textColor
+    opacity: enabled ? 1 : 0.4
     palette.buttonText: textColor
     leftPadding: text ? 10 : 6
     rightPadding: leftPadding
@@ -26,7 +27,7 @@ ToolButton {
         radius: 4
         color: {
             if (root.highlighted)
-                return "#2a6fb8"
+                return Colors.active
             if (root.down)
                 return "#2a2c2f"
             if (root.hovered)
@@ -41,6 +42,7 @@ ToolButton {
 
     Shortcut {
         sequence: root.shortcut
+        enabled: root.enabled
         onActivated: root.clicked()
     }
 }

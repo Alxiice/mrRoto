@@ -12,26 +12,40 @@ ApplicationWindow {
     required property var backend
 
     property string tool: "Select"
+    property bool outlinesHidden: false
+    property bool canLoseShapes: false  // True when the user accepts it.
 
     title: `${backend.nodeLabel} - mrRoto`
     width: 1280
     height: 820
     minimumWidth: viewBar.minimumWidth
-    minimumHeight: 320
+    minimumHeight: 440
     visible: true
+
+    onClosing: close => {
+        close.accepted = canLoseShapes || !backend.isUnsaved
+        if (!close.accepted)
+            closeDialog.open()
+    }
+
+    /// Close the window without asking.
+    function closeWithoutSaving() {
+        canLoseShapes = true
+        close()
+    }
 
     // The dark colors of Meshroom.
     palette {
         window: "#323437"
-        windowText: "#c8c8c8"
+        windowText: Colors.text
         base: "#212325"
-        text: "#c8c8c8"
+        text: Colors.text
         button: "#3a3c3f"
-        buttonText: "#c8c8c8"
+        buttonText: Colors.text
         highlight: "#2a82da"
-        highlightedText: "#ffffff"
+        highlightedText: Colors.brightText
         toolTipBase: "#212325"
-        toolTipText: "#c8c8c8"
+        toolTipText: Colors.text
     }
 
     header: ViewBar {
@@ -51,6 +65,7 @@ ApplicationWindow {
             mode: viewBar.mode
             gain: viewBar.gain
             gamma: viewBar.gamma
+            outlinesVisible: !root.outlinesHidden && !frameBar.playing
             tool: root.tool
             onDrawn: root.tool = "Select"
             Layout.fillWidth: true
@@ -59,6 +74,8 @@ ApplicationWindow {
 
         ShapePanel {
             objectName: "shapePanel"
+            shapes: root.backend.shapes
+            frame: root.backend.frame
             onTestShapesAsked: root.backend.shapes.addTestShapes(root.backend.imageSize,
                                                                  root.backend.frame)
             Layout.preferredWidth: 270
@@ -71,7 +88,13 @@ ApplicationWindow {
         onActivated: root.tool = root.tool === "Rectangle" ? "Select" : "Rectangle"
     }
 
+    Shortcut {
+        sequence: "H"
+        onActivated: root.outlinesHidden = !root.outlinesHidden
+    }
+
     footer: FrameBar {
+        id: frameBar
         backend: root.backend
     }
 
@@ -85,13 +108,30 @@ ApplicationWindow {
         closePolicy: Popup.NoAutoClose
         visible: root.backend.blockReason !== ""
         standardButtons: Dialog.Close
-        onRejected: root.close()
+        onRejected: root.closeWithoutSaving()
 
         Label {
             width: parent.width
             wrapMode: Text.Wrap
             text: `${root.backend.blockReason}\n\nUndo the change in Meshroom to continue, or `
                 + "close this window and click Edit Shapes again. Closing loses unsaved shapes."
+        }
+    }
+
+    Dialog {
+        id: closeDialog
+        objectName: "closeDialog"
+        anchors.centerIn: parent
+        width: 440
+        title: "Close without saving?"
+        modal: true
+        standardButtons: Dialog.Discard | Dialog.Cancel
+        onDiscarded: root.closeWithoutSaving()
+
+        Label {
+            width: parent.width
+            wrapMode: Text.Wrap
+            text: "The last changes are not in the node of Meshroom. Closing loses them."
         }
     }
 }

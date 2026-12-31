@@ -1,15 +1,33 @@
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 
 /**
- * Panel for the shapes, on the right of the image.
+ * Panel with the list of the shapes, and the settings of the selected one.
  */
 
 Pane {
     id: root
 
+    required property var shapes
+    required property int frame
+
     signal testShapesAsked()
+
+    /// Settings of the selected shape, or null.
+    readonly property var shape: shapes.items[shapes.selected] ?? null
+
+    Shortcut {
+        sequence: "I"
+        onActivated: root.shapes.setFirstFrame(root.frame)
+    }
+
+    Shortcut {
+        sequence: "O"
+        onActivated: root.shapes.setLastFrame(root.frame)
+    }
 
     focusPolicy: Qt.ClickFocus  // Takes the keyboard back from the text boxes.
     padding: 0
@@ -29,8 +47,6 @@ Pane {
                 text: "Shapes"
                 font.bold: true
                 Layout.fillWidth: true
-                Layout.preferredHeight: 28
-                verticalAlignment: Text.AlignVCenter
             }
 
             BarButton {
@@ -39,6 +55,15 @@ Pane {
                 icon.source: "icons/plus.svg"
                 description: "Add 20 shapes, to test the editor"
                 onClicked: root.testShapesAsked()
+            }
+
+            BarButton {
+                objectName: "deleteButton"
+                icon.source: "icons/delete.svg"
+                description: "Delete the shape"
+                shortcut: "Del"
+                enabled: root.shape !== null
+                onClicked: root.shapes.deleteSelected()
             }
         }
 
@@ -52,10 +77,41 @@ Pane {
                 anchors.fill: parent
                 spacing: 0
 
-                Label {
+                // The first shape is at the bottom, as the next ones are applied over it.
+                ListView {
+                    id: list
+                    objectName: "shapeList"
+                    model: root.shapes.items.length  // The list itself would reset the scroll.
+                    verticalLayoutDirection: ListView.BottomToTop
+                    boundsBehavior: Flickable.StopAtBounds
+                    // Scrolls to the selected shape.
+                    currentIndex: root.shapes.selected
+                    highlightMoveDuration: 0
+                    clip: true
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    Layout.preferredHeight: contentHeight
+                    Layout.maximumHeight: contentHeight
+
+                    ScrollBar.vertical: ScrollBar {}
+
+                    delegate: ShapeRow {
+                        required property int index
+
+                        width: list.width
+                        shape: root.shapes.items[index]
+                        selected: root.shapes.selected === index
+                        onClicked: root.shapes.select(index)
+                        onToggled: checked => root.shapes.setEnabled(index, checked)
+                    }
+                }
+
+                PanelCheckBox {
+                    objectName: "incomingBox"
                     text: "Incoming mask"
-                    verticalAlignment: Text.AlignVCenter
-                    Layout.leftMargin: 10
+                    checked: root.shapes.useIncomingMask
+                    onToggled: root.shapes.setUseIncomingMask(checked)
+                    Layout.leftMargin: 4
                     Layout.preferredHeight: 32
                 }
 
@@ -63,7 +119,95 @@ Pane {
                     objectName: "emptyArea"
                     Layout.fillWidth: true
                     Layout.fillHeight: true
+
+                    TapHandler {
+                        onPressedChanged: {
+                            if (pressed) {
+                                root.forceActiveFocus()  // The panel does not get this click.
+                                root.shapes.select(-1)
+                            }
+                        }
+                    }
                 }
+            }
+        }
+
+        GridLayout {
+            columns: 2
+            columnSpacing: 12
+            rowSpacing: 8
+            visible: root.shape !== null
+            Layout.margins: 8
+
+            Label {
+                text: "Name"
+            }
+
+            TextBox {
+                objectName: "nameBox"
+                shown: root.shape?.name ?? ""
+                onSubmitted: typed => root.shapes.rename(typed)
+                Layout.fillWidth: true
+            }
+
+            Label {
+                text: "Operation"
+            }
+
+            BarGroup {
+                BarButton {
+                    objectName: "addButton"
+                    text: "+ Add"
+                    description: "Keep what is inside the shape"
+                    highlighted: root.shape?.operation === "add"
+                    onClicked: root.shapes.setOperation("add")
+                }
+
+                BarButton {
+                    objectName: "subtractButton"
+                    text: "- Subtract"
+                    description: "Remove what is inside the shape"
+                    highlighted: root.shape?.operation === "subtract"
+                    onClicked: root.shapes.setOperation("subtract")
+                }
+            }
+
+            Label {
+                text: "Frames"
+            }
+
+            RowLayout {
+                spacing: 6
+
+                NumberBox {
+                    objectName: "firstFrameBox"
+                    value: root.shape?.firstFrame ?? 0
+                    description: "First frame of the shape. I uses the current frame."
+                    onEntered: value => root.shapes.setFirstFrame(value)
+                    Layout.preferredWidth: 60
+                }
+
+                Label {
+                    text: "to"
+                }
+
+                NumberBox {
+                    objectName: "lastFrameBox"
+                    value: root.shape?.lastFrame ?? 0
+                    description: "Last frame of the shape. O uses the current frame."
+                    onEntered: value => root.shapes.setLastFrame(value)
+                    Layout.preferredWidth: 60
+                }
+            }
+
+            PanelCheckBox {
+                objectName: "allFramesBox"
+                text: "All frames"
+                checked: root.shape?.allFrames ?? true
+                leftPadding: 0
+                onToggled: root.shapes.setAllFrames(checked)
+                Layout.column: 1
+                Layout.row: 3
             }
         }
     }

@@ -107,7 +107,10 @@ Bar {
             icon.source: "icons/save.svg"
             description: "Put the shapes in the node of Meshroom"
             shortcut: "Ctrl+S"
-            onClicked: root.backend.save()
+            onClicked: {
+                forceActiveFocus()  // With Ctrl+S, a text box would keep a name that is not saved.
+                root.backend.save()
+            }
         }
     }
 }

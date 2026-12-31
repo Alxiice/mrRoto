@@ -3,7 +3,8 @@ import numpy as np
 from PySide6.QtCore import Property, QObject, QSize, Signal, Slot
 from PySide6.QtQuick import QQuickImageProvider
 
-from rotoLib.editor.display import imageToScreen, maskToMatte, maskToTint, readImage
+from rotoLib.editor.display import (imageToScreen, maskToMatte, maskToTint, outlineToSvg,
+                                    readImage)
 from rotoLib.editor.shapeEditor import ShapeEditor
 from rotoLib.rasterizer import drawMask
 from rotoLib.sequence import findMask, readMask
@@ -38,6 +39,7 @@ class Backend(QObject):
 
     frameChanged = Signal()
     maskChanged = Signal()
+    outlinesChanged = Signal()
     saveStatusChanged = Signal()
     blockReasonChanged = Signal()
 
@@ -50,9 +52,12 @@ class Backend(QObject):
         self._maskVersion = 0
         self._saveStatus = ""
         self._blockReason = ""
-        self._shapes = ShapeEditor(session.data)
+        self._shapes = ShapeEditor(session.data, list(self._views))
         self._savedData = self._sentData = session.data
         self._shapes.dataChanged.connect(self._onShapesChanged)
+        # A change of the shapes also emits selectionChanged.
+        for signal in (self.frameChanged, self._shapes.selectionChanged):
+            signal.connect(self.outlinesChanged)
         session.saved.connect(self._onSaved)
         session.refused.connect(lambda reason: self._setSaveStatus(f"Not saved: {reason}"))
         session.blocked.connect(self._setBlockReason)
@@ -141,6 +146,13 @@ class Backend(QObject):
         self._blockReason = reason
         self.blockReasonChanged.emit()
 
+    def _drawOutlines(self):
+        """Return the outlines of the shapes that change the current mask."""
+        return [{"path": outlineToSvg(shape.outlineAt(self._frame)), "operation": shape.operation,
+                 "selected": index == self._shapes.selected}
+                for index, shape in enumerate(self._shapes.data.shapes)
+                if shape.isActive(self._frame)]
+
     nodeLabel = Property(str, lambda self: self._session.nodeLabel, constant=True)
     frames = Property(list, lambda self: list(self._views), constant=True)
     imageSize = Property(QSize, lambda self: self._imageSize, constant=True)
@@ -149,6 +161,7 @@ class Backend(QObject):
     hasImage = Property(bool, lambda self: self.imageProvider.image is not None,
                         notify=frameChanged)
     maskVersion = Property(int, lambda self: self._maskVersion, notify=maskChanged)
+    outlines = Property(list, _drawOutlines, notify=outlinesChanged)
     shapes = Property(QObject, lambda self: self._shapes, constant=True)
     saveStatus = Property(str, lambda self: self._saveStatus, notify=saveStatusChanged)
     isUnsaved = Property(bool, _isUnsaved, notify=saveStatusChanged)
