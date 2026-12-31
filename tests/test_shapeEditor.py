@@ -369,3 +369,54 @@ def testNoRedoWhileDrawing(shapes):
     assert not shapes.canRedo
     shapes.cancelDrawing()
     assert shapes.canRedo and not shapes.canUndo
+
+
+def testEachChangeHasAName(shapes):
+    b = "b: "
+    for change, name in (
+            (lambda: shapes.setOperation("subtract"), b + "set to subtract"),
+            (lambda: shapes.setEnabled(0, False), "a: turn off"),
+            (lambda: shapes.setUseIncomingMask(False), "Incoming mask: turn off"),
+            (lambda: shapes.setAllFrames(False), b + "frames 10 to 20"),
+            (lambda: shapes.setLastFrame(15), b + "frames 10 to 15"),
+            (lambda: shapes.setAllFrames(True), b + "all frames"),
+            (lambda: shapes.move([], QPointF(1, 0), 10, False), b + "move at 10"),
+            (lambda: shapes.toggleKey(15), b + "set a key at 15"),
+            (lambda: shapes.setInterpolation(15, "smooth"), b + "smooth key at 15"),
+            (lambda: shapes.toggleKey(15), b + "delete the key at 15"),
+            (lambda: shapes.addPointAt(QPointF(5, 0), 2, 10), b + "add a point"),
+            (lambda: shapes.move([1, 0], QPointF(0, 1), 10, False), b + "move points at 10"),
+            (lambda: shapes.move([1, 4], QPointF(0, 1), 10, False), b + "curve a point at 10"),
+            (lambda: shapes.removeControlPoints(), b + "remove control points"),
+            (lambda: shapes.addControlPoints(10), b + "add control points"),
+            (lambda: shapes.deleteSelected(), b + "delete points"),
+            (lambda: shapes.rename("arm"), b + "rename to arm"),
+            (lambda: shapes.deleteSelected(), "arm: delete"),
+            (lambda: shapes.addShape("Ellipse", QRectF(0, 0, 9, 9), 10), "Ellipse 1: draw")):
+        count = len(shapes.historyNames)
+        change()
+        assert shapes.historyNames[count:] == [name]
+
+
+def testGoingToAChangeOfTheHistory(shapes):
+    states = [shapes.data]
+    for name in ("arm", "leg", "head"):
+        shapes.rename(name)
+        states.append(shapes.data)
+    shapes.drawPoint(QPointF(0, 0), 1)
+    shapes.goToChange(1)
+    assert shapes.data is states[1] and shapes.historyIndex == 1
+    assert shapes.drawing == {}
+    assert shapes.selected == 1  # The shape that changed.
+    shapes.goToChange(3)
+    assert shapes.data is states[3] and not shapes.canRedo
+
+
+def testGoingToAChangeForgetsTheSelectedPoints(shapes):
+    shapes.addShape("Rectangle", QRectF(0, 0, 9, 9), 10)
+    rectangle = shapes.historyIndex
+    shapes.deleteSelected()
+    shapes.addShape("Ellipse", QRectF(0, 0, 9, 9), 10)  # At the same place in the list.
+    shapes.selectPoint(0, False)
+    shapes.goToChange(rectangle)
+    assert shapes.selectedPoints == []

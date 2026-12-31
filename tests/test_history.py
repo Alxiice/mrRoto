@@ -34,6 +34,17 @@ def testButtonsFollowThePosition():
     assert (history.canUndo, history.canRedo) == (False, True)
 
 
+def testGoingToAnyState():
+    history = History("a")
+    history.add("b", "First")
+    history.add("c", "Second")
+    assert (history.names, history.index) == (["Open the editor", "First", "Second"], 2)
+    history.goTo(0)
+    assert (history.data, history.index, len(history.names)) == ("a", 0, 3)
+    history.goTo(2)
+    assert history.data == "c"
+
+
 def testAChangeAfterAnUndoReplacesWhatWasUndone():
     history = History("a")
     history.add("b", "Change")
@@ -91,6 +102,7 @@ def testHistoryOpensAtTheShapesOfTheNode(path, current):
     assert toJson(history.data) == toJson(states[current])
     assert (history.canUndo, history.canRedo) == (current > 0, current < 3)
     assert listStates(history) == [toJson(state) for state in states]
+    assert history.names == ["Open the editor"] + ["Change"] * 3
 
 
 def testOnlyTheShapeThatChangesIsWritten(path):
@@ -174,6 +186,13 @@ def testFileThatCannotBeWrittenIsReported(path):
     history = writeStates(path, makeStates())
     assert "not kept on the disk" in history.problem
     assert len(listStates(history)) == 4
+
+
+def testNamesInTheFileCanHaveAnyCharacter(path):
+    history = writeStates(path, makeStates()[:1])
+    history.add(makeStates()[1], "tab\t, line\n, é")
+    del history  # Closes the file.
+    assert History(RotoData(), path).names[1] == "tab\t, line\n, é"
 
 
 def testEachNodeSceneAndInputHasItsOwnFile():
