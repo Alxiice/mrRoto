@@ -133,6 +133,7 @@ ApplicationWindow {
     footer: FrameBar {
         id: frameBar
         backend: root.backend
+        curvesVisible: toolPanel.curvesVisible
     }
 
     // A modal dialog also blocks the shortcuts of the window.

@@ -46,6 +46,10 @@ class Shape:
         points = self.path.getValueAt(frame)
         return bsplineToBezier(points) if self.kind == "bspline" else points
 
+    def getAverageCurve(self, indices: list[int]) -> Curve:
+        """Return the curve of averagePosition for these points. It has the same keys."""
+        return self._changePoints(lambda points: averagePosition(points, indices)).path
+
     def copyAndSetKey(self, frame: int, points: np.ndarray) -> "Shape":
         """Return a copy of the shape that has these points at this frame.
 
@@ -119,6 +123,11 @@ class RotoData:
     """Everything the editor saves in the node. The first shape of the list is applied first."""
     useIncomingMask: bool = True
     shapes: list[Shape] = field(default_factory=list)
+
+
+def averagePosition(points: np.ndarray, indices: list[int]) -> np.ndarray:
+    """Return the average x and y of some points, or of all of them if there is no index."""
+    return points[indices or slice(None), :2].mean(axis=0)
 
 
 def movePoints(points: np.ndarray, x: float, y: float,

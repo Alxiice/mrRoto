@@ -236,3 +236,13 @@ def testInterpolationOfAKeyChangesInACopy():
     shape = makeShape()
     assert shape.copyAndSetInterpolation(0, CONSTANT).getOutlineAt(9)[0, 0] == 0
     assert shape.getOutlineAt(9)[0, 0] == pytest.approx(90)
+
+
+@pytest.mark.parametrize("indices", [[1], [0, 2], []])
+def testAverageCurveIsTheAverageOfThePoints(indices):
+    shape = makeCurvedShape()
+    average = shape.getAverageCurve(indices)
+    assert average.keys.keys() == shape.path.keys.keys()
+    for frame in np.linspace(min(average.keys), max(average.keys), 9):
+        points = shape.path.getValueAt(frame)[indices or slice(None)]
+        assert average.getValueAt(frame) == pytest.approx(points[:, :2].mean(axis=0))

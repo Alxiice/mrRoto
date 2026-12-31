@@ -178,6 +178,8 @@ class Backend(QObject):
     outlines = Property(list, _describeOutlines, notify=outlinesChanged)
     points = Property(list, lambda self: self._shapes.getPointsAt(self._frame),
                       notify=outlinesChanged)
+    averagePosition = Property(list, lambda self: self._shapes.getAveragePositionAt(self._frame),
+                               notify=outlinesChanged)
     shapes = Property(QObject, lambda self: self._shapes, constant=True)
     saveStatus = Property(str, lambda self: self._saveStatus, notify=saveStatusChanged)
     isUnsaved = Property(bool, _isUnsaved, notify=saveStatusChanged)

@@ -1123,3 +1123,132 @@ def testBlockedEditorClosesWithoutAsking(editor):
     editor.session.receive("blocked: The inputs of the node have changed.")
     editor.find("blockDialog").rejected.emit()
     assert not editor.window.isVisible()
+
+
+def openCurves(editor):
+    """Open the curves of a box, which moves by 20 pixels to the right from 1001 to 1011."""
+    editor.setShapes(makeBox(10, 10, 20, 20))
+    editor.backend.shapes.select(0)
+    editor.backend.shapes.toggleKey(1001)
+    editor.backend.shapes.move([], QPointF(20, 0), 1011, False)
+    editor.press(Qt.Key_C)
+    QTest.qWait(50)  # The panel takes its size.
+    return editor.find("curveGraph")
+
+
+def findRow(editor, name):
+    """Return an item of the list of curves. The method find does not see those of a Repeater."""
+    items = [editor.find("curveList")]
+    for item in items:
+        items += item.childItems()
+    return next(item for item in items if item.objectName() == name)
+
+
+def findInGraph(graph, frame, value):
+    """Return the position of a frame and a value in the graph."""
+    x = graph.property("leftMargin") + (frame - 1001) * graph.property("frameWidth")
+    fromTop = (graph.property("topValue") - value) * graph.property("valueHeight")
+    return x, graph.property("rulerHeight") + fromTop
+
+
+def testCurvesReplaceTheTimeline(editor):
+    graph, timeline = openCurves(editor), editor.find("timeline")
+    assert graph.isVisible() and not timeline.isVisible()
+    assert editor.find("curvesButton").property("highlighted")
+    editor.press(Qt.Key_C)
+    QTest.qWait(1)
+    assert editor.find("curveGraph") is None and timeline.isVisible()
+    assert editor.find("keysButton").property("highlighted")
+
+
+def testCurvesAreDrawnThroughTheirValues(editor):
+    graph = openCurves(editor)
+
+    def isDrawn(frame, value):
+        """Return whether there is a line of a curve at this place."""
+        color = editor.window.grabWindow().pixelColor(
+            editor.toWindow(graph, *findInGraph(graph, frame, value)))
+        return max(color.red(), color.green()) > 130
+
+    editor.backend.showFrame(1003)
+    # Not at the middle, where a grid line can be.
+    places = [(1004.3, 21.6), (1008.2, 29.4), (1004.3, 15), (1004.3, 25)]
+    assert [isDrawn(*place) for place in places] == [True, True, True, False]
+    editor.click(findRow(editor, "curveName1"), 10, 10)
+    places = [(1004.3, 15), (1004.3, 14.4)]
+    assert [isDrawn(*place) for place in places] == [True, False]
+
+
+def testCurvesFitTheHeightOfThePanel(editor):
+    graph = openCurves(editor)
+    height = editor.find("plot").height()
+    lowest, highest = findInGraph(graph, 1001, 15)[1], findInGraph(graph, 1011, 35)[1]
+    assert graph.property("rulerHeight") < highest < lowest < height + 24
+    editor.click(findRow(editor, "curveName1"), 10, 10)  # The curve of y does not move.
+    assert findInGraph(graph, 1001, 15)[1] == pytest.approx(24 + height / 2)
+    editor.backend.shapes.select(-1)  # An empty graph has no error.
+    editor.window.grabWindow()
+
+
+def testChoosingTheVisibleCurves(editor):
+    openCurves(editor)
+
+    def visibleCurves():
+        return [findRow(editor, f"curveBox{index}").property("checked") for index in range(2)]
+
+    states = [visibleCurves()]
+    for name in ("curveName1", "curveBox0", "curveName0", "curveBox0"):
+        editor.click(findRow(editor, name), 8, 8)
+        states.append(visibleCurves())
+    assert states == [[True, True], [False, True], [True, True], [True, False], [False, False]]
+    editor.press(Qt.Key_C)
+    editor.press(Qt.Key_C)
+    assert visibleCurves() == [False, False]
+
+
+def testCurvesSayWhatTheyShow(editor):
+    openCurves(editor)
+
+    def texts():
+        return [findRow(editor, name).property("text")
+                for name in ("curvesTitle", "curveValue0", "curveValue1")]
+
+    assert texts() == ["box: whole shape", "15.0 px", "15.0 px"]
+    editor.backend.showFrame(1011)
+    editor.backend.shapes.selectPoint(0, False)
+    assert texts() == ["box: 1 point", "30.0 px", "10.0 px"]
+    editor.backend.shapes.selectPoint(2, True)
+    assert texts() == ["box: 2 points", "35.0 px", "15.0 px"]
+    editor.backend.shapes.select(-1)
+    assert texts() == ["No shape", "", ""]
+
+
+def testFrameNumbersOfTheCurvesChooseTheFrame(editor):
+    graph = openCurves(editor)
+    start, end = [editor.toWindow(graph, findInGraph(graph, frame, 0)[0], 10)
+                  for frame in (1003.2, 1010)]
+    QTest.mousePress(editor.window, Qt.LeftButton, pos=start)
+    assert editor.backend.frame == 1003
+    QTest.mouseMove(editor.window, end)
+    assert editor.backend.frame == 1011
+    QTest.mouseRelease(editor.window, Qt.LeftButton, pos=end)
+    playhead = editor.find("curvePlayhead")
+    assert playhead.x() + 1 == pytest.approx(findInGraph(graph, 1011, 0)[0])
+    editor.click(graph, *findInGraph(graph, 1003, 20))  # Not on the numbers.
+    assert editor.backend.frame == 1011
+
+
+def testLongNamesDoNotShrinkTheGraph(editor):
+    graph = openCurves(editor)
+    width = graph.width()
+    editor.backend.shapes.rename("left arm " * 20)
+    QTest.qWait(50)
+    assert graph.width() == width
+
+
+def testClickingTheTitleOfTheCurvesFreesTheKeyboard(editor):
+    openCurves(editor)
+    editor.click(editor.find("frameBox"), 10, 10)
+    assert editor.find("frameBox").property("activeFocus")
+    editor.click(findRow(editor, "curvesTitle"), 5, 5)
+    assert not editor.find("frameBox").property("activeFocus")
