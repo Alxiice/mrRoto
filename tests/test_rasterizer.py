@@ -4,15 +4,14 @@ import pytest
 
 from rotoLib.curves import LINEAR, Curve, Key
 from rotoLib.rasterizer import drawMask
-from rotoLib.shapes import RotoData, Shape
+from rotoLib.shapes import RotoData, Shape, makeRectangle
 
 BLACK = np.zeros((48, 66), np.float32)  # Qt adds bytes at the end of the rows of this width.
 
 
 def makeBox(left, top, right, bottom, **settings):
     """Return a rectangle, as a bezier shape."""
-    corners = [[left, top], [right, top], [right, bottom], [left, bottom]]
-    return Shape("box", Curve({1: Key(np.hstack([corners, np.zeros((4, 4))]))}), **settings)
+    return Shape("box", Curve({1: Key(makeRectangle(left, top, right, bottom))}), **settings)
 
 
 def draw(*shapes, incoming=BLACK, frame=1, useIncomingMask=True):

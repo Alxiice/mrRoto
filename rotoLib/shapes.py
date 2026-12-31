@@ -76,6 +76,12 @@ class RotoData:
     shapes: list[Shape] = field(default_factory=list)
 
 
+def makeRectangle(left, top, right, bottom):
+    """Return the bezier points of a rectangle."""
+    corners = [[left, top], [right, top], [right, bottom], [left, bottom]]
+    return np.hstack([corners, np.zeros((4, 4))])
+
+
 def bsplineToBezier(points):
     """Return the bezier points that draw exactly the same closed outline as a B-spline."""
     before, after = np.roll(points, 1, axis=0), np.roll(points, -1, axis=0)

@@ -4,7 +4,8 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from rotoLib.editor.display import imageToScreen, maskToMatte, maskToTint, readImage
+from rotoLib.editor.display import (imageToScreen, maskToMatte, maskToTint, outlineToSvg,
+                                    readImage)
 from rotoLib.sequence import View
 
 
@@ -51,3 +52,10 @@ def testMaskIsShownInGrayOrInRed():
     assert [matte.pixelColor(x, 0).red() for x in range(3)] == [0, 128, 255]
     assert [tint.pixelColor(x, 0).alpha() for x in range(3)] == [0, 57, 114]
     assert tint.pixelColor(2, 0).red() == 255
+
+
+def testOutlineAsSvg():
+    outline = np.array([[10, 0, 0, 0, 2, 1], [20, 0.5, -3, 0, 0, 0], [15, 30, 0, 0, 0, 0]])
+    assert outlineToSvg(outline) == (
+        "M10.000 0.000C12.000 1.000 17.000 0.500 20.000 0.500"
+        "C20.000 0.500 15.000 30.000 15.000 30.000C15.000 30.000 10.000 0.000 10.000 0.000Z")
