@@ -346,14 +346,68 @@ def testBlockedEditorDoesNotPlay(editor):
 def testLabelsDoNotOverlap(editor, last, step):
     timeline = editor.find("timeline")
     timeline.setProperty("width", 1080)
-    timeline.setProperty("frames", [1001, last])
+    editor.find("timeView").setProperty("frames", [1001, last])
     assert timeline.property("labelStep") == step
 
 
 def testSingleImage(editor):
-    editor.find("timeline").setProperty("frames", [1001])
+    editor.find("timeView").setProperty("frames", [1001])
     editor.window.grabWindow()
     assert editor.find("timeline").property("labelStep") == 1
+
+
+def zoomTimeline(editor, item, x, steps):
+    """Turn the wheel over an item, at this distance from its left side."""
+    for _ in range(abs(steps)):
+        QTest.wheelEvent(editor.window, QPointF(editor.toWindow(item, x, 10)),
+                         QPoint(0, 120 if steps > 0 else -120))
+
+
+def getVisibleFrames(editor):
+    """Return the first and the last frames that the timeline shows."""
+    view = editor.find("timeView")
+    return view.property("start"), view.property("end")
+
+
+def testWheelZoomsInTheTimeline(editor):
+    bar = editor.find("bar")
+    zoomTimeline(editor, bar, bar.width() / 2, 1)
+    assert getVisibleFrames(editor) == pytest.approx((1002, 1010), abs=0.01)
+    zoomTimeline(editor, bar, 0, 20)  # At least 4 frames stay visible.
+    assert getVisibleFrames(editor) == pytest.approx((1002, 1006), abs=0.01)
+    zoomTimeline(editor, bar, bar.width() / 3, -20)
+    assert getVisibleFrames(editor) == (1001, 1011)
+    assert editor.content.scale() == editor.content.parentItem().height() / 48  # Not the image.
+
+
+def testMiddleButtonMovesInTheTimeline(editor):
+    bar = editor.find("bar")
+    zoomTimeline(editor, bar, 0, 20)
+    frameWidth = bar.width() / 4
+    for frames, expected in ((-2, 1003), (-99, 1007), (3, 1004), (99, 1001)):
+        start = editor.toWindow(bar, bar.width() / 2, 10)
+        end = start + QPoint(round(frames * frameWidth), 0)
+        QTest.mousePress(editor.window, Qt.MiddleButton, pos=start)
+        QTest.mouseMove(editor.window, (start + end) / 2)
+        QTest.mouseMove(editor.window, end)
+        QTest.mouseRelease(editor.window, Qt.MiddleButton, pos=end)
+        assert getVisibleFrames(editor) == pytest.approx((expected, expected + 4), abs=0.01)
+    assert editor.backend.frame == 1001
+
+
+def testZoomedTimelineFollowsTheCurrentFrame(editor):
+    bar, playhead = editor.find("bar"), editor.find("playhead")
+    zoomTimeline(editor, bar, 0, 20)
+    starts = []
+    for frame in (1003, 1008, 1011, 1008, 1001):
+        editor.backend.showFrame(frame)
+        starts.append(getVisibleFrames(editor)[0])
+        assert playhead.isVisible()
+    assert starts == [1001, 1004, 1007, 1007, 1001]
+    editor.find("timeView").moveTo(1005)
+    assert not playhead.isVisible()
+    editor.click(bar, bar.width() * 3 / 4, 10)
+    assert editor.backend.frame == 1008
 
 
 def testMissingFilesAreNamed(editor):
@@ -1150,7 +1204,7 @@ def findRow(editor, name):
 
 def findInGraph(graph, frame, value):
     """Return the position of a frame and a value in the graph."""
-    x = graph.property("leftMargin") + (frame - 1001) * graph.property("frameWidth")
+    x = graph.toX(frame)
     fromTop = (graph.property("topValue") - value) * graph.property("valueHeight")
     return x, graph.property("rulerHeight") + fromTop
 
@@ -1240,6 +1294,22 @@ def testFrameNumbersOfTheCurvesChooseTheFrame(editor):
     assert playhead.x() + 1 == pytest.approx(findInGraph(graph, 1011, 0)[0])
     editor.click(graph, *findInGraph(graph, 1003, 20))  # Not on the numbers.
     assert editor.backend.frame == 1011
+
+
+def testCurvesKeepTheZoomOfTheTimeline(editor):
+    bar = editor.find("bar")
+    zoomTimeline(editor, bar, bar.width(), 20)
+    graph = openCurves(editor)
+    assert getVisibleFrames(editor) == (1007, 1011)
+    x = findInGraph(graph, 1009, 0)[0]
+    assert x == pytest.approx(graph.property("leftMargin") + editor.find("plot").width() / 2)
+    color = editor.window.grabWindow().pixelColor(
+        editor.toWindow(graph, *findInGraph(graph, 1008.2, 29.4)))
+    assert color.red() > 130  # The curve of x passes there.
+    zoomTimeline(editor, graph, x, -1)
+    assert getVisibleFrames(editor) == pytest.approx((1006, 1011), abs=0.01)
+    assert findInGraph(graph, 1009, 0)[0] == pytest.approx(x + graph.property("frameWidth") / 2,
+                                                           abs=1)
 
 
 def testLongNamesDoNotShrinkTheGraph(editor):

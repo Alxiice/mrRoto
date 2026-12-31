@@ -3,7 +3,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 
 /**
- * Timeline of the frames that have an image, with a diamond on each key of the selected shape.
+ * Timeline of the visible frames, with a diamond on each key of the selected shape.
  */
 
 FrameRuler {
@@ -24,8 +24,7 @@ FrameRuler {
         color: palette.base
 
         Repeater {
-            // The sequence may have changed since the keys were set.
-            model: root.keyFrames.filter(key => key >= root.firstFrame && key <= root.lastFrame)
+            model: root.keyFrames.filter(key => root.view.contains(key))
 
             Rectangle {
                 required property int modelData
@@ -42,11 +41,12 @@ FrameRuler {
 
         Rectangle {
             objectName: "playhead"
-            x: root.toX(root.frame) - bar.x - 1
+            x: root.toX(root.view.frame) - bar.x - 1
             y: -8
             width: 2
             height: 30
             color: "white"
+            visible: root.view.contains(root.view.frame)
         }
     }
 }

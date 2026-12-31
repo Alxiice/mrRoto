@@ -4,39 +4,34 @@ import QtQuick
 import QtQuick.Controls
 
 /**
- * Numbers of the frames that have an image, at the top of what belongs to these frames.
- * Click or drag to choose a frame.
+ * Numbers of the visible frames, at the top of what belongs to these frames.
+ * Click or drag to choose a frame. The wheel zooms, and the middle button moves.
  */
 
 Item {
     id: root
 
-    required property var frames
-    required property int frame
+    required property TimeView view
 
-    /// Room beside the first and the last frame. It must hold half of their numbers.
+    /// Room beside the first and the last visible frame. It must hold half of their numbers.
     property real leftMargin: 24
     property real rightMargin: 24
 
-    readonly property int firstFrame: frames[0]
-    readonly property int lastFrame: frames[frames.length - 1]
-    readonly property real frameWidth: (width - leftMargin - rightMargin)
-        / Math.max(lastFrame - firstFrame, 1)
+    readonly property real frameWidth: (width - leftMargin - rightMargin) / view.length
     readonly property int labelStep: findLabelStep(60 / Math.max(frameWidth, 0.001))
-    readonly property int firstLabel: Math.ceil(firstFrame / labelStep)
+    readonly property int firstLabel: Math.ceil(view.start / labelStep)
     readonly property int rulerHeight: 24
 
     signal frameChosen(int frame)
 
     /// Return the position of a frame.
     function toX(frame) {
-        return leftMargin + (frame - firstFrame) * frameWidth
+        return leftMargin + (frame - view.start) * frameWidth
     }
 
-    /// Return the frame with an image that is the closest to a number.
-    function closestFrame(number) {
-        return frames.reduce((best, frame) =>
-            Math.abs(frame - number) < Math.abs(best - number) ? frame : best)
+    /// Return the frame at a position, which can be between two frames.
+    function toFrame(x) {
+        return view.start + (x - leftMargin) / frameWidth
     }
 
     /// Return the first round number that is not below another one: 1, 2, 5, 10, 20, 50...
@@ -48,8 +43,8 @@ Item {
     Repeater {
         // It does not read firstLabel, which can change after labelStep: the high numbers of some
         // sequences would then make thousands of labels.
-        model: Math.floor(root.lastFrame / root.labelStep)
-            - Math.ceil(root.firstFrame / root.labelStep) + 1
+        model: Math.floor(root.view.end / root.labelStep)
+            - Math.ceil(root.view.start / root.labelStep) + 1
 
         Label {
             required property int index
@@ -77,10 +72,22 @@ Item {
         onPositionChanged: mouse => choose(mouse.x)
 
         function choose(x) {
-            const frame = root.closestFrame(root.firstFrame
-                                            + (x - root.leftMargin) / root.frameWidth)
-            if (frame !== root.frame)
+            const frame = root.view.closestFrame(root.toFrame(x))
+            if (frame !== root.view.frame)
                 root.frameChosen(frame)
         }
+    }
+
+    WheelHandler {
+        acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+        onWheel: event => root.view.zoomAround(Math.pow(1.25, event.angleDelta.y / 120),
+                                               root.toFrame(event.x))
+    }
+
+    DragHandler {
+        acceptedButtons: Qt.MiddleButton
+        target: null
+        dragThreshold: 0
+        onTranslationChanged: delta => root.view.moveTo(root.view.start - delta.x / root.frameWidth)
     }
 }

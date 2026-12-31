@@ -52,7 +52,7 @@ other changes. Each node has its own history for each scene file and each SfMDat
 | Previous or next image | Left and right arrows, or drag in the timeline |
 | Go to an image | Type its frame number, then Enter |
 | Play or stop | Space |
-| Zoom, pan | Mouse wheel, middle button |
+| Zoom, pan in the image, the timeline or the curves | Mouse wheel, middle button |
 | Reset the gain or the gamma | Click its name |
 | Position and color of a pixel | Move the mouse over it, and read the top bar |
 | Fit the image | F, or click the zoom level |

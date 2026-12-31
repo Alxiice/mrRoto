@@ -55,6 +55,14 @@ Bar {
             choose(direction > 0 ? keys[0] : keys[keys.length - 1])
     }
 
+    // The timeline and the curves share it, so both show the same frames.
+    TimeView {
+        id: timeView
+        objectName: "timeView"
+        frames: root.backend.frames
+        frame: root.backend.frame
+    }
+
     // Dragging the top of the bar resizes the curves.
     MouseArea {
         objectName: "curvesResizer"
@@ -93,8 +101,8 @@ Bar {
         repeat: true
         running: root.playing && root.backend.blockReason === ""
         onTriggered: {
-            if (root.backend.frame === timeline.lastFrame)
-                root.backend.showFrame(timeline.firstFrame)
+            if (root.backend.frame === timeView.lastFrame)
+                root.backend.showFrame(timeView.firstFrame)
             else
                 root.backend.moveFrame(1)
         }
@@ -166,7 +174,7 @@ Bar {
                 NumberBox {
                     objectName: "frameBox"
                     value: root.backend.frame
-                    onEntered: value => root.choose(timeline.closestFrame(value))
+                    onEntered: value => root.choose(timeView.closestFrame(value))
                     onActiveFocusChanged: if (activeFocus) root.playing = false
                     Layout.preferredWidth: 60
                 }
@@ -191,8 +199,7 @@ Bar {
         Timeline {
             id: timeline
             objectName: "timeline"
-            frames: root.backend.frames
-            frame: root.backend.frame
+            view: timeView
             keyFrames: root.keyFrames
             visible: !root.curvesVisible
             onFrameChosen: frame => root.choose(frame)
@@ -204,8 +211,7 @@ Bar {
             visible: active
             sourceComponent: CurveGraph {
                 objectName: "curveGraph"
-                frames: root.backend.frames
-                frame: root.backend.frame
+                view: timeView
                 curves: root.backend.shapes.curves
                 visibleCurves: root.visibleCurves
                 onFrameChosen: frame => root.choose(frame)

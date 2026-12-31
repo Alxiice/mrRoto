@@ -73,7 +73,7 @@ FrameRuler {
             }
         }
 
-        // It hides what is before the first image and after the last one.
+        // It hides what is before the first visible frame and after the last one.
         Item {
             id: plot
             objectName: "plot"
@@ -91,7 +91,7 @@ FrameRuler {
                     required property int index
 
                     // The path is in frames and values. Its scale does not change its line width.
-                    x: -root.firstFrame * root.frameWidth
+                    x: -root.view.start * root.frameWidth
                     y: root.topValue * root.valueHeight
                     visible: root.visibleCurves[index]
                     preferredRendererType: Shape.CurveRenderer
@@ -112,10 +112,11 @@ FrameRuler {
 
         Rectangle {
             objectName: "curvePlayhead"
-            x: root.toX(root.frame) - 1
+            x: root.toX(root.view.frame) - 1
             width: 2
             height: parent.height
             color: "white"
+            visible: root.view.contains(root.view.frame)
         }
 
         Repeater {
@@ -154,7 +155,7 @@ FrameRuler {
                 antialiasing: true
                 color: curveKeys.color
                 border.color: "#16181a"
-                visible: key[0] >= root.firstFrame && key[0] <= root.lastFrame
+                visible: root.view.contains(key[0])
             }
         }
     }
