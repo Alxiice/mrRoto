@@ -444,6 +444,14 @@ def testDrawingFromOutsideOfTheImage(editor):
     assert [shape.name for shape in editor.backend.shapes.data.shapes] == ["Rectangle 1"]
 
 
+def testCreatingTestShapes(editor):
+    editor.click(editor.find("testShapesButton"), 10, 10)
+    shapes = editor.backend.shapes.data.shapes
+    corners = np.concatenate([shape.outlineAt(1001)[:, :2] for shape in shapes])
+    assert len(shapes) == 20
+    assert corners.min() == 0 and (corners.max(axis=0) < (64, 48)).all()
+
+
 def testDrawingIsCancelled(editor):
     editor.press(Qt.Key_R)
     editor.drag((10, 10), (20, 20))

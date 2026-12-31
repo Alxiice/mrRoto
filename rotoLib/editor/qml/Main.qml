@@ -59,6 +59,8 @@ ApplicationWindow {
 
         ShapePanel {
             objectName: "shapePanel"
+            onTestShapesAsked: root.backend.shapes.addTestShapes(root.backend.imageSize,
+                                                                 root.backend.frame)
             Layout.preferredWidth: 270
             Layout.fillHeight: true
         }

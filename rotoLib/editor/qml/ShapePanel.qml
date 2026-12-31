@@ -9,6 +9,8 @@ import QtQuick.Layouts
 Pane {
     id: root
 
+    signal testShapesAsked()
+
     focusPolicy: Qt.ClickFocus  // Takes the keyboard back from the text boxes.
     padding: 0
     background: Rectangle {
@@ -29,6 +31,14 @@ Pane {
                 Layout.fillWidth: true
                 Layout.preferredHeight: 28
                 verticalAlignment: Text.AlignVCenter
+            }
+
+            BarButton {
+                objectName: "testShapesButton"
+                text: "Create Shapes"
+                icon.source: "icons/plus.svg"
+                description: "Add 20 shapes, to test the editor"
+                onClicked: root.testShapesAsked()
             }
         }
 
