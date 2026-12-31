@@ -146,7 +146,7 @@ Rectangle {
 
     Label {
         objectName: "message"
-        text: root.backend.message
+        text: [root.backend.shapes.historyProblem, root.backend.message].filter(Boolean).join("\n")
         visible: text !== ""
         padding: 8
         width: Math.min(implicitWidth, root.width - 20)

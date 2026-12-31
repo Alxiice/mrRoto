@@ -58,7 +58,9 @@ class Editor(QProcess):
     def launch(self) -> None:
         """Write the session file and start the process."""
         session = {
+            "nodeName": self.node.getName(),
             "nodeLabel": self.node.label,
+            "scene": self.graph.filepath,
             "sfmData": self.node.input.value,
             "masksFolder": self.node.masksFolder.value,
             "shapes": self.node.shapes.value,

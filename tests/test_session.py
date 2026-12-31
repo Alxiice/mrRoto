@@ -13,8 +13,8 @@ from rotoLib.shapes import Shape, fromJson
 def path(tmp_path):
     """A session file without shapes."""
     path = tmp_path / "session.json"
-    path.write_text(json.dumps({"nodeLabel": "Roto", "sfmData": "/shot.sfm", "shapes": "",
-                                "masksFolder": "/masks"}))
+    path.write_text(json.dumps({"nodeName": "Roto_1", "nodeLabel": "Roto", "shapes": "",
+                                "scene": "", "sfmData": "/shot.sfm", "masksFolder": "/masks"}))
     return path
 
 

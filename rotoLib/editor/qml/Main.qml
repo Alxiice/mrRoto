@@ -137,7 +137,8 @@ ApplicationWindow {
             width: parent.width
             wrapMode: Text.Wrap
             text: `${root.backend.blockReason}\n\nUndo the change in Meshroom to continue, or `
-                + "close this window and click Edit Shapes again. Closing loses unsaved shapes."
+                + "close this window and click Edit Shapes again. The history keeps the unsaved "
+                + "shapes, but only for the same scene file and SfMData."
         }
     }
 
@@ -154,7 +155,9 @@ ApplicationWindow {
         Label {
             width: parent.width
             wrapMode: Text.Wrap
-            text: "The last changes are not in the node of Meshroom. Closing loses them."
+            text: "The last changes are not in the node of Meshroom. "
+                + (root.backend.shapes.historyProblem ? "Closing loses them."
+                    : "They stay in the history: open the editor again, then undo or redo.")
         }
     }
 }

@@ -5,6 +5,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import replace
 from itertools import count
 from math import dist
+from pathlib import Path
 from typing import Any
 
 import numpy as np
@@ -30,9 +31,9 @@ class ShapeEditor(QObject):
     drawingChanged = Signal()
     historyChanged = Signal()  # What undo and redo can do.
 
-    def __init__(self, data: RotoData, frames: list[int]) -> None:
+    def __init__(self, data: RotoData, frames: list[int], historyPath: Path | None = None) -> None:
         super().__init__()
-        self._history: History = History(data)
+        self._history: History = History(data, historyPath)
         self._sequenceRange: tuple[int, int] = (min(frames), max(frames))
         self._selected: int = -1  # No shape.
         self._selectedPoints: list[int] = []  # In the selected shape.
@@ -437,6 +438,7 @@ class ShapeEditor(QObject):
                        notify=historyChanged)
     canRedo = Property(bool, lambda self: not self._drawn and self._history.canRedo,
                        notify=historyChanged)
+    historyProblem = Property(str, lambda self: self._history.problem, notify=historyChanged)
     selected = Property(int, lambda self: self._selected, notify=selectionChanged)
     selectedPoints = Property(list, lambda self: self._selectedPoints, notify=selectionChanged)
     drawing = Property("QVariantMap",  # pyright: ignore[reportArgumentType]

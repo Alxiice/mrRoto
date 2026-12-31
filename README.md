@@ -40,6 +40,11 @@ mrRoto needs Meshroom with AliceVision, Python 3.10 to 3.12, and [uv](https://do
 If the node is deleted or its inputs change while the editor is open, the editor is blocked.
 Undo the change to continue, or close the editor and open it again.
 
+Each change is also kept on the disk, in the `mrRoto/history` folder of your local data
+(`%LOCALAPPDATA%` on Windows, `~/.local/share` on Linux). After a crash, or if you closed without
+saving, open the editor again: it shows the shapes of the node, and undo or redo brings back the
+other changes. Each node has its own history for each scene file and each SfMData.
+
 | Action | Control |
 |---|---|
 | Previous or next image | Left and right arrows, or drag in the timeline |
