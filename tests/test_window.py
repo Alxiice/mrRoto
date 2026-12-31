@@ -511,6 +511,31 @@ def testDraggingAShapeMovesIt(editor):
     assert shapes.data.shapes[0] is before
 
 
+def testKeysOnTheTimeline(editor):
+    shapes, bar = editor.backend.shapes, editor.find("bar")
+
+    def diamonds():
+        """Return the frames that have a diamond."""
+        screen = editor.window.grabWindow()
+        colors = {frame: screen.pixelColor(editor.toWindow(bar, (frame - 1001) * bar.width() / 10
+                                                           + 3, 10)) for frame in range(1001, 1012)}
+        return [frame for frame, color in colors.items() if color.blue() - color.red() > 80]
+
+    editor.setShapes(makeBox(40, 10, 50, 40))
+    shapes.select(0)
+    assert diamonds() == []  # Its key is before the first image.
+    for frame in (1001, 1003, 1009):  # The last one has no image.
+        shapes.moveSelected(QPointF(1, 0), frame)
+    assert diamonds() == [1001, 1003, 1009]
+    shown = []
+    for key in (Qt.Key_Right, Qt.Key_Left, Qt.Key_Left, Qt.Key_Right):
+        editor.press(key, Qt.ControlModifier)
+        shown.append(editor.backend.frame)
+    assert shown == [1003, 1001, 1001, 1003]
+    shapes.select(-1)
+    assert diamonds() == []
+
+
 def testDraggingMovesTheSelectedShapeBelowAnother(editor):
     shapes = editor.backend.shapes
     editor.setShapes(makeBox(10, 10, 30, 30), makeBox(0, 0, 60, 45))

@@ -197,8 +197,11 @@ def testMovingSetsAKeyAtTheFrame(shapes):
     def corner(frame):
         return shapes.data.shapes[1].getOutlineAt(frame)[0, 0]
 
+    assert shapes.keyFrames == [1]
     shapes.moveSelected(QPointF(20, 0), 21)
+    assert shapes.keyFrames == [1, 21]
     assert [corner(1), corner(11), corner(21)] == pytest.approx([0, 10, 20])
     shapes.moveSelected(QPointF(5, 0), 21)
-    assert corner(21) == 25
-    assert list(shapes.data.shapes[1].path.keys) == [1, 21]
+    assert (shapes.keyFrames, corner(21)) == ([1, 21], 25)
+    shapes.select(-1)
+    assert shapes.keyFrames == []

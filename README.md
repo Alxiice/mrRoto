@@ -50,6 +50,7 @@ Undo the change to continue, or close the editor and open it again.
 | Image with its mask, mask only, incoming mask only, image only | 1, 2, 3, 4 |
 | Select a shape | Q, then click it on the image or in the list |
 | Move the selected shape at the current frame | Q, then drag it. Esc cancels |
+| Previous or next key of the selected shape | Ctrl+Left, Ctrl+Right |
 | Draw a rectangle, an ellipse | R, E, then drag. Esc cancels |
 | Hide or show the outlines | H |
 | Undo, redo | Ctrl+Z, Ctrl+Shift+Z |

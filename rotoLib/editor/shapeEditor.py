@@ -188,8 +188,15 @@ class ShapeEditor(QObject):
                  "lastFrame": (shape.range or self._sequenceRange)[1]}
                 for shape in self.data.shapes]
 
+    def _findKeyFrames(self):
+        """Return the frames of the keys of the selected shape, in order."""
+        if self._selected < 0:
+            return []
+        return sorted(self.data.shapes[self._selected].path.keys)
+
     items = Property(list, _describeShapes, notify=dataChanged)
     useIncomingMask = Property(bool, lambda self: self.data.useIncomingMask, notify=dataChanged)
     canUndo = Property(bool, lambda self: self._history.canUndo, notify=dataChanged)
     canRedo = Property(bool, lambda self: self._history.canRedo, notify=dataChanged)
     selected = Property(int, lambda self: self._selected, notify=selectionChanged)
+    keyFrames = Property(list, _findKeyFrames, notify=selectionChanged)
