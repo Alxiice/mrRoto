@@ -32,7 +32,7 @@ class Curve:
     """Keys by frame. A curve needs at least one key to have a value."""
     keys: dict[int, Key] = field(default_factory=dict)
 
-    def getValueAt(self, frame):
+    def getValueAt(self, frame: float) -> np.ndarray:
         """Return the values at a frame. They hold before the first key and after the last one."""
         frames = sorted(self.keys)
         previous = max((f for f in frames if f <= frame), default=frames[0])
@@ -50,7 +50,7 @@ class Curve:
                               start.values + handleOut.length * handleOut.slopes,
                               end.values - handleIn.length * handleIn.slopes, end.values)
 
-    def _getHandle(self, frame, neighbour):
+    def _getHandle(self, frame: int, neighbour: int) -> Handle:
         """Return the handle of a key, on the side of a neighbour key."""
         key = self.keys[frame]
         gap = abs(neighbour - frame)
@@ -64,13 +64,13 @@ class Curve:
             return Handle(gap / 3, self._getSmoothSlopes(frame))
         return Handle(gap / 3, self._getSlopes(frame, neighbour))
 
-    def _getSmoothSlopes(self, frame):
+    def _getSmoothSlopes(self, frame: int) -> np.ndarray:
         """Return the slopes from the previous key to the next one."""
         before = max((f for f in self.keys if f < frame), default=frame)
         after = min((f for f in self.keys if f > frame), default=frame)
         return self._getSlopes(before, after)
 
-    def _getSlopes(self, first, second):
+    def _getSlopes(self, first: int, second: int) -> np.ndarray:
         """Return the slopes of the straight line between two keys."""
         return (self.keys[second].values - self.keys[first].values) / (second - first)
 
@@ -82,7 +82,7 @@ def _computeBezier(position, a, b, c, d):
             + 3 * rest * position ** 2 * c + position ** 3 * d)
 
 
-def _solveTime(frame, a, b, c, d):
+def _solveTime(frame: float, a: float, b: float, c: float, d: float) -> float:
     """Return the position where a bezier in time reaches a frame. Time never goes back."""
     low, high = 0.0, 1.0
     for _ in range(40):  # Each step halves the error.

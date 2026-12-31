@@ -9,7 +9,7 @@ from rotoLib.editor.window import bringForward, openWindow
 from rotoLib.sequence import checkSequence, loadViews
 
 
-def main():
+def main() -> int | str:
     """Open the window until the user closes it. Return the error, which Meshroom shows."""
     app = QGuiApplication(sys.argv)
     try:

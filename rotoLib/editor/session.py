@@ -28,7 +28,7 @@ class Session(QObject):
     shown = Signal()
     blocked = Signal(str)  # With the reason, or an empty text when the editor is free again.
 
-    def __init__(self, path):
+    def __init__(self, path: str | Path):
         super().__init__()
         self.path = Path(path)
         content = json.loads(self.path.read_text("utf-8"))
@@ -38,18 +38,18 @@ class Session(QObject):
         self.masksFolder = content["masksFolder"]
         self.data = fromJson(content["shapes"])
 
-    def listen(self):
+    def listen(self) -> None:
         """Receive the messages in a thread, as reading them blocks."""
         Thread(target=self._readMessages, daemon=True).start()
 
-    def save(self):
+    def save(self) -> None:
         """Send the shapes to Meshroom. The answer comes later, as a signal."""
         # The file is not read again: a failed save can leave it empty.
         self._content["shapes"] = toJson(self.data)
         self.path.write_text(json.dumps(self._content), "utf-8")
         print("saved", flush=True)
 
-    def receive(self, message):
+    def receive(self, message: str) -> None:
         """Emit the signal of a message."""
         if message == "ok":
             self.saved.emit()
@@ -62,7 +62,7 @@ class Session(QObject):
         elif message == "unblocked":
             self.blocked.emit("")
 
-    def _readMessages(self):
+    def _readMessages(self) -> None:
         # Reading sys.stdin would keep it locked, and Python could not exit.
         while received := os.read(sys.stdin.fileno(), 4096):
             for message in received.decode("utf-8").splitlines():

@@ -1,5 +1,6 @@
 """Shapes that correct a mask, and the JSON text that stores them."""
 import json
+from collections.abc import Callable, Collection
 from dataclasses import dataclass, field, replace
 
 import numpy as np
@@ -31,30 +32,30 @@ class Shape:
     feather: Curve = field(default_factory=lambda: Curve({0: Key(np.zeros((1, 1)))}))
 
     @property
-    def pointCount(self):
+    def pointCount(self) -> int:
         """Return the number of points, which is the same in all the keys."""
         return len(next(iter(self.path.keys.values())).values)
 
-    def isActive(self, frame):
+    def isActive(self, frame: int) -> bool:
         """Return True if the shape changes the mask of this frame."""
         return self.enabled and (self.range is None or self.range[0] <= frame <= self.range[1])
 
-    def getOutlineAt(self, frame):
+    def getOutlineAt(self, frame: int) -> np.ndarray:
         """Return the bezier points of the outline at a frame, whatever the kind of the shape."""
         points = self.path.getValueAt(frame)
         return bsplineToBezier(points) if self.kind == "bspline" else points
 
-    def copyWithKey(self, frame, points):
+    def copyWithKey(self, frame: int, points: np.ndarray) -> "Shape":
         """Return a copy with these points at a frame. A key already there keeps its mode."""
         key = replace(self.path.keys.get(frame, Key(points)), values=points)
         return replace(self, path=Curve({**self.path.keys, frame: key}))
 
-    def copyWithoutKey(self, frame):
+    def copyWithoutKey(self, frame: int) -> "Shape":
         """Return a copy without the key of a frame. It must have another key."""
         keys = {other: key for other, key in self.path.keys.items() if other != frame}
         return replace(self, path=Curve(keys))
 
-    def addPoint(self, index, position):
+    def addPoint(self, index: int, position: float) -> None:
         """Add a point after another one, in all the keys.
 
         The position goes from 0, at the point of this index, to 1, at the next point.
@@ -63,13 +64,13 @@ class Shape:
         split = _splitBspline if self.kind == "bspline" else _splitBezier
         self._changePoints(lambda points: split(points, index, position))
 
-    def deletePoints(self, indices):
+    def deletePoints(self, indices: list[int]) -> None:
         """Delete points in all the keys."""
         if self.pointCount - len(set(indices)) < MIN_POINTS:
             raise ValueError(f"a shape needs at least {MIN_POINTS} points")
         self._changePoints(lambda points: np.delete(points, indices, axis=0))
 
-    def _changePoints(self, change):
+    def _changePoints(self, change: Callable[[np.ndarray], np.ndarray]) -> None:
         """Apply a change to the points of all the keys, and to the slopes of their handles.
 
         The change must only mix and scale the points, without adding a constant. The same change
@@ -89,20 +90,20 @@ class RotoData:
     shapes: list[Shape] = field(default_factory=list)
 
 
-def movePoints(points, x, y):
+def movePoints(points: np.ndarray, x: float, y: float) -> np.ndarray:
     """Return the points moved by a distance in pixels."""
     points = points.copy()
     points[:, :2] += (x, y)  # The tangents are relative to the points.
     return points
 
 
-def makeRectangle(left, top, right, bottom):
+def makeRectangle(left: float, top: float, right: float, bottom: float) -> np.ndarray:
     """Return the bezier points of a rectangle."""
     corners = [[left, top], [right, top], [right, bottom], [left, bottom]]
     return np.hstack([corners, np.zeros((4, 4))])
 
 
-def makeEllipse(left, top, right, bottom):
+def makeEllipse(left: float, top: float, right: float, bottom: float) -> np.ndarray:
     """Return the bezier points of the ellipse that fills a rectangle."""
     x, y = (left + right) / 2, (top + bottom) / 2
     along = CIRCLE_TANGENT * (right - left) / 2
@@ -113,21 +114,21 @@ def makeEllipse(left, top, right, bottom):
                      [left, y, 0, down, 0, -down]])
 
 
-def bsplineToBezier(points):
+def bsplineToBezier(points: np.ndarray) -> np.ndarray:
     """Return the bezier points that draw exactly the same closed outline as a B-spline."""
     before, after = np.roll(points, 1, axis=0), np.roll(points, -1, axis=0)
     tangents = (after - before) / 6
     return np.hstack([(before + 4 * points + after) / 6, -tangents, tangents])
 
 
-def _splitBspline(points, index, position):
+def _splitBspline(points: np.ndarray, index: int, position: float) -> np.ndarray:
     """Return the points with a new one, on the straight line between two neighbours."""
     following = (index + 1) % len(points)
     added = _mix(points[index], points[following], position)
     return np.insert(points, index + 1, added, axis=0)
 
 
-def _splitBezier(points, index, position):
+def _splitBezier(points: np.ndarray, index: int, position: float) -> np.ndarray:
     """Return the points with a new one on the outline, which keeps its form (De Casteljau)."""
     following = (index + 1) % len(points)
     a, d = points[index, :2], points[following, :2]
@@ -143,12 +144,12 @@ def _splitBezier(points, index, position):
     return np.insert(points, index + 1, np.hstack([added, abc - added, bcd - added]), axis=0)
 
 
-def _mix(first, second, position):
+def _mix(first: np.ndarray, second: np.ndarray, position: float) -> np.ndarray:
     """Return the value between two others, from 0 (first) to 1 (second)."""
     return first + (second - first) * position
 
 
-def toJson(data):
+def toJson(data: RotoData) -> str:
     """Return the JSON text of a RotoData. Without shapes, it is empty like in a new node.
 
     Another text would change the node, and Meshroom would compute its masks again.
@@ -163,7 +164,7 @@ def toJson(data):
     return json.dumps(content, separators=(",", ":"))
 
 
-def fromJson(text):
+def fromJson(text: str) -> RotoData:
     """Return the RotoData of a JSON text. An empty text gives no shapes.
 
     Raise a ValueError that names the problem if the text is not valid.
@@ -183,7 +184,7 @@ def fromJson(text):
         raise ValueError(f"Invalid shapes: {error}.") from error
 
 
-def _writeShape(shape):
+def _writeShape(shape: Shape) -> dict:
     """Return a shape as JSON content."""
     return {
         "name": shape.name,
@@ -196,7 +197,7 @@ def _writeShape(shape):
     }
 
 
-def _readShape(content):
+def _readShape(content: dict) -> Shape:
     """Return the shape of a JSON content."""
     kind = _readChoice(content["kind"], POINT_SIZES)
     frameRange = content["range"]
@@ -217,12 +218,12 @@ def _readShape(content):
     return shape
 
 
-def _writeCurve(curve):
+def _writeCurve(curve: Curve) -> dict:
     """Return a curve as JSON content, in the order of the frames."""
     return {str(frame): _writeKey(key) for frame, key in sorted(curve.keys.items())}
 
 
-def _writeKey(key):
+def _writeKey(key: Key) -> dict:
     """Return a key as JSON content. Only bezier keys have handles."""
     content = {"interpolation": key.interpolation, "values": _writeArray(key.values)}
     if key.interpolation == BEZIER:
@@ -233,7 +234,7 @@ def _writeKey(key):
     return content
 
 
-def _readCurve(content, pointSize):
+def _readCurve(content: dict, pointSize: int) -> Curve:
     """Return the curve of a JSON content. All its keys must have the same number of values."""
     if not content:
         raise ValueError("a curve needs at least one key")
@@ -242,7 +243,7 @@ def _readCurve(content, pointSize):
     return Curve({int(frame): _readKey(key, shape) for frame, key in content.items()})
 
 
-def _readKey(content, shape):
+def _readKey(content: dict, shape: tuple[int, int]) -> Key:
     """Return the key of a JSON content."""
     handles = [Handle(float(content[side]["length"]), _readArray(content[side]["slopes"], shape))
                if side in content else None for side in ("in", "out")]
@@ -250,12 +251,12 @@ def _readKey(content, shape):
     return Key(_readArray(content["values"], shape), interpolation, *handles)
 
 
-def _writeArray(values):
+def _writeArray(values: np.ndarray) -> list:
     """Return an array as lists. Four decimals are far below what can be seen."""
     return np.round(values, 4).tolist()
 
 
-def _readArray(content, shape):
+def _readArray(content: list, shape: tuple[int, int]) -> np.ndarray:
     """Return the array of a JSON content, if it has the expected shape."""
     values = np.array(content, dtype=float)
     if values.shape != shape or not np.isfinite(values).all():
@@ -263,7 +264,7 @@ def _readArray(content, shape):
     return values
 
 
-def _readChoice(value, choices):
+def _readChoice(value: str, choices: Collection[str]) -> str:
     """Return the value if it is one of the choices."""
     if value not in choices:
         raise ValueError(f"'{value}' is not one of: {', '.join(choices)}")

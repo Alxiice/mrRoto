@@ -19,7 +19,7 @@ class View:
     height: int
 
 
-def loadViews(sfmDataPath):
+def loadViews(sfmDataPath: str | Path) -> list[View]:
     """Return the views of an SfMData file, in the order of the frames."""
     from pyalicevision import sfmData, sfmDataIO
     if not Path(sfmDataPath).is_file():
@@ -39,14 +39,14 @@ def loadViews(sfmDataPath):
     return views
 
 
-def _checkNames(views):
+def _checkNames(views: list[View]) -> None:
     """Refuse images with the same name: their masks would overwrite each other."""
     for name, count in Counter(view.path.stem for view in views).items():
         if count > 1:
             raise ValueError(f"{count} images are named '{name}'. Use one Roto node per sequence.")
 
 
-def checkSequence(views):
+def checkSequence(views: list[View]) -> None:
     """Refuse what the shapes cannot follow: they have one key per frame, in pixels."""
     if not views:
         raise ValueError("There are no images.")
@@ -64,7 +64,7 @@ def checkSequence(views):
         raise ValueError(f"The images have different sizes: {names}.")
 
 
-def findMask(folder, view):
+def findMask(folder: str | Path, view: View) -> Path | None:
     """Return the mask file of a view, or None. The names are tried in AliceVision's order."""
     for name in (str(view.viewId), view.path.stem):
         for extension in MASK_EXTENSIONS:
@@ -74,7 +74,7 @@ def findMask(folder, view):
     return None
 
 
-def openImage(path, view):
+def openImage(path: str | Path, view: View):
     """Return the image file of a view, or its mask file, if it has the size of the view."""
     import OpenImageIO as oiio
     image = oiio.ImageBuf(str(path))
@@ -88,13 +88,13 @@ def openImage(path, view):
     return image
 
 
-def readMask(path, view):
+def readMask(path: str | Path, view: View) -> np.ndarray:
     """Return the mask of a view, as an array of numbers from 0 to 1."""
     import OpenImageIO as oiio
     return openImage(path, view).get_pixels(oiio.FLOAT)[:, :, 0]
 
 
-def writeMask(path, mask):
+def writeMask(path: str | Path, mask: np.ndarray) -> None:
     """Write a mask in a lossless EXR file with one channel."""
     import OpenImageIO as oiio
     image = oiio.ImageBuf(np.ascontiguousarray(mask[:, :, np.newaxis], dtype=np.float32))

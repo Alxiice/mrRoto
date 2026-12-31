@@ -1,13 +1,15 @@
 """Data and actions of the editor. The interface is in the qml folder."""
 import numpy as np
 from PySide6.QtCore import Property, QObject, QSize, Signal, Slot
+from PySide6.QtGui import QImage
 from PySide6.QtQuick import QQuickImageProvider
 
 from rotoLib.editor.display import (imageToScreen, maskToMatte, maskToTint, outlineToSvg,
                                     readImage)
+from rotoLib.editor.session import Session
 from rotoLib.editor.shapeEditor import ShapeEditor
 from rotoLib.rasterizer import drawMask
-from rotoLib.sequence import findMask, readMask
+from rotoLib.sequence import View, findMask, readMask
 
 
 class ImageProvider(QQuickImageProvider):
@@ -24,7 +26,7 @@ class ImageProvider(QQuickImageProvider):
         self.incoming = None  # The incoming mask, black if there is none.
         self.mask = None      # The incoming mask corrected by the shapes, like in the node.
 
-    def requestImage(self, address, size, requestedSize):
+    def requestImage(self, address: str, size: QSize, requestedSize: QSize) -> QImage:
         kind, _, *settings = address.split("/")
         if kind == "plate":
             gain, gamma = map(float, settings)
@@ -43,7 +45,7 @@ class Backend(QObject):
     saveStatusChanged = Signal()
     blockReasonChanged = Signal()
 
-    def __init__(self, session, views):
+    def __init__(self, session: Session, views: list[View]):
         super().__init__()
         self.imageProvider = ImageProvider()
         self._session = session
@@ -64,7 +66,7 @@ class Backend(QObject):
         self.showFrame(views[0].frame)
 
     @Slot(int)
-    def showFrame(self, frame):
+    def showFrame(self, frame: int) -> None:
         """Read and show the image and the mask of a frame."""
         view = self._views[frame]
         folder = self._session.masksFolder
@@ -89,7 +91,7 @@ class Backend(QObject):
         self.frameChanged.emit()
 
     @Slot(int)
-    def moveFrame(self, offset):
+    def moveFrame(self, offset: int) -> None:
         """Show the image that is some images after the current one, or before it."""
         frames = list(self._views)
         index = frames.index(self._frame) + offset
@@ -97,7 +99,7 @@ class Backend(QObject):
             self.showFrame(frames[index])
 
     @Slot(int, int, str, result=list)
-    def getPixelAt(self, x, y, mode):
+    def getPixelAt(self, x: int, y: int, mode: str) -> list[float]:
         """Return the red, green and blue values of a pixel, in what this display mode shows."""
         provider = self.imageProvider
         masks = {"Matte": provider.mask, "Incoming": provider.incoming}
@@ -106,7 +108,7 @@ class Backend(QObject):
         return provider.image[y, x].tolist()
 
     @Slot()
-    def save(self):
+    def save(self) -> None:
         """Send the shapes to Meshroom."""
         self._setSaveStatus("Saving...")
         self._session.data = self._sentData = self._shapes.data
@@ -115,38 +117,38 @@ class Backend(QObject):
         except OSError as error:
             self._setSaveStatus(f"Not saved: {error.strerror}")
 
-    def _drawMask(self):
+    def _drawMask(self) -> None:
         """Correct the incoming mask of the current frame with the shapes."""
         self.imageProvider.mask = drawMask(self._shapes.data, self._frame,
                                            self.imageProvider.incoming)
         self._maskVersion += 1
         self.maskChanged.emit()
 
-    def _onShapesChanged(self):
+    def _onShapesChanged(self) -> None:
         self._drawMask()
         self._showIfSaved()
 
-    def _onSaved(self):
+    def _onSaved(self) -> None:
         # The shapes may have changed since they were sent.
         self._savedData = self._sentData
         self._showIfSaved()
 
-    def _showIfSaved(self):
+    def _showIfSaved(self) -> None:
         self._setSaveStatus("Unsaved changes" if self._isUnsaved() else "Saved")
 
-    def _isUnsaved(self):
+    def _isUnsaved(self) -> bool:
         """Return True if the node does not have the current shapes."""
         return self._shapes.data is not self._savedData
 
-    def _setSaveStatus(self, status):
+    def _setSaveStatus(self, status: str) -> None:
         self._saveStatus = status
         self.saveStatusChanged.emit()
 
-    def _setBlockReason(self, reason):
+    def _setBlockReason(self, reason: str) -> None:
         self._blockReason = reason
         self.blockReasonChanged.emit()
 
-    def _drawOutlines(self):
+    def _drawOutlines(self) -> list[dict]:
         """Return the outlines of the shapes that change the current mask."""
         return [{"path": outlineToSvg(shape.getOutlineAt(self._frame)),
                  "operation": shape.operation, "selected": index == self._shapes.selected}
