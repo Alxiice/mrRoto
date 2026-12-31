@@ -19,6 +19,10 @@ class Handle:
     length: float
     slopes: np.ndarray
 
+    def __eq__(self, other: object) -> bool:
+        return (isinstance(other, Handle) and self.length == other.length
+                and np.array_equal(self.slopes, other.slopes))
+
 
 @dataclass
 class Key:
@@ -28,6 +32,11 @@ class Key:
     # Only used by bezier keys. A side without a handle behaves like a smooth key.
     handleIn: Handle | None = None
     handleOut: Handle | None = None
+
+    def __eq__(self, other: object) -> bool:
+        return (isinstance(other, Key) and self.interpolation == other.interpolation
+                and np.array_equal(self.values, other.values)
+                and self.handleIn == other.handleIn and self.handleOut == other.handleOut)
 
 
 @dataclass
