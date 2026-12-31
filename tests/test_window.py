@@ -42,7 +42,7 @@ class Editor:
 
     def setShapes(self, *shapes):
         """Replace the shapes, in one undo step."""
-        self.backend.shapes._change(RotoData(shapes=list(shapes)))
+        self.backend.shapes._change(RotoData(shapes=list(shapes)), "Test")
 
     def savedText(self):
         """Return the shapes of the session file, which Meshroom reads."""
