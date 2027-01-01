@@ -17,18 +17,53 @@ example, in PowerShell:
 $env:MESHROOM_INSTALL_DIR = "$env:LOCALAPPDATA\Programs\Meshroom"
 ```
 
+On Linux, Python also needs the libraries of AliceVision:
+
+```
+export MESHROOM_INSTALL_DIR=/path/to/Meshroom
+export LD_LIBRARY_PATH=$MESHROOM_INSTALL_DIR/aliceVision/lib64
+```
+
 !!! warning "Without this variable, many tests are skipped"
 
     This includes those of the editor window.
 
-## Type checking
-
-[Pyright](https://github.com/microsoft/pyright) checks the type hints. Pylance, in VS Code, uses it
-too. It is installed with the tools of the tests:
+To see which lines the tests run:
 
 ```
+uv run --no-project --python venv python -m coverage run -m pytest
+uv run --no-project --python venv python -m coverage report -m
+```
+
+This only counts the Python code, not the QML files.
+
+## Checks of the code
+
+These tools are installed with those of the tests:
+
+- [Ruff](https://docs.astral.sh/ruff/) finds probable mistakes and checks the style.
+- [Pyright](https://github.com/microsoft/pyright) checks the type hints. Pylance, in VS Code, uses it
+  too.
+- [qmllint](https://doc.qt.io/qt-6/qtqml-tooling-qmllint.html) checks the QML files.
+
+```
+uv run --no-project --python venv ruff check
 uv run --no-project --python venv python -m pyright
+uv run --no-project --python venv pyside6-qmllint (Get-ChildItem rotoLib/editor/qml/*.qml)
 ```
+
+??? question "On Linux, or without PowerShell"
+
+    Replace the last command with this one. `qmllint` needs the full path of the files.
+
+    ```
+    uv run --no-project --python venv pyside6-qmllint "$PWD"/rotoLib/editor/qml/*.qml
+    ```
+
+## On GitHub
+
+GitHub runs the tests and these checks in each pull request, and after each merge in `main`. It uses
+Linux, and the version of Meshroom written in `.github/workflows/tests.yml`.
 
 ## Documentation
 
