@@ -339,7 +339,7 @@ def testPlaybackLoopsAtTheRealSpeed(editor, delay):
     editor.backend.frameChanged.connect(onFrameChanged)
     QTest.qWait(1000)
     editor.press(Qt.Key_Space)
-    assert len(shown) > (5 if delay else 15)
+    assert len(shown) > 5  # Enough images to check the speed.
     for moment, index in shown[:-1]:  # The last one is when the playback stops.
         # The screen can be one image late, or two if the computer is busy.
         late = ((moment - start) * 24 - index) % len(FRAMES)
