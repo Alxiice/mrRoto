@@ -1,0 +1,18 @@
+{
+    "name": "mrRoto",
+    "description": "Registry of the mrRoto plugin",
+    "url": "https://github.com/Alxiice/mrRoto",
+    "fileUrl": "https://raw.githubusercontent.com/Alxiice/mrRoto/HEAD/mrRoto.json",
+    "entries": [
+        {
+            "name": "mrRoto",
+            "url": "https://github.com/Alxiice/mrRoto",
+            "versions": ["main"],
+            "publisher": "Alxiice",
+            "description": "Draw, animate and correct masks by hand in Meshroom.",
+            "authors": ["Alice Sonolet"],
+            "requirements": "AliceVision with its Python bindings (pyalicevision).",
+            "license": "MPL-2.0"
+        }
+    ]
+}
