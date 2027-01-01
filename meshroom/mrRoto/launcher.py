@@ -1,6 +1,6 @@
 """Start the editor from Meshroom, and put the saved shapes in the node.
 
-The editor is another process, because Meshroom does not have the libraries it needs.
+The editor is another process, so that it cannot freeze or crash Meshroom.
 The messages between them are described in rotoLib/editor/session.py.
 """
 # Qt always has an application here, and a node that can be saved is in the scene.
@@ -70,7 +70,7 @@ class Editor(QProcess):
         environment = QProcessEnvironment()
         for name, value in self.node.nodeDesc.provider.runtimeEnv.items():
             environment.insert(name, value)
-        # These are for Meshroom's version of Qt.
+        # The plugins of Meshroom, which the editor does not use. They need the same version of Qt.
         environment.remove("QT_PLUGIN_PATH")
         environment.remove("QML2_IMPORT_PATH")
         # Windows would use another encoding, and break the accents of the errors.

@@ -4,6 +4,9 @@
 
 [Meshroom](https://github.com/alicevision/Meshroom/releases) 2026.1 or newer, with AliceVision.
 
+If you run Meshroom from its sources, follow [Install from the sources](#install-from-the-sources)
+instead: mrRoto then needs more libraries.
+
 ## Steps
 
 1. **Close Meshroom,** and open a terminal in its folder. With the Windows installer, this folder is
@@ -90,6 +93,9 @@ Do this instead to change the code of mrRoto. You also need:
     uv venv --python 3.11 venv
     uv pip install --python venv -r pyproject.toml
     ```
+
+    The other libraries, like Qt, come from Meshroom. If you run Meshroom from its sources, add
+    `--group dev` to the last command, to install them too.
 
 3. **Tell Meshroom where mrRoto is.** Add the `mrRoto` folder to the `MESHROOM_PLUGINS_PATH`
    environment variable. Replace the path with yours.
