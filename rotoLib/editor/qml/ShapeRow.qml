@@ -3,6 +3,7 @@ import QtQuick.Controls
 
 /**
  * Row of the shape list: a checkbox, then the operation, the name and the frames of the shape.
+ * The list handles the mouse on the rest of the row.
  */
 
 Rectangle {
@@ -11,20 +12,9 @@ Rectangle {
     required property var shape
     property bool selected: false
 
-    signal clicked()
     signal toggled(bool checked)
 
-    implicitHeight: 32
     color: selected ? "#2a4a6b" : "transparent"
-
-    TapHandler {
-        onPressedChanged: {
-            if (pressed) {
-                root.forceActiveFocus()  // Takes the keyboard back from the text boxes.
-                root.clicked()
-            }
-        }
-    }
 
     PanelCheckBox {
         id: checkBox

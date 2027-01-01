@@ -319,6 +319,18 @@ class ShapeEditor(QObject):
         """End the range of the selected shape at a frame."""
         self._setRange(min(frame, self._getSelectedRange()[0]), frame)
 
+    @Slot(int, int)
+    def moveInList(self, index: int, newIndex: int) -> None:
+        """Move a shape to another position of the list, and select it."""
+        if newIndex == index:
+            return
+        shapes = list(self.data.shapes)
+        shape = shapes.pop(index)
+        shapes.insert(newIndex, shape)
+        self._setSelected(newIndex)
+        self._change(replace(self.data, shapes=shapes),
+                     f"{shape.name}: move {'up' if newIndex > index else 'down'} in the list")
+
     @Slot()
     def deleteSelected(self) -> None:
         """Delete the selected points, or the whole shape if too few remain or none is selected."""
@@ -537,6 +549,9 @@ class ShapeEditor(QObject):
             self._setSelected(changed[0])
         elif len(after) < len(before):
             self._setSelected(-1)
+        elif self._selected >= 0:  # The order may change, but not the selected shape.
+            selected = before[self._selected]
+            self._setSelected([shape is selected for shape in after].index(True))
         self._emitAll()
 
     def _emitAll(self) -> None:

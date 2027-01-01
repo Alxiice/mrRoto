@@ -62,6 +62,7 @@ other changes. Each node has its own history for each scene file and each SfMDat
 | Fit the image | F, or click the zoom level |
 | Image with its mask, mask only, incoming mask only, image only | 1, 2, 3, 4 |
 | Select a shape | Q, then click it on the image or in the list |
+| Change the order of the shapes | Drag a shape in the list. The bottom one is applied first. Esc cancels |
 | Move the selected shape at the current frame | Q, then drag it. Esc cancels |
 | Move a point of the selected shape | Q, then drag it |
 | Select several points, to move them together | Shift + click each one |
