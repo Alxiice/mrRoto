@@ -10,7 +10,7 @@ from PySide6.QtCore import QCoreApplication
 from rotoLib.editor import frameCache
 from rotoLib.editor.frameCache import FrameCache
 from rotoLib.rasterizer import drawMask
-from rotoLib.sequence import View
+from rotoLib.sequence import View, writeMask
 from rotoLib.shapes import RotoData
 from test_rasterizer import makeBox
 
@@ -196,6 +196,49 @@ def testSmallMaskFollowsAnImageOfAnySize():
     data = RotoData(shapes=[makeBox(0, 0, 2048, 805)])
     mask = frameCache._drawCopyMask(data, view, np.zeros((215, 512), np.uint8))
     assert (mask[:, 0] > 0).sum() == round(805 * 215 / 858) == 202
+
+
+def testCopiesOfTheOldSizeAreIgnored(app, tmp_path, monkeypatch):
+    canRead, started = Event(), []
+
+    def readSlowly(view, divider):
+        started.append(view.frame)
+        assert canRead.wait(5)
+        return np.zeros((8 // divider, 8 // divider, 3))
+
+    monkeypatch.setattr(frameCache, "readImage", lambda view: np.zeros((8, 8, 3)))
+    monkeypatch.setattr(frameCache, "readCopy", readSlowly)
+    cache = makeCache(tmp_path)
+    cache.goTo(1)
+    waitFor(lambda: len(started) == 4)
+    cache.setDivider(4)
+    cache.goTo(1)
+    canRead.set()
+    waitForJobs(cache)
+    assert cache.findReadyFrames() == set(FRAMES)
+    assert all(copy.image.shape == (2, 2, 3) for copy in cache._copies.values())
+
+
+def testCopiesAreMadeAgainAtAnotherSize(app, tmp_path):
+    oiio = pytest.importorskip("OpenImageIO")
+    path, maskPath = tmp_path / "image.png", tmp_path / "mask.exr"
+    assert oiio.ImageBuf(np.full((16, 24, 3), 90, np.uint8)).write(str(path))
+    mask = np.zeros((16, 24), np.float32)
+    mask[:, :8] = 1
+    writeMask(maskPath, mask)
+    data = RotoData(shapes=[makeBox(16, 0, 24, 16)])
+    cache = FrameCache({1: View(1, 1, path, 24, 16)}, {1: maskPath}, data)
+    cache.setPlaying(True)
+    cache.goTo(1)
+    for divider in (1, 2, 4):
+        cache.setDivider(divider)
+        cache.goTo(1)
+        waitForJobs(cache)
+        copy, mask = cache.getPlayed() or pytest.fail()
+        assert copy.image.shape == (16 // divider, 24 // divider, 3) and (copy.image == 90).all()
+        third = 8 // divider
+        assert copy.incoming[0].tolist() == [255] * third + [0] * third * 2
+        assert mask[0].tolist() == [255] * third + [0] * third + [255] * third
 
 
 def testUnreadableImageIsReadAgainOnlyWhenItIsShown(app, tmp_path, monkeypatch):

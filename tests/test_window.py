@@ -386,6 +386,23 @@ def testUnreadableImageDoesNotStopThePlayback(editor):
     assert not editor.find("message").property("visible")
 
 
+def testChoosingThePlaybackSize(editor):
+    button = editor.find("playbackButton")
+    assert button.property("text") == "Half"
+    editor.click(button, 10, 10)
+    QTest.qWait(300)  # The menu opens with an animation.
+    entries = editor.find("playbackMenu").property("contentItem")
+    entry = entries.property("contentItem").childItems()[2]
+    assert entry.property("text") == "Play at quarter size"
+    editor.click(entry, 10, 10)
+    assert button.property("text") == "Quarter"
+    editor.waitForImages()
+    editor.press(Qt.Key_Space)
+    assert editor.backend.imageProvider.image.shape == (12, 16, 3)
+    assert editor.find("quality").property("text") == "Quarter size"
+    editor.press(Qt.Key_Space)
+
+
 def testChoosingAFrameStopsThePlayback(editor):
     editor.press(Qt.Key_Space)
     editor.press(Qt.Key_Right)

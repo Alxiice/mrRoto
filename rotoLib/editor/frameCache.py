@@ -87,6 +87,14 @@ class FrameCache(QObject):
         """Start or stop the playback, which only shows the copies."""
         self._isPlaying = isPlaying
 
+    def setDivider(self, divider: int) -> None:
+        """Make the copies again at another size: 1 for the full size, 2 for the half..."""
+        self._divider = divider
+        self._forgetJobs(COPY, MASK)
+        self._copies.clear()
+        self._masks.clear()
+        self.copiesChanged.emit()
+
     def setData(self, data: RotoData) -> None:
         """Draw the masks again with other shapes, only where they change."""
         changed = findChangedFrames(self._data, data)

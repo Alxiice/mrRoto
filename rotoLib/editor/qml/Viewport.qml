@@ -226,7 +226,7 @@ Rectangle {
         anchors.left: parent.left
         anchors.bottom: parent.bottom
         anchors.margins: 10
-        text: root.backend.isFullImage ? "Full size" : "Half size"
+        text: root.backend.quality
         visible: plate.visible
         padding: 4
         background: MessageBackground {}

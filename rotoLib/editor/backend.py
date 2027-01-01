@@ -43,6 +43,10 @@ class ImageProvider(QQuickImageProvider):
         return maskToMatte(self.incoming if kind == "incoming" else self.mask)
 
 
+# What divides the size of the images during the playback.
+PLAYBACK_SIZES: dict[str, int] = {"Full": 1, "Half": 2, "Quarter": 4}
+
+
 class Backend(QObject):
     """Gives the sequence of a session to QML, one frame at a time."""
 
@@ -50,6 +54,7 @@ class Backend(QObject):
     imageChanged = Signal()
     maskChanged = Signal()
     missingMasksChanged = Signal()
+    playbackSizeChanged = Signal()
     readyFramesChanged = Signal()
     messageChanged = Signal()
     outlinesChanged = Signal()
@@ -71,6 +76,7 @@ class Backend(QObject):
         self._blockReason: str = ""
         self._shapes: ShapeEditor = ShapeEditor(session.data, list(self._views), historyPath)
         self._cache: FrameCache = FrameCache(self._views, self._maskPaths, self._shapes.data)
+        self._playbackSize: str = "Half"
         self._savedData: RotoData = self._shapes.data  # What the node has.
         self._sentData: RotoData = self._shapes.data   # What the last save sent.
         self._shapes.dataChanged.connect(self._onShapesChanged)
@@ -115,6 +121,14 @@ class Backend(QObject):
     def setPlaying(self, isPlaying: bool) -> None:
         """Start or stop the playback, which calls showFrame for each frame."""
         self._cache.setPlaying(isPlaying)
+        self.showFrame(self._frame)
+
+    @Slot(str)
+    def setPlaybackSize(self, size: str) -> None:
+        """Choose the size of the images of the playback, in PLAYBACK_SIZES."""
+        self._playbackSize = size
+        self._cache.setDivider(PLAYBACK_SIZES[size])
+        self.playbackSizeChanged.emit()
         self.showFrame(self._frame)
 
     @Slot(int)
@@ -177,9 +191,13 @@ class Backend(QObject):
             self._showImage()
 
     def _isFullImage(self) -> bool:
-        """Return True if the image is shown at full size, and False for its copy or nothing."""
+        """Return True if the full image is shown, and False for its copy or nothing."""
         image = self.imageProvider.image
-        return image is not None and image.shape[1] == self._imageSize.width()
+        return image is not None and image.dtype != np.uint8
+
+    def _describeQuality(self) -> str:
+        """Return the size of the image that is shown."""
+        return "Full size" if self._isFullImage() else f"{self._playbackSize} size"
 
     def _readIncoming(self) -> None:
         """Read the incoming mask of the current frame, which is black if there is none."""
@@ -273,10 +291,13 @@ class Backend(QObject):
     hasImage = Property(bool, lambda self: self.imageProvider.image is not None,
                         notify=imageChanged)
     isFullImage = Property(bool, _isFullImage, notify=imageChanged)
+    quality = Property(str, _describeQuality, notify=imageChanged)
     imageVersion = Property(int, lambda self: self._imageVersion, notify=imageChanged)
     isFullMask = Property(bool, lambda self: self.imageProvider.mask.dtype != np.uint8,
                           notify=maskChanged)
     maskVersion = Property(int, lambda self: self._maskVersion, notify=maskChanged)
+    playbackSize = Property(str, lambda self: self._playbackSize, notify=playbackSizeChanged)
+    playbackSizes = Property(list, lambda self: list(PLAYBACK_SIZES), constant=True)
     readyFrames = Property(list, _describeReadyFrames, notify=readyFramesChanged)
     updatedFrames = Property(list, _describeUpdatedFrames, notify=readyFramesChanged)
     missingMasks = Property(list, lambda self: _groupFrames(self._missingFrames),
