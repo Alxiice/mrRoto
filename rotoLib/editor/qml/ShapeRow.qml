@@ -1,3 +1,5 @@
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import QtQuick.Controls
 
@@ -11,8 +13,12 @@ Rectangle {
 
     required property var shape
     property bool selected: false
+    /// True to show a box instead of the name.
+    property bool renaming: false
 
     signal toggled(bool checked)
+    signal renamed(string name)
+    signal renamingEnded
 
     color: selected ? "#2a4a6b" : "transparent"
 
@@ -54,6 +60,26 @@ Rectangle {
         textFormat: Text.PlainText
         elide: Text.ElideRight
         opacity: root.shape.enabled ? 1 : 0.5
+        visible: !root.renaming
+    }
+
+    // The box only exists while it is used, so that a long list stays fast.
+    Loader {
+        active: root.renaming
+        anchors.verticalCenter: parent.verticalCenter
+        anchors.left: badge.right  // The padding of the box puts its text where the name was.
+        anchors.right: frames.left
+        anchors.rightMargin: 8
+        sourceComponent: TextBox {
+            objectName: "nameBox"
+            shown: root.shape.name
+            onSubmitted: typed => root.renamed(typed)
+            onActiveFocusChanged: {
+                if (!activeFocus)
+                    root.renamingEnded()
+            }
+            Component.onCompleted: forceActiveFocus()
+        }
     }
 
     Label {

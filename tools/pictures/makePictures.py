@@ -182,6 +182,8 @@ def removeLighthouse(editor: Recorder) -> None:
     box = findLighthouse(first)
     editor.type(Qt.Key_R, "R")
     editor.drag(editor.locate(box.topLeft().toTuple()), editor.locate(box.bottomRight().toTuple()))
+    editor.click(editor.locate("settingsButton"))
+    editor.wait(0.3)  # They open.
     editor.click(editor.locate("subtractButton"))
     editor.backend.shapes.rename("Lighthouse")
     editor.drag(findFrame(editor, first), findFrame(editor, last), 1.2)
@@ -433,6 +435,8 @@ def openFinished(studio: Studio) -> Recorder:
 def pngEditor(studio: Studio) -> None:
     """The window, and its parts."""
     editor = openFinished(studio)
+    # Without a click, the mouse stays on the image: the top bar shows its pixel.
+    editor.find("shapePanel").setProperty("settingsOpen", True)
     editor.takeScreenshot(IMAGES / "editor.png")
     editor.takeScreenshot(IMAGES / "shapePanel.png", editor.getRegion("shapePanel"))
     bar = editor.getRegion("timeline", "keyButton", margin=10)

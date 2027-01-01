@@ -7,6 +7,7 @@ import QtQuick.Controls
  * List of the shapes. The first one is at the bottom, as the next ones are applied over it.
  * Drag a shape to change its order: a copy of its row follows the mouse, and the other rows make
  * room where it will go. The shapes only change when it is dropped.
+ * Double-click a shape to rename it.
  */
 
 ListView {
@@ -28,6 +29,9 @@ ListView {
         return Math.max(0, Math.min(row, shapeCount - 1))
     }
 
+    /// True while a box shows the name of the selected shape.
+    property bool renaming: false
+
     /// Return how far a row moves to make room for the dragged shape.
     function getShift(index) {
         if (index > grabbed && index <= target)
@@ -42,7 +46,7 @@ ListView {
         contentY = position
     }
 
-    // The settings of the selected shape make the list shorter when they open.
+    // The settings make the list shorter when they open.
     onHeightChanged: positionViewAtIndex(currentIndex, ListView.Contain)
 
     verticalLayoutDirection: ListView.BottomToTop
@@ -62,8 +66,11 @@ ListView {
         height: root.rowHeight
         shape: root.shapes.items[index]
         selected: root.shapes.selected === index
+        renaming: root.renaming && selected
         opacity: index === root.grabbed ? 0 : 1  // Its copy is shown instead.
         onToggled: checked => root.shapes.setEnabled(index, checked)
+        onRenamed: name => root.shapes.rename(name)
+        onRenamingEnded: root.renaming = false
 
         transform: Translate {
             y: root.grabbed < 0 ? 0 : root.getShift(row.index)
@@ -119,8 +126,7 @@ ListView {
             if (pressedRow >= 0 && distance >= Application.styleHints.startDragDistance)
                 root.grabbed = pressedRow
         }
-        // A press does not select the shape: its settings would open, and move the rows under the
-        // mouse at the start of a drag.
+        // A press does not select the shape, so that a cancelled drag changes nothing.
         onReleased: {
             const [row, index, newIndex] = [pressedRow, root.grabbed, root.target]
             cancel()
@@ -129,6 +135,7 @@ ListView {
             else if (row >= 0)
                 root.shapes.select(row)
         }
+        onDoubleClicked: root.renaming = true  // The first click selected the shape.
         onCanceled: cancel()
         Keys.onEscapePressed: cancel()
         // While a shape is drawn, Esc is also a shortcut. The drag goes first.

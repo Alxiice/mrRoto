@@ -1,6 +1,7 @@
 """The shapes being edited, and the changes that the user makes to them."""
 # The stubs of PySide6 do not say that getCoords returns a tuple.
 # pyright: reportGeneralTypeIssues=false
+import re
 from collections.abc import Callable, Sequence
 from dataclasses import replace
 from itertools import count
@@ -332,6 +333,18 @@ class ShapeEditor(QObject):
                      f"{shape.name}: move {'up' if newIndex > index else 'down'} in the list")
 
     @Slot()
+    def duplicateSelected(self) -> None:
+        """Copy the selected shape just above it, and select the copy."""
+        if self._selected < 0:
+            return
+        shape = self.data.shapes[self._selected]
+        baseName = re.sub(r" \d+$", "", shape.name)  # Rectangle 1 gives Rectangle 2.
+        shapes = list(self.data.shapes)
+        self._setSelected(self._selected + 1)
+        shapes.insert(self._selected, replace(shape, name=self._findName(baseName)))
+        self._change(replace(self.data, shapes=shapes), f"{shape.name}: duplicate")
+
+    @Slot()
     def deleteSelected(self) -> None:
         """Delete the selected points, or the whole shape if too few remain or none is selected."""
         if self._selected < 0:
@@ -500,10 +513,10 @@ class ShapeEditor(QObject):
                 "position": averagePosition(points, self._selectedPoints).tolist(),
                 "curves": self._describeCurvesOf(shape)}
 
-    def _findName(self, tool: str) -> str:
+    def _findName(self, baseName: str) -> str:
         """Return the first name that is free: Rectangle 1, Rectangle 2..."""
         names = {shape.name for shape in self.data.shapes}
-        return next(name for number in count(1) if (name := f"{tool} {number}") not in names)
+        return next(name for number in count(1) if (name := f"{baseName} {number}") not in names)
 
     def _getSelectedRange(self) -> tuple[int, int]:
         """Return the range of the selected shape. All the frames is the range of the sequence."""

@@ -38,7 +38,7 @@ and its range as a band: blue if the shape adds to the mask, orange if it remove
 
 ## Choose how the shape moves
 
-Go to a key, then choose one of the four buttons of **Key**, in the settings of the shape. The
+Go to a key, open the **Settings** on the right, then choose one of the four buttons of **Key**. The
 pictures show the same three keys.
 
 === "Linear"
