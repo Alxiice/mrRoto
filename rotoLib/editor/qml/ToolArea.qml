@@ -38,14 +38,12 @@ MouseArea {
     readonly property point offset: Qt.point(end.x - start.x, end.y - start.y)
     readonly property rect box: Qt.rect(Math.min(start.x, end.x), Math.min(start.y, end.y),
                                         Math.abs(offset.x), Math.abs(offset.y))
-    /// The shape being drawn or moved, or null: its outline as an SVG path, and its points.
-    readonly property var preview: {
-        if (action === "draw")
-            return { path: shapes.previewShape(tool, box) }
-        if (action === "move")
-            return shapes.previewMove(controlPoint, offset, frame, alone)
-        return drawing ? shapes.drawing : null
-    }
+    /// The selected shape while it is moved, or null: its outline as an SVG path, and its points.
+    readonly property var preview: action === "move"
+        ? shapes.previewMove(controlPoint, offset, frame, alone) : null
+    /// Outline of the shape being drawn, as an SVG path.
+    readonly property string drawnPath: action === "draw" ? shapes.previewShape(tool, box)
+                                                          : shapes.drawing.path ?? ""
 
     signal drawn()
 

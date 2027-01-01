@@ -20,7 +20,7 @@ Rectangle {
     /// The shape while its keys or its curves are dragged, or null.
     required property var keyPreview
 
-    /// The shape being drawn or moved, or null: its outline as an SVG path, and its points.
+    /// The selected shape while it changes, or null: its outline as an SVG path, and its points.
     readonly property var preview: toolArea.preview ?? keyPreview
     /// Only the Select tool uses the points.
     readonly property bool pointsVisible: outlinesVisible && tool === "Select"
@@ -62,6 +62,7 @@ Rectangle {
     color: "#16181a"
     clip: true
 
+    onPreviewChanged: backend.previewMask(preview?.points ?? [])
     onWidthChanged: if (fitted) fit()
     onHeightChanged: if (fitted) fit()
 
@@ -114,7 +115,7 @@ Rectangle {
             Outline {
                 required property var modelData
 
-                path: modelData.path
+                path: modelData.selected && root.preview ? root.preview.path : modelData.path
                 lineColor: Colors.shapeColor(modelData.operation)
                 selected: modelData.selected
                 zoom: content.scale
@@ -122,7 +123,7 @@ Rectangle {
         }
 
         Outline {
-            path: root.preview?.path ?? ""
+            path: toolArea.drawnPath
             lineColor: "white"
             zoom: content.scale
             visible: path !== ""

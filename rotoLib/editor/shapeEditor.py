@@ -52,6 +52,13 @@ class ShapeEditor(QObject):
         """Return the RotoData to show and to save."""
         return self._history.data
 
+    def copyDataAndSetPoints(self, points: list[list[float]]) -> RotoData:
+        """Return a copy of the data, where the selected shape has these points at all frames."""
+        shapes = list(self.data.shapes)
+        path = Curve({0: Key(np.array(points))})
+        shapes[self._selected] = replace(shapes[self._selected], path=path)
+        return replace(self.data, shapes=shapes)
+
     @Slot(int)
     def select(self, index: int) -> None:
         """Select a shape by its position in the list, or none with -1, without its points."""

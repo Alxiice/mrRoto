@@ -501,7 +501,7 @@ def testMovingAKeyChangesItsFrameAndTheSelectedPoints(shapes):
     change = shapes.data.shapes[1].path.keys[17].values - before
     assert change[:, 1].tolist() == [5, 0, 5, 0]
     assert not np.delete(change, 1, axis=1).any()
-    # The preview is what the change gives, except for the mask.
+    # The preview is what the change gives.
     assert preview["points"] == shapes.getPointsAt(16)
     assert preview["path"] == outlineToSvg(shapes.data.shapes[1].getOutlineAt(16))
     assert preview["position"] == shapes.getAveragePositionAt(16)
@@ -579,7 +579,7 @@ def testHandlesChangeTheSelectedPointsByTheSameSlope(bezierShapes):
     key = shapes.data.shapes[1].path.keys[14]
     assert (key.handleIn.length, key.handleOut.length) == (pytest.approx(4 / 3), 4)
     assert (key.values == shape.path.keys[14].values).all()
-    # The preview is what the change gives, except for the mask.
+    # The preview is what the change gives.
     assert preview["points"] == shapes.getPointsAt(16)
     assert preview["position"] == shapes.getAveragePositionAt(16)
     assert preview["curves"] == shapes.curves

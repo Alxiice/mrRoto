@@ -719,6 +719,14 @@ def testDrawingAnEllipseFromTheMenu(editor):
     assert [shape.name for shape in editor.backend.shapes.data.shapes] == ["Ellipse 1"]
 
 
+def getVisibleItems(parent):
+    """Return the visible items inside an item, at any depth."""
+    items = [parent]
+    for item in items:  # It grows during the loop.
+        items += [child for child in item.childItems() if child.isVisible()]
+    return items
+
+
 def drawPoints(editor, *points):
     """Click on points of the image."""
     for x, y in points:
@@ -903,6 +911,29 @@ def testDraggingAShapeMovesIt(editor):
     assert shapes.data.shapes[0] is before
 
 
+@pytest.mark.parametrize("width", [64, 32])  # The mask is at full size, then at half size.
+def testMaskAndOutlineFollowTheMovedShape(editor, monkeypatch, width):
+    monkeypatch.setattr(backend, "PREVIEW_WIDTH", width)
+    shapes, provider = editor.backend.shapes, editor.backend.imageProvider
+    editor.setShapes(makeBox(40, 10, 50, 40))
+    shapes.select(0)
+    before, mask = shapes.data, provider.mask
+    editor.press(Qt.Key_2)
+    editor.drag((45, 25), (43, 25), (37, 25))
+    assert provider.mask.shape == (48 * width // 64, width)
+    assert provider.mask[24 * width // 64, 33 * width // 64] == 255
+    assert shapes.data is before and not editor.backend.isFullMask
+    outline, = [item for item in getVisibleItems(editor.content)
+                if item.property("selected") and item.property("path")]
+    left = float(outline.property("path")[1:].split()[0])
+    assert left == pytest.approx(32, abs=0.1)
+    editor.window.grabWindow()  # Drawn without errors.
+    editor.press(Qt.Key_Escape)
+    assert (provider.mask == mask).all() and editor.backend.isFullMask
+    assert shapes.data is before
+    editor.release(37, 25)
+
+
 def testDraggingPoints(editor):
     shapes = editor.backend.shapes
 
@@ -992,10 +1023,8 @@ def testPointUnderTheMouseIsHighlighted(editor):
 
     def getHighlighted():
         """Return the indices of the points that are drawn larger."""
-        items = [editor.content]
-        for item in items:  # It grows during the loop.
-            items += [child for child in item.childItems() if child.isVisible()]
-        squares = [item for item in items if item.objectName() == "shapePoint"]
+        squares = [item for item in getVisibleItems(editor.content)
+                   if item.objectName() == "shapePoint"]
         return [index for index, item in enumerate(squares) if item.width() > 9]
 
     editor.setShapes(makeBox(20, 10, 40, 40))
@@ -1376,17 +1405,21 @@ def getKeyFrames(shapes):
 
 def testDraggingAKeyInTheTimeline(editor):
     _, shapes = openKeys(editor)
+    shapes.setUseIncomingMask(False)  # It is already white behind the shape.
     editor.backend.showFrame(1003)
-    before, version = shapes.data, editor.backend.maskVersion
+    before, mask = shapes.data, editor.backend.imageProvider.mask
     x = editor.backend.points[0][0]
     last = pressTimeline(editor, 1006, 1005, 1004)
-    # During the drag, only the outline follows.
+    # During the drag, the outline and the mask follow.
     preview = editor.content.parentItem().property("preview")
     assert preview["points"][0][0] > x + 1
-    assert (shapes.data, editor.backend.maskVersion) == (before, version)
+    assert shapes.data is before
+    previewedMask = editor.backend.imageProvider.mask
+    assert (previewedMask != mask * 255).any()
     editor.window.grabWindow()  # Drawn without errors.
     QTest.mouseRelease(editor.window, Qt.LeftButton, pos=last)
     assert getKeyFrames(shapes) == [1, 1002, 1004]
+    assert (previewedMask == editor.backend.imageProvider.mask * 255).all()
     assert editor.backend.points[0][0] == pytest.approx(preview["points"][0][0])
     assert editor.backend.frame == 1003  # The current frame stays.
     assert shapes.historyNames[-1] == "box: move the key at 1006 to 1004"
@@ -2175,12 +2208,12 @@ def testDraggingAKeyInTheCurves(editor):
     graph, shapes = openCurves(editor), editor.backend.shapes
     label = editor.find("selectedKeyLabel")
     editor.backend.showFrame(1003)
-    before, version = shapes.data, editor.backend.maskVersion
-    points = editor.backend.points
+    before, points = shapes.data, editor.backend.points
     top = graph.property("topValue")
     first, last = pressGraph(editor, graph, (1011, 35), (1010, 36), (1008, 45))
-    # During the drag, the outline and the curve follow, but not the mask or the scale.
-    assert shapes.data is before and editor.backend.maskVersion == version
+    # During the drag, the shape and the curve follow, but not the scale.
+    assert shapes.data is before
+    version = editor.backend.maskVersion
     preview = editor.content.parentItem().property("preview")
     assert preview["points"][0][0] > points[0][0] + 1
     assert findRow(editor, "curveValue0").property("text") == "23.6 px"
@@ -2388,10 +2421,9 @@ def testDraggingTheHandlesOfABezierKey(editor):
         before.shapes[0].getOutlineAt(1008))
     bezier = shapes.data
     editor.backend.showFrame(1008)
-    version = editor.backend.maskVersion
-
     _, last = pressGraph(editor, graph, findHandle(graph, True), (1008, 26), (1009, 25))
-    assert shapes.data is bezier and editor.backend.maskVersion == version
+    assert shapes.data is bezier
+    version = editor.backend.maskVersion
     preview = editor.content.parentItem().property("preview")
     assert preview["points"][0][0] < editor.backend.points[0][0] - 1
     assert findHandle(graph, True) == pytest.approx([1009, 25], abs=0.2)
