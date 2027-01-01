@@ -1043,6 +1043,60 @@ def testMarksFollowTheIncomingMask(editor):
     assert getMarks(editor) == []
 
 
+def testReloadMasksOnceTheyAreComputed(editor):
+    message, panel = editor.find("message"), editor.find("noMasksMessage")
+    button, folder = editor.find("reloadButton"), Path(editor.session.masksFolder)
+    editor.setShapes(makeBox(0, 0, 10, 10))
+    editor.backend.shapes.select(0)
+    editor.press(Qt.Key_2)
+    editor.backend.showFrame(1003)
+    assert not panel.isVisible()
+    removeMasks(editor, *FRAMES)
+    assert panel.isVisible()
+    assert not message.property("visible")  # The panel already says it.
+    folder.rmdir()
+    editor.window.grabWindow()  # Places the button.
+    editor.click(button, 10, 10)
+    assert panel.isVisible()
+    folder.mkdir()
+    for frame in (1002, 1003):
+        writeMask(folder / f"{frame}.exr", np.ones((48, 64), np.float32))
+    assert panel.isVisible() and editor.colors() == [(0, 0, 0)] * 2
+    state = (editor.backend.shapes.data, editor.backend.shapes.historyNames,
+             editor.backend.saveStatus)
+    editor.click(button, 10, 10)
+    assert not panel.isVisible() and not message.property("visible")
+    assert editor.backend.frame == 1003 and editor.colors() == [(255, 255, 255)] * 2
+    assert getMarks(editor) == [pytest.approx((1001, 1001)), pytest.approx((1008, 1008)),
+                                pytest.approx((1011, 1011))]
+    assert (editor.backend.shapes.data, editor.backend.shapes.historyNames,
+            editor.backend.saveStatus) == state
+    assert editor.backend.shapes.selected == 0
+    editor.press(Qt.Key_Right)  # The shortcuts still work.
+    assert "No mask" in message.property("text")
+
+
+def testMessageOfTheMissingMasksKeepsTheClicks(editor):
+    removeMasks(editor, *FRAMES)
+    editor.setShapes(makeBox(0, 0, 10, 10))
+    editor.backend.shapes.select(0)
+    editor.window.grabWindow()  # Places the message.
+    editor.click(editor.find("noMasksMessage"), 4, 4)
+    assert editor.backend.shapes.selected == 0
+
+
+def testNoMessageWithoutIncomingMasks(editor):
+    removeMasks(editor, *FRAMES)
+    panel = editor.find("noMasksMessage")
+    editor.backend.shapes.setUseIncomingMask(False)
+    assert not panel.isVisible() and not editor.find("message").property("visible")
+    editor.backend.shapes.undo()
+    assert panel.isVisible()
+    editor.session.masksFolder = ""
+    editor.backend.reloadMasks()
+    assert not panel.isVisible() and not editor.find("message").property("visible")
+
+
 def openKeys(editor):
     """Show a box in the timeline. It moves by 20 pixels to the right from 1002 to 1006."""
     shapes = editor.backend.shapes

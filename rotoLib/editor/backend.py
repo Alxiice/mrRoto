@@ -156,6 +156,10 @@ class Backend(QObject):
             self._missingFrames = missing
             self.missingMasksChanged.emit()
 
+    def _hasNoMasks(self) -> bool:
+        """Return True if masks are expected, but no image has one."""
+        return len(self._missingFrames) == len(self._views)
+
     def _describeMissingMasks(self) -> list[list[int]]:
         """Return the first and the last frame of each group of images without a mask."""
         groups: list[list[int]] = []
@@ -174,8 +178,12 @@ class Backend(QObject):
         self.maskChanged.emit()
 
     def _describeProblems(self) -> str:
-        """Return the problems of the current frame. Those of an unused mask are left out."""
-        maskProblem = self._maskProblem if self._shapes.data.useIncomingMask else ""
+        """Return the problems of the current frame. Those of an unused mask are left out.
+
+        Without any mask, another message already says it for all the images.
+        """
+        isMaskShown = self._shapes.data.useIncomingMask and not self._hasNoMasks()
+        maskProblem = self._maskProblem if isMaskShown else ""
         return "\n".join(filter(None, (maskProblem, self._imageProblem)))
 
     def _onShapesChanged(self) -> None:
@@ -219,6 +227,7 @@ class Backend(QObject):
                         notify=frameChanged)
     maskVersion = Property(int, lambda self: self._maskVersion, notify=maskChanged)
     missingMasks = Property(list, _describeMissingMasks, notify=missingMasksChanged)
+    hasNoMasks = Property(bool, _hasNoMasks, notify=missingMasksChanged)
     outlines = Property(list, _describeOutlines, notify=outlinesChanged)
     points = Property(list, lambda self: self._shapes.getPointsAt(self._frame),
                       notify=outlinesChanged)

@@ -58,7 +58,7 @@ The masks only have black and white pixels. A gray pixel becomes white from 50%.
         desc.PushButtonParam(
             name="editShapes",
             label="\ue3c9 Edit Shapes",  # The pen of Material Icons, a font of Meshroom.
-            description="Open the editor. The input and the masks must be computed.",
+            description="Open the editor. The SfMData must be computed.",
         ),
         RotoShapesParam(
             name="shapes",
