@@ -34,7 +34,7 @@ mrRoto needs Meshroom with AliceVision, Python 3.10 to 3.12, and [uv](https://do
    mask, or subtracts from it, on all the frames or on a range.
 4. To animate the shape, go to another frame and move it. Each move sets a key at the current
    frame, and the shape follows its keys on the other frames. **Key** chooses how it passes
-   through the key at the current frame.
+   through the key at the current frame. Drag a key in the timeline to change its frame.
 5. To check the motion, press C. The curves of the position replace the timeline. They are those of
    the selected points, or of the whole shape. Several points give the curve of their average.
    Drag a key to change its frame and its value. A key belongs to the whole shape: its frame
@@ -68,6 +68,7 @@ other changes. Each node has its own history for each scene file and each SfMDat
 | Add a point | Double-click the outline of the selected shape |
 | Add or remove control points, delete points | Right-click a point |
 | Set or delete a key of the selected shape | K |
+| Change the frame of a key | Drag it in the timeline. Esc cancels |
 | Previous or next key of the selected shape | Ctrl+Left, Ctrl+Right |
 | Show the curves, or the timeline | C |
 | Show only one curve | Click its name |
