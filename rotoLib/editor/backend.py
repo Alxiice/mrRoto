@@ -62,7 +62,6 @@ class Backend(QObject):
         self._session: Session = session
         self._views: dict[int, View] = {view.frame: view for view in views}
         self._maskPaths: dict[int, Path] = self._findMasks()  # By frame.
-        self._cache: FrameCache = FrameCache(self._views)
         self._imageSize: QSize = QSize(views[0].width, views[0].height)
         self._missingFrames: list[int] = []  # Those without an incoming mask, if it is used.
         self._imageVersion: int = 0
@@ -70,6 +69,7 @@ class Backend(QObject):
         self._saveStatus: str = ""
         self._blockReason: str = ""
         self._shapes: ShapeEditor = ShapeEditor(session.data, list(self._views), historyPath)
+        self._cache: FrameCache = FrameCache(self._views, self._maskPaths, self._shapes.data)
         self._savedData: RotoData = self._shapes.data  # What the node has.
         self._sentData: RotoData = self._shapes.data   # What the last save sent.
         self._shapes.dataChanged.connect(self._onShapesChanged)
@@ -116,7 +116,7 @@ class Backend(QObject):
         """Look for the incoming masks again, and read all the files again."""
         self._maskPaths = self._findMasks()
         self._updateMissingFrames()
-        self._cache.clear()
+        self._cache.reload(self._maskPaths)
         self.showFrame(self._frame)
 
     @Slot(int)
@@ -179,7 +179,7 @@ class Backend(QObject):
 
     def _showImage(self) -> None:
         """Show the best image that is ready for the current frame."""
-        self.imageProvider.image = self._cache.getImage(self._frame)
+        self.imageProvider.image = self._cache.getImage()
         self._imageVersion += 1
         self.imageChanged.emit()
 
@@ -206,10 +206,11 @@ class Backend(QObject):
         """
         isMaskShown = self._shapes.data.useIncomingMask and not self._hasNoMasks()
         maskProblem = self._maskProblem if isMaskShown else ""
-        return "\n".join(filter(None, (maskProblem, self._cache.getProblem(self._frame))))
+        return "\n".join(filter(None, (maskProblem, self._cache.getProblem())))
 
     def _onShapesChanged(self) -> None:
         self._updateMissingFrames()
+        self._cache.setData(self._shapes.data)
         self._drawMask()
         self._showIfSaved()
 
