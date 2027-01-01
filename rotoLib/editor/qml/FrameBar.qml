@@ -98,16 +98,22 @@ Bar {
         }
     }
 
-    // Every image is shown, so large ones play slower than this.
-    Timer {
-        interval: 1000 / 24
-        repeat: true
+    // The time chooses the image, so the speed is always right. Those that are late are skipped.
+    FrameAnimation {
+        property int firstIndex
+        property real startTime
+
         running: root.playing && root.backend.blockReason === ""
+        onRunningChanged: {
+            firstIndex = root.backend.frames.indexOf(root.backend.frame)
+            startTime = Date.now()
+        }
         onTriggered: {
-            if (root.backend.frame === timeView.lastFrame)
-                root.backend.showFrame(timeView.firstFrame)
-            else
-                root.backend.moveFrame(1)
+            const frames = root.backend.frames
+            const count = Math.floor((Date.now() - startTime) * 24 / 1000)
+            const frame = frames[(firstIndex + count) % frames.length]
+            if (frame !== root.backend.frame)
+                root.backend.showFrame(frame)
         }
     }
 

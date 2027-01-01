@@ -3,6 +3,7 @@ import json
 from dataclasses import replace
 from pathlib import Path
 from threading import Event
+from time import sleep, time
 from typing import Any
 
 import numpy as np
@@ -323,13 +324,25 @@ def testTimelineChoosesTheClosestImage(editor):
     assert editor.find("playhead").x() == pytest.approx(bar.width() - 1)
 
 
-def testPlaybackLoopsUntilTheUserStopsIt(editor):
+@pytest.mark.parametrize("delay", [0, 100])
+def testPlaybackLoopsAtTheRealSpeed(editor, delay):
+    """Also when showing a frame takes too long: the next ones are then skipped."""
     shown = []
-    editor.backend.frameChanged.connect(lambda: shown.append(editor.backend.frame))
+
+    def onFrameChanged():
+        shown.append((time(), FRAMES.index(editor.backend.frame)))
+        sleep(delay / 1000)
+
     editor.press(Qt.Key_Space)
-    QTest.qWait(700)
+    start = time()
+    editor.backend.frameChanged.connect(onFrameChanged)
+    QTest.qWait(1000)
     editor.press(Qt.Key_Space)
-    assert shown[:7] == [1002, 1003, 1008, 1011, 1001, 1002, 1003]
+    assert len(shown) > (5 if delay else 15)
+    for moment, index in shown[:-1]:  # The last one is when the playback stops.
+        # The screen can be one image late, or two if the computer is busy.
+        late = ((moment - start) * 24 - index) % len(FRAMES)
+        assert late < 3 or late > 4
     count = len(shown)
     QTest.qWait(150)
     assert len(shown) == count
