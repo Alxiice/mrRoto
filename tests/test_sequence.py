@@ -98,6 +98,7 @@ def testExampleHasItsMistakes():
              for frame in range(1001, 1031)]
     for view in views:
         openImage(view.path, view)
-    areas = {view.frame: readMask(findMask(EXAMPLE / "masks", view), view).sum() for view in views}
+    masks = EXAMPLE / "masks"
+    areas = {view.frame: readMask(masks / view.path.name, view).sum() for view in views}
     limit = (min(areas.values()) + max(areas.values())) / 2
     assert [frame for frame in areas if areas[frame] < limit] == list(range(1011, 1021))
