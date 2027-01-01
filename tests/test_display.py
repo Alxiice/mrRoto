@@ -6,7 +6,7 @@ import numpy as np
 import pytest
 
 from rotoLib.editor.display import (SRGB_TO_LINEAR, imageToScreen, maskToMatte, maskToTint,
-                                    outlineToSvg, readCopy, readImage)
+                                    outlineToSvg, readCopy, readImage, readMaskCopy)
 from rotoLib.sequence import View
 
 
@@ -87,6 +87,14 @@ def testCopyOfAnImageWithOverscanKeepsItsStoredPixels(tmp_path):
     overscan = replace(view, path=tmp_path / "overscan.exr")
     assert (readImage(overscan) == readImage(view)).all()
     assert (readCopy(overscan) == readCopy(view)).all()
+
+
+def testCopyHasTheChosenSize(tmp_path):
+    view = writeImage(tmp_path / "image.png", np.full((9, 13, 3), 90, np.uint8), "uint8")
+    for divider, shape in ((1, (9, 13, 3)), (2, (5, 7, 3)), (4, (3, 4, 3))):
+        copy = readCopy(view, divider)
+        assert copy.shape == shape and (copy == 90).all()
+        assert (readMaskCopy(view.path, view, divider) == copy[:, :, 0]).all()
 
 
 def testCopyGetsTheGainAndTheGamma():

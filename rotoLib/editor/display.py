@@ -1,5 +1,6 @@
 """Conversion of the images and masks to what the screen shows."""
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 import numpy as np
@@ -32,24 +33,45 @@ def readImage(view: View) -> np.ndarray:
     return SRGB_TO_LINEAR[image.get_pixels(oiio.UINT16)]
 
 
-def readCopy(view: View) -> np.ndarray:
-    """Return a copy of a view at half size, as an array of height x width x 3.
+def readCopy(view: View, divider: int = 2) -> np.ndarray:
+    """Return a small copy of a view, as an array of height x width x 3.
 
-    It has sRGB colors from 0 to 255, to take little memory.
+    Its size is the one of the view, divided by 1, 2 or 4. It has sRGB colors from 0 to 255, to
+    take little memory.
     """
     import OpenImageIO as oiio
     image, isLinear = _openColors(view)
-    size = (view.width + 1) // 2, (view.height + 1) // 2
-    copy = oiio.ImageBuf(oiio.ImageSpec(*size, 3, image.spec().format))
-    # Without the crop or the overscan, as the masks follow the stored pixels.
-    image.set_origin(0, 0)
-    image.set_full(0, view.width, 0, view.height, 0, 1)
-    # At half size, each pixel is the average of the four that it replaces.
-    if not oiio.ImageBufAlgo.resample(copy, image):
-        raise OSError(f"Cannot resize '{view.path}': {copy.geterror()}")
+    copy = _resize(image, divider)
     if isLinear:
         return _toSrgb(copy.get_pixels(oiio.FLOAT))  # pyright: ignore[reportArgumentType]
     return copy.get_pixels(oiio.UINT8)  # pyright: ignore[reportReturnType]
+
+
+def readMaskCopy(path: str | Path, view: View, divider: int = 2) -> np.ndarray:
+    """Return a small copy of the mask of a view, with values from 0 to 255. See readCopy."""
+    import OpenImageIO as oiio
+    mask = oiio.ImageBufAlgo.channels(openImage(path, view), (0,))
+    pixels = _resize(mask, divider).get_pixels(oiio.UINT8)
+    return pixels[:, :, 0]  # pyright: ignore[reportOptionalSubscript]
+
+
+def _resize(image: "oiio.ImageBuf", divider: int) -> "oiio.ImageBuf":
+    """Return an image with its size divided by 1, 2 or 4."""
+    import OpenImageIO as oiio
+    spec = image.spec()
+    # Without the crop or the overscan, as the masks follow the stored pixels.
+    image.set_origin(0, 0)
+    image.set_full(0, spec.width, 0, spec.height, 0, 1)
+    # Each pixel becomes the average of four, once or twice.
+    while divider > 1:
+        divider //= 2
+        spec = image.spec()
+        half = oiio.ImageBuf(oiio.ImageSpec((spec.width + 1) // 2, (spec.height + 1) // 2,
+                                            spec.nchannels, spec.format))
+        if not oiio.ImageBufAlgo.resample(half, image):
+            raise OSError(f"Cannot resize '{image.name}': {half.geterror()}")
+        image = half
+    return image
 
 
 def _openColors(view: View) -> "tuple[oiio.ImageBuf, bool]":
@@ -121,7 +143,9 @@ def _linearToSrgb(values: np.ndarray) -> np.ndarray:
 
 
 def _toBytes(mask: np.ndarray) -> np.ndarray:
-    """Return the values of a mask from 0 to 255."""
+    """Return the values of a mask from 0 to 255. Those of a small copy already are."""
+    if mask.dtype == np.uint8:
+        return mask
     return (np.clip(mask, 0, 1) * 255 + 0.5).astype(np.uint8)
 
 
