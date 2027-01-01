@@ -7,8 +7,8 @@ from PySide6.QtCore import Property, QObject, QSize, Signal, Slot
 from PySide6.QtGui import QImage
 from PySide6.QtQuick import QQuickImageProvider
 
-from rotoLib.editor.display import (imageToScreen, maskToMatte, maskToTint, outlineToSvg,
-                                    readImage)
+from rotoLib.editor.display import imageToScreen, maskToMatte, maskToTint, outlineToSvg
+from rotoLib.editor.frameCache import FrameCache
 from rotoLib.editor.session import Session
 from rotoLib.editor.shapeEditor import ShapeEditor
 from rotoLib.rasterizer import drawMask
@@ -19,14 +19,15 @@ from rotoLib.shapes import RotoData
 class ImageProvider(QQuickImageProvider):
     """Gives the current image and its mask to QML.
 
-    The addresses are `plate/<frame>/<gain>/<gamma>`, `incoming/<version>`, `matte/<version>` and
-    `tint/<version>`. The frame and the version of the mask are there because QML reads an image
-    again only when its address changes.
+    The addresses are `plate/<version>/<gain>/<gamma>`, `incoming/<version>`, `matte/<version>` and
+    `tint/<version>`. The versions are there because QML reads an image again only when its address
+    changes.
     """
 
     def __init__(self) -> None:
         super().__init__(QQuickImageProvider.Image)
-        self.image: np.ndarray | None = None  # None if it cannot be read.
+        # At full size, or its small copy. None if it cannot be read.
+        self.image: np.ndarray | None = None
         # The backend sets both masks before the window opens.
         self.incoming: np.ndarray  # The incoming mask, black if there is none.
         self.mask: np.ndarray      # The incoming mask corrected by the shapes, like in the node.
@@ -46,8 +47,10 @@ class Backend(QObject):
     """Gives the sequence of a session to QML, one frame at a time."""
 
     frameChanged = Signal()
+    imageChanged = Signal()
     maskChanged = Signal()
     missingMasksChanged = Signal()
+    messageChanged = Signal()
     outlinesChanged = Signal()
     saveStatusChanged = Signal()
     blockReasonChanged = Signal()
@@ -59,8 +62,10 @@ class Backend(QObject):
         self._session: Session = session
         self._views: dict[int, View] = {view.frame: view for view in views}
         self._maskPaths: dict[int, Path] = self._findMasks()  # By frame.
+        self._cache: FrameCache = FrameCache(self._views)
         self._imageSize: QSize = QSize(views[0].width, views[0].height)
         self._missingFrames: list[int] = []  # Those without an incoming mask, if it is used.
+        self._imageVersion: int = 0
         self._maskVersion: int = 0
         self._saveStatus: str = ""
         self._blockReason: str = ""
@@ -71,45 +76,47 @@ class Backend(QObject):
         # A change of the shapes also emits selectionChanged.
         for signal in (self.frameChanged, self._shapes.selectionChanged):
             signal.connect(self.outlinesChanged)
+        for signal in (self.imageChanged, self.maskChanged):
+            signal.connect(self.messageChanged)
+        self._cache.imageRead.connect(self._onImageRead)
         session.saved.connect(self._onSaved)
         session.refused.connect(lambda reason: self._setSaveStatus(f"Not saved: {reason}"))
         session.blocked.connect(self._setBlockReason)
         self._frame: int  # The current frame.
-        self._imageProblem: str  # Why its image cannot be read, or an empty text.
-        self._maskProblem: str
-        self.showFrame(views[0].frame)  # Sets all three.
+        self._maskProblem: str  # Why its mask cannot be read, or an empty text.
+        self.showFrame(views[0].frame)  # Sets both.
         self._updateMissingFrames()
 
     @Slot(int)
     def showFrame(self, frame: int) -> None:
-        """Read and show the image and the mask of a frame."""
+        """Show the image and the mask of a frame.
+
+        If the image has a small copy, show it until the full image is read.
+        """
         view = self._views[frame]
         maskPath = self._maskPaths.get(frame)
-        self._imageProblem = self._maskProblem = ""
+        self._maskProblem = ""
         if self._session.masksFolder and not maskPath:
             self._maskProblem = "No mask for this image: it starts black."
-        image: np.ndarray | None = None
         incoming = np.zeros((view.height, view.width), np.float32)
-        try:
-            image = readImage(view)
-        except (OSError, ValueError) as error:
-            self._imageProblem = str(error)
         try:
             if maskPath:
                 incoming = readMask(maskPath, view)
         except (OSError, ValueError) as error:
             self._maskProblem = str(error)
-        self.imageProvider.image = image
         self.imageProvider.incoming = incoming
         self._frame = frame
+        self._cache.goTo(frame)
+        self._showImage()
         self._drawMask()
         self.frameChanged.emit()
 
     @Slot()
     def reloadMasks(self) -> None:
-        """Look for the incoming masks again, and show the one of the current frame."""
+        """Look for the incoming masks again, and read all the files again."""
         self._maskPaths = self._findMasks()
         self._updateMissingFrames()
+        self._cache.clear()
         self.showFrame(self._frame)
 
     @Slot(int)
@@ -170,6 +177,21 @@ class Backend(QObject):
                 groups.append([frame, frame])
         return groups
 
+    def _showImage(self) -> None:
+        """Show the best image that is ready for the current frame."""
+        self.imageProvider.image = self._cache.getImage(self._frame)
+        self._imageVersion += 1
+        self.imageChanged.emit()
+
+    def _onImageRead(self, frame: int) -> None:
+        if frame == self._frame:
+            self._showImage()
+
+    def _isFullImage(self) -> bool:
+        """Return True if the image is shown at full size, and False for its copy or nothing."""
+        image = self.imageProvider.image
+        return image is not None and image.shape[1] == self._imageSize.width()
+
     def _drawMask(self) -> None:
         """Correct the incoming mask of the current frame with the shapes."""
         self.imageProvider.mask = drawMask(self._shapes.data, self._frame,
@@ -184,7 +206,7 @@ class Backend(QObject):
         """
         isMaskShown = self._shapes.data.useIncomingMask and not self._hasNoMasks()
         maskProblem = self._maskProblem if isMaskShown else ""
-        return "\n".join(filter(None, (maskProblem, self._imageProblem)))
+        return "\n".join(filter(None, (maskProblem, self._cache.getProblem(self._frame))))
 
     def _onShapesChanged(self) -> None:
         self._updateMissingFrames()
@@ -222,9 +244,11 @@ class Backend(QObject):
     frames = Property(list, lambda self: list(self._views), constant=True)
     imageSize = Property(QSize, lambda self: self._imageSize, constant=True)
     frame = Property(int, lambda self: self._frame, notify=frameChanged)
-    message = Property(str, _describeProblems, notify=maskChanged)
+    message = Property(str, _describeProblems, notify=messageChanged)
     hasImage = Property(bool, lambda self: self.imageProvider.image is not None,
-                        notify=frameChanged)
+                        notify=imageChanged)
+    isFullImage = Property(bool, _isFullImage, notify=imageChanged)
+    imageVersion = Property(int, lambda self: self._imageVersion, notify=imageChanged)
     maskVersion = Property(int, lambda self: self._maskVersion, notify=maskChanged)
     missingMasks = Property(list, _describeMissingMasks, notify=missingMasksChanged)
     hasNoMasks = Property(bool, _hasNoMasks, notify=missingMasksChanged)

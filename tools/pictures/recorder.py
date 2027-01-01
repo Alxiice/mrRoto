@@ -6,9 +6,11 @@ import json
 import shutil
 import subprocess
 from pathlib import Path
+from time import sleep
 from typing import Any, Callable
 
-from PySide6.QtCore import QElapsedTimer, QPoint, QPointF, QRect, QRectF, Qt
+from PySide6.QtCore import (QCoreApplication, QElapsedTimer, QPoint, QPointF, QRect, QRectF,
+                            Qt)
 from PySide6.QtGui import QColor, QCursor, QFont, QImage, QPainter, QPen, QPolygonF, QTransform
 from PySide6.QtTest import QTest
 
@@ -19,6 +21,17 @@ from rotoLib.sequence import View
 
 FRAME_DURATION = 50  # In milliseconds. GIF files only accept multiples of 10.
 CURSOR = [(0, 0), (0, 17), (4, 13.5), (6.5, 19.5), (9.5, 18), (7, 12.5), (12, 12.5)]
+
+
+def letTimePass(milliseconds: int) -> None:
+    """Let the editor work. QTest.qWait would block its threads, which read the images."""
+    timer = QElapsedTimer()
+    timer.start()
+    while True:
+        QCoreApplication.processEvents()
+        if timer.elapsed() >= milliseconds:
+            return
+        sleep(0.002)
 
 
 class Recorder:
@@ -44,7 +57,7 @@ class Recorder:
         self._encoder: subprocess.Popen | None = None  # Writes the current GIF.
         self._timer: QElapsedTimer = QElapsedTimer()
         self._timer.start()
-        QTest.qWait(200)
+        letTimePass(200)
 
     def find(self, name: str) -> Any:
         """Return the visible QML item that has this object name, or the view of the image."""
@@ -85,7 +98,7 @@ class Recorder:
     def wait(self, seconds: float) -> None:
         """Let time pass, and record it."""
         for _ in range(max(1, round(seconds * 1000 / FRAME_DURATION))):
-            QTest.qWait(max(1, FRAME_DURATION - self._timer.elapsed()))
+            letTimePass(FRAME_DURATION - self._timer.elapsed())
             self._timer.restart()
             if self._encoder:
                 image = self._drawFrame()  # Its memory must live until the end of the write.
@@ -143,7 +156,7 @@ class Recorder:
 
     def takeScreenshot(self, path: Path, region: QRect | None = None) -> None:
         """Save the window, or a part of it, without the mouse."""
-        QTest.qWait(100)
+        letTimePass(500)  # The full image is read in the background.
         image = self.window.grabWindow()
         if region:
             scale = image.width() / self.window.width()  # The screenshots are larger.

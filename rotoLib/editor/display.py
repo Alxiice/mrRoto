@@ -1,10 +1,14 @@
 """Conversion of the images and masks to what the screen shows."""
 from concurrent.futures import ThreadPoolExecutor
+from typing import TYPE_CHECKING
 
 import numpy as np
 from PySide6.QtGui import QImage, qRgba
 
 from rotoLib.sequence import View, openImage
+
+if TYPE_CHECKING:  # Only for the type hints. The functions that use it import it.
+    import OpenImageIO as oiio
 
 # The sRGB curve as a table, with one entry per 16-bit value.
 # Reading a table is much faster than computing the curve for each pixel.
@@ -22,20 +26,55 @@ TINT_COLORS: list[int] = [qRgba(255, 60, 60, value * 45 // 100) for value in ran
 def readImage(view: View) -> np.ndarray:
     """Return the linear colors of a view, as an array of height x width x 3."""
     import OpenImageIO as oiio
-    image = openImage(view.path, view)
-    isLinear = image.spec().format.basetype in (oiio.HALF, oiio.FLOAT)
-    channels = (0, 1, 2) if image.nchannels >= 3 else (0, 0, 0)
-    image = oiio.ImageBufAlgo.channels(image, channels)
+    image, isLinear = _openColors(view)
     if isLinear:
         return image.get_pixels(oiio.FLOAT)  # pyright: ignore[reportReturnType]
     return SRGB_TO_LINEAR[image.get_pixels(oiio.UINT16)]
 
 
-def imageToScreen(pixels: np.ndarray, gain: float = 1, gamma: float = 1) -> QImage:
-    """Return linear colors as an sRGB image. The gamma comes after the gain, before sRGB.
+def readCopy(view: View) -> np.ndarray:
+    """Return a copy of a view at half size, as an array of height x width x 3.
 
-    The colors given are not changed, so no detail is lost from one setting to the next.
+    It has sRGB colors from 0 to 255, to take little memory.
     """
+    import OpenImageIO as oiio
+    image, isLinear = _openColors(view)
+    size = (view.width + 1) // 2, (view.height + 1) // 2
+    copy = oiio.ImageBuf(oiio.ImageSpec(*size, 3, image.spec().format))
+    # Without the crop or the overscan, as the masks follow the stored pixels.
+    image.set_origin(0, 0)
+    image.set_full(0, view.width, 0, view.height, 0, 1)
+    # At half size, each pixel is the average of the four that it replaces.
+    if not oiio.ImageBufAlgo.resample(copy, image):
+        raise OSError(f"Cannot resize '{view.path}': {copy.geterror()}")
+    if isLinear:
+        return _toSrgb(copy.get_pixels(oiio.FLOAT))  # pyright: ignore[reportArgumentType]
+    return copy.get_pixels(oiio.UINT8)  # pyright: ignore[reportReturnType]
+
+
+def _openColors(view: View) -> "tuple[oiio.ImageBuf, bool]":
+    """Return the three colors of a view, and True if they are linear or False if in sRGB."""
+    import OpenImageIO as oiio
+    image = openImage(view.path, view)
+    isLinear = image.spec().format.basetype in (oiio.HALF, oiio.FLOAT)
+    channels = (0, 1, 2) if image.nchannels >= 3 else (0, 0, 0)
+    return oiio.ImageBufAlgo.channels(image, channels), isLinear
+
+
+def imageToScreen(pixels: np.ndarray, gain: float = 1, gamma: float = 1) -> QImage:
+    """Return linear colors, or a small copy, as an sRGB image.
+
+    The gamma comes after the gain, before sRGB. The colors given are not changed, so no detail is
+    lost from one setting to the next.
+    """
+    if pixels.dtype == np.uint8:  # See readCopy.
+        colors = np.clip(SRGB_TO_LINEAR[::257] * gain, 0, 1)  # Of the 256 possible values.
+        return _toQImage(_linearToSrgb(colors ** (1 / gamma))[pixels], QImage.Format_RGB888)
+    return _toQImage(_toSrgb(pixels, gain, gamma), QImage.Format_RGB888)
+
+
+def _toSrgb(pixels: np.ndarray, gain: float = 1, gamma: float = 1) -> np.ndarray:
+    """Return linear colors as sRGB colors from 0 to 255. See imageToScreen."""
     table = _linearToSrgb(_STEPS ** (1 / gamma))
 
     def convert(rows: np.ndarray) -> np.ndarray:
@@ -48,8 +87,7 @@ def imageToScreen(pixels: np.ndarray, gain: float = 1, gamma: float = 1) -> QIma
 
     # More parts than threads, so that no thread waits long for a slower one.
     # Among the numbers timed, 32 is a good balance for HD and 4K images.
-    parts = _THREADS.map(convert, np.array_split(pixels, 32))
-    return _toQImage(np.concatenate(list(parts)), QImage.Format_RGB888)
+    return np.concatenate(list(_THREADS.map(convert, np.array_split(pixels, 32))))
 
 
 def maskToMatte(mask: np.ndarray) -> QImage:

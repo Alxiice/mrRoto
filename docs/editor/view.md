@@ -32,6 +32,23 @@ The mouse wheel also zooms in the timeline, and the middle button moves it.
 
 A red line under the frame numbers marks the images without an incoming mask. They start black.
 
+## Full size or half size
+
+When the editor opens, it makes a small copy of each image, from the current frame outwards. You can
+work meanwhile.
+
+On a new frame, the small copy shows at once. The full image replaces it a moment later. The label at
+the bottom left of the image says which one you see.
+
+??? info "What is different in the small copy?"
+
+    It has half of the width and of the height, and loses what is brighter than white. With a **Gain**
+    below 1, a bright sky can change a little when the full image arrives.
+
+??? question "I rendered the images again. Why do I see the old ones?"
+
+    The editor keeps them in memory. Close it, and open it again.
+
 ??? question "Why is the playback slow?"
 
     The editor reads each image at full size. Large images play slower than 24 images per second.
@@ -44,7 +61,8 @@ They only change the display. The images and the masks stay the same.
 
 ## Read a pixel
 
-Move the mouse over the image. The top bar shows the position of the pixel and its color.
+Move the mouse over the image. The top bar shows the position of the pixel and its color. The color
+of the image only shows at full size.
 
 ![The top bar, with the modes, the zoom, the brightness and the pixel](../images/topBar.png)
 
