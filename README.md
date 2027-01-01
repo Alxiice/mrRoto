@@ -1,4 +1,4 @@
-# mrRoto
+# ![mrRoto](assets/banner.svg)
 
 Draw, animate and correct masks by hand, inside [Meshroom](https://github.com/alicevision/Meshroom).
 
