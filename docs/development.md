@@ -1,7 +1,7 @@
 # Development
 
 These commands are for those who change the code of mrRoto. Run them from the `mrRoto` folder, after
-the [installation](start/installation.md).
+the [installation from the sources](start/installation.md#install-from-the-sources).
 
 ## Tests
 

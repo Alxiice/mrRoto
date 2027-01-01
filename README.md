@@ -17,6 +17,27 @@ them with keys. It plays large images at the real speed, with the corrected mask
 
 ![Drawing the missing sail of a boat, then removing a lighthouse](docs/images/home.gif)
 
+## Installation
+
+You need [Meshroom](https://github.com/alicevision/Meshroom/releases) 2026.1 or newer, with
+AliceVision. Close Meshroom, open a terminal in its folder, then run:
+
+**Windows (PowerShell)**
+
+```powershell
+.\meshroom_plugins.exe registry add https://raw.githubusercontent.com/Alxiice/mrRoto/HEAD/mrRoto.json
+.\meshroom_plugins.exe install mrRoto
+```
+
+**Linux**
+
+```bash
+./meshroom_plugins registry add https://raw.githubusercontent.com/Alxiice/mrRoto/HEAD/mrRoto.json
+./meshroom_plugins install mrRoto
+```
+
+The [installation page](https://alxiice.github.io/mrRoto/start/installation/) has more details.
+
 ## Documentation
 
 **[alxiice.github.io/mrRoto](https://alxiice.github.io/mrRoto/)**

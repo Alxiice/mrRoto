@@ -4,14 +4,19 @@
 
 ### The Roto node is not in Meshroom
 
-- Check that `MESHROOM_PLUGINS_PATH` contains the `mrRoto` folder itself, not the one above it.
-- Close Meshroom, and start it again. It only reads this variable when it starts.
+- Close Meshroom, and start it again. It only looks for plugins when it starts.
+- If you installed mrRoto from the sources, check that `MESHROOM_PLUGINS_PATH` contains the `mrRoto`
+  folder itself, not the one above it.
 - Look at the messages in the terminal or the log of Meshroom. They say why a plugin was refused.
 
 ### The editor does not open
 
-Meshroom shows a message with the reason. If a library is missing, do the
-[second step of the installation](start/installation.md#steps) again. The folder must be named `venv`.
+Meshroom shows a message with the reason. If a library is missing:
+
+- Remove mrRoto, then install it again, like for an [update](start/installation.md#update-mrroto).
+- If you installed mrRoto from the sources, do the
+  [second step](start/installation.md#install-from-the-sources) again. The folder must be named
+  `venv`.
 
 ## Opening the editor
 
