@@ -6,9 +6,10 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from rotoLib.sequence import (NO_FRAME, View, checkSequence, findMask, loadViews, readMask,
-                              writeMask)
+from rotoLib.sequence import (NO_FRAME, View, checkSequence, findMask, loadViews, openImage,
+                              readMask, writeMask)
 
+EXAMPLE = Path(__file__).parents[1] / "examples" / "sailboat"
 VIEW = View(viewId=501, frame=9, path=Path("/shot/a.0009.png"), width=64, height=48)
 
 
@@ -88,3 +89,15 @@ def testUnreadableMaskIsRefused(tmp_path):
     (tmp_path / "mask.exr").write_text("not an image")
     with pytest.raises(OSError, match="Cannot read"):
         readMask(tmp_path / "mask.exr", VIEW)
+
+
+def testExampleHasItsMistakes():
+    """The sail is missing on ten frames, so the masks are smaller."""
+    pytest.importorskip("OpenImageIO")
+    views = [View(frame, frame, EXAMPLE / "images" / f"sailboat.{frame}.png", 1920, 1080)
+             for frame in range(1001, 1031)]
+    for view in views:
+        openImage(view.path, view)
+    areas = {view.frame: readMask(findMask(EXAMPLE / "masks", view), view).sum() for view in views}
+    limit = (min(areas.values()) + max(areas.values())) / 2
+    assert [frame for frame in areas if areas[frame] < limit] == list(range(1011, 1021))

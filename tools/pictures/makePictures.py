@@ -6,8 +6,8 @@
 The argument is the start of the names of the functions to run: gifHome only makes this one.
 It needs FFmpeg, and the MESHROOM_INSTALL_DIR environment variable, like the tests.
 """
-import math
 import os
+import shutil
 import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -32,21 +32,25 @@ from PySide6.QtGui import QFont, QGuiApplication  # noqa: E402
 
 from recorder import Recorder  # noqa: E402
 from rotoLib.sequence import View  # noqa: E402
-from scene import (FRAMES_WITHOUT_ARM, SHOULDER, getArmAngle,  # noqa: E402
-                   getBalloonCenter, writeSequence)
+from scene import (EXAMPLE, FRAMES, FRAMES_WITHOUT_SAIL, SIZE, getBalloonCenter,  # noqa: E402
+                   getBoatTransform, getLighthouseTransform)
 
-FIRST, LAST = FRAMES_WITHOUT_ARM[0], FRAMES_WITHOUT_ARM[-1]
-LAMP = (396, 180, 120, 780)  # A box around the lamp post: left, top, width and height.
+FIRST, LAST = FRAMES_WITHOUT_SAIL[0], FRAMES_WITHOUT_SAIL[-1]
 
-# Points around the arm: the distance from the shoulder, along the arm and across it.
-ARM = ((0, -40), (285, -40), (342, 0), (285, 40), (0, 40))
+# Points around the sail, from the middle of the waterline of the boat. The third one is a curve.
+SAIL = ((2, -102), (2, -556), (172, -346), (250, -114))
+SAIL_CURVE = (226, -254)  # Where the mouse goes to make the curve.
+LIGHTHOUSE = QRectF(-76, -546, 152, 562)  # A box around it, from the middle of its base.
 
 
 class Studio:
     """Opens the editor on the sequence, in the state that a picture needs."""
 
     def __init__(self, folder: Path) -> None:
-        self.views: list[View] = writeSequence(folder)
+        shutil.copytree(EXAMPLE, folder, dirs_exist_ok=True)  # The editor writes next to them.
+        self.views: list[View] = [
+            View(frame, frame, folder / "images" / f"sailboat.{frame}.png",
+                 SIZE.width(), SIZE.height()) for frame in FRAMES]
         self.masksFolder: Path = folder / "masks"
 
     def open(self, frame: int, height: int = 700, masks: bool = True) -> Recorder:
@@ -56,43 +60,51 @@ class Studio:
         return editor
 
 
-def findArm(frame: int) -> list[tuple[float, float]]:
-    """Return the points around the arm at a frame, in pixels of the image."""
-    angle = getArmAngle(frame)
-    return [(SHOULDER.x() + along * math.cos(angle) + across * math.sin(angle),
-             SHOULDER.y() - along * math.sin(angle) + across * math.cos(angle))
-            for along, across in ARM]
+def findOnBoat(point: tuple[float, float], frame: int) -> tuple[float, float]:
+    """Return where a point of the boat is at a frame, in pixels of the image."""
+    return getBoatTransform(frame).map(*point)
 
 
-def drawArm(editor: Recorder) -> None:
-    """Draw the missing arm with the bezier tool, at the first bad frame."""
-    first, second, hand, third, fourth = findArm(FIRST)
+def drawSail(editor: Recorder) -> None:
+    """Draw the missing sail with the bezier tool, at the first bad frame."""
+    bottom, top, edge, corner = [editor.locate(findOnBoat(point, FIRST)) for point in SAIL]
     editor.type(Qt.Key_B, "B")
-    editor.click(editor.locate(first))
-    editor.click(editor.locate(second))
-    editor.drag(editor.locate(hand), editor.locate((hand[0] + 14, hand[1] + 32)), 0.5)
-    for point in (third, fourth, first):
-        editor.click(editor.locate(point))
+    editor.click(bottom)
+    editor.click(top)
+    editor.drag(edge, editor.locate(findOnBoat(SAIL_CURVE, FIRST)), 0.5)
+    editor.click(corner)
+    editor.click(bottom)
 
 
-def followArm(editor: Recorder) -> None:
-    """Move the points of the hand to where the arm is at the last bad frame."""
-    points = editor.backend.points
-    for index in (1, 2, 3):
-        editor.drag(editor.locate((points[index][0], points[index][1])),
-                    editor.locate(findArm(LAST)[index]))
+def followSail(editor: Recorder) -> None:
+    """Move the points to where the sail is at the last bad frame."""
+    for point, target in zip(editor.backend.points, SAIL):
+        editor.drag(editor.locate((point[0], point[1])), editor.locate(findOnBoat(target, LAST)))
 
 
-def addArm(editor: Recorder) -> None:
-    """Add the arm, with its range and its keys."""
+def addSail(editor: Recorder) -> None:
+    """Add the sail, with its range and its keys."""
     shapes = editor.backend.shapes
     editor.backend.showFrame(FIRST)
-    drawArm(editor)
-    shapes.rename("Right arm")
+    drawSail(editor)
+    shapes.rename("Sail")
     shapes.setFirstFrame(FIRST)
     shapes.setLastFrame(LAST)
     editor.backend.showFrame(LAST)
-    followArm(editor)
+    followSail(editor)
+
+
+def findLighthouse(frame: int) -> QRectF:
+    """Return the box around the lighthouse at a frame, in pixels of the image."""
+    return getLighthouseTransform(frame).mapRect(LIGHTHOUSE)
+
+
+def addLighthouse(editor: Recorder) -> None:
+    """Add the rectangle that removes the lighthouse, with its two keys."""
+    editor.backend.showFrame(FRAMES[0])
+    addBox(editor, "Lighthouse", "Rectangle", "subtract", *findLighthouse(FRAMES[0]).getRect())
+    offset = findLighthouse(FRAMES[-1]).center() - findLighthouse(FRAMES[0]).center()
+    editor.backend.shapes.move([], offset, FRAMES[-1], False)
 
 
 def addBox(editor: Recorder, name: str, tool: str, operation: str, *box: float) -> None:
@@ -147,71 +159,76 @@ def getImageRegion(editor: Recorder) -> QRect:
 # The GIFs
 
 def gifHome(studio: Studio) -> None:
-    """Fix the arm and the lamp post, then play."""
+    """Fix the sail and the lighthouse, then play."""
     editor = studio.open(FIRST)
     editor.startGif(IMAGES / "home.gif")
     editor.wait(1)
-    drawArm(editor)
-    editor.backend.shapes.rename("Right arm")
+    drawSail(editor)
+    editor.backend.shapes.rename("Sail")
     editor.type(Qt.Key_I, "I")
     editor.drag(findFrame(editor, FIRST), findFrame(editor, LAST), 1)
     editor.type(Qt.Key_O, "O")
-    followArm(editor)
-    drawLamp(editor)
+    followSail(editor)
+    editor.drag(findFrame(editor, LAST), findFrame(editor, FRAMES[0]), 1)
+    removeLighthouse(editor)
     editor.type(Qt.Key_Space, "Space")
     editor.wait(3)
     editor.stopGif()
 
 
-def drawLamp(editor: Recorder) -> None:
-    """Remove the lamp post with a rectangle."""
-    left, top, width, height = LAMP
+def removeLighthouse(editor: Recorder) -> None:
+    """Remove the lighthouse with a rectangle, from the first frame to the last one."""
+    first, last = FRAMES[0], FRAMES[-1]
+    box = findLighthouse(first)
     editor.type(Qt.Key_R, "R")
-    editor.drag(editor.locate((left, top)), editor.locate((left + width, top + height)))
+    editor.drag(editor.locate(box.topLeft().toTuple()), editor.locate(box.bottomRight().toTuple()))
     editor.click(editor.locate("subtractButton"))
-    editor.backend.shapes.rename("Lamp post")
+    editor.backend.shapes.rename("Lighthouse")
+    editor.drag(findFrame(editor, first), findFrame(editor, last), 1.2)
+    editor.drag(editor.locate(box.center().toTuple()),
+                editor.locate(findLighthouse(last).center().toTuple()))
 
 
-def gifArm(studio: Studio) -> None:
-    """Draw the missing arm."""
+def gifSail(studio: Studio) -> None:
+    """Draw the missing sail."""
     editor = studio.open(FIRST)
-    editor.startGif(IMAGES / "arm.gif", getImageRegion(editor))
+    editor.startGif(IMAGES / "sail.gif", getImageRegion(editor))
     editor.wait(1)
-    drawArm(editor)
+    drawSail(editor)
     editor.stopGif()
 
 
-def gifArmMotion(studio: Studio) -> None:
-    """Limit the arm to the bad frames, then make it follow the image."""
+def gifSailMotion(studio: Studio) -> None:
+    """Limit the sail to the bad frames, then make it follow the image."""
     editor = studio.open(FIRST)
-    drawArm(editor)
-    editor.backend.shapes.rename("Right arm")
-    editor.startGif(IMAGES / "armMotion.gif")
+    drawSail(editor)
+    editor.backend.shapes.rename("Sail")
+    editor.startGif(IMAGES / "sailMotion.gif")
     editor.wait(1)
     editor.type(Qt.Key_I, "I")
     editor.drag(findFrame(editor, FIRST), findFrame(editor, LAST), 1)
     editor.type(Qt.Key_O, "O")
-    followArm(editor)
+    followSail(editor)
     editor.drag(findFrame(editor, LAST), findFrame(editor, FIRST), 1.5)
     editor.stopGif()
 
 
-def gifLamp(studio: Studio) -> None:
-    """Remove the lamp post."""
+def gifLighthouse(studio: Studio) -> None:
+    """Remove the lighthouse."""
     editor = studio.open(FIRST)
-    addArm(editor)
-    editor.backend.showFrame(1015)
-    editor.startGif(IMAGES / "lamp.gif")
+    addSail(editor)
+    editor.backend.showFrame(FRAMES[0])
+    editor.startGif(IMAGES / "lighthouse.gif")
     editor.wait(0.6)
-    drawLamp(editor)
+    removeLighthouse(editor)
     editor.stopGif()
 
 
 def gifModes(studio: Studio) -> None:
     """Go through the display modes."""
     editor = studio.open(1015)
-    addArm(editor)
-    addBox(editor, "Lamp post", "Rectangle", "subtract", *LAMP)
+    addSail(editor)
+    addLighthouse(editor)
     editor.backend.shapes.select(-1)
     editor.backend.showFrame(1015)
     editor.startGif(IMAGES / "modes.gif", editor.getRegion("toolPanel", "imageView", "zoomButton"))
@@ -228,10 +245,13 @@ def gifBoxes(studio: Studio) -> None:
     editor.startGif(IMAGES / "boxes.gif", getImageRegion(editor))
     editor.wait(0.5)
     editor.type(Qt.Key_R, "R")
-    editor.drag(editor.locate((800, 810)), editor.locate((1120, 980)))
+    lighthouse, balloon = findLighthouse(1001), getBalloonCenter(1001)
+    editor.drag(editor.locate(lighthouse.topLeft().toTuple()),
+                editor.locate(lighthouse.bottomRight().toTuple()))
     editor.wait(0.5)
     editor.type(Qt.Key_E, "E")
-    editor.drag(editor.locate((892, 220)), editor.locate((1013, 370)))
+    editor.drag(editor.locate((balloon.x() - 84, balloon.y() - 92)),
+                editor.locate((balloon.x() + 84, balloon.y() + 92)))
     editor.stopGif()
 
 
@@ -295,8 +315,9 @@ def findOnOutline(editor: Recorder, x: float) -> tuple[float, float]:
 def gifOrder(studio: Studio) -> None:
     """Change the order of two shapes."""
     editor = studio.open(1001, masks=False)
-    addBox(editor, "Statue", "Rectangle", "add", 760, 200, 400, 790)
-    addBox(editor, "Head", "Ellipse", "subtract", 880, 215, 145, 165)
+    addBox(editor, "Lighthouse", "Rectangle", "add", *findLighthouse(1001).getRect())
+    lantern = getLighthouseTransform(1001).mapRect(QRectF(-60, -495, 120, 100))
+    addBox(editor, "Lantern", "Ellipse", "subtract", *lantern.getRect())
     editor.startGif(IMAGES / "order.gif", editor.getRegion("imageView", "shapePanel"))
     editor.wait(1)
     rows = editor.find("shapeList")
@@ -382,8 +403,9 @@ def gifHandles(studio: Studio) -> None:
 def gifHistory(studio: Studio) -> None:
     """Go back to older changes."""
     editor = studio.open(1001)
-    addArm(editor)
-    addBox(editor, "Lamp post", "Rectangle", "subtract", *LAMP)
+    addSail(editor)
+    addLighthouse(editor)
+    editor.backend.showFrame(1015)
     editor.startGif(IMAGES / "history.gif")
     editor.wait(0.5)
     editor.click(editor.locate("historyButton"))
@@ -399,11 +421,11 @@ def gifHistory(studio: Studio) -> None:
 # The screenshots
 
 def openFinished(studio: Studio) -> Recorder:
-    """Open the editor with the masks corrected, at a frame between the two keys of the arm."""
+    """Open the editor with the masks corrected, at a frame between the two keys of the sail."""
     editor = studio.open(FIRST, 760)
-    addArm(editor)
+    addSail(editor)
+    addLighthouse(editor)
     editor.backend.showFrame(1015)
-    addBox(editor, "Lamp post", "Rectangle", "subtract", *LAMP)
     editor.backend.shapes.select(0)
     return editor
 
