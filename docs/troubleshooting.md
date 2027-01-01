@@ -1,0 +1,72 @@
+# Troubleshooting
+
+## Installation
+
+### The Roto node is not in Meshroom
+
+- Check that `MESHROOM_PLUGINS_PATH` contains the `mrRoto` folder itself, not the one above it.
+- Close Meshroom, and start it again. It only reads this variable when it starts.
+- Look at the messages in the terminal or the log of Meshroom. They say why a plugin was refused.
+
+### The editor does not open
+
+Meshroom shows a message with the reason. If a library is missing, do the
+[second step of the installation](start/installation.md#steps) again. The folder must be named `venv`.
+
+## Opening the editor
+
+| Message | What to do |
+|---|---|
+| The SfMData does not exist | Compute the node that is connected to **SfMData** |
+| Some images have no frame number | Rename the files, like `shot.1001.png` |
+| Several images have the same frame number, or the same name | Use one `Roto` node for each sequence |
+| The images have different sizes | Use one `Roto` node for each size |
+
+## In the editor
+
+### The editor is blocked
+
+The node was deleted, or its inputs changed. The shapes may no longer fit the images.
+
+![The message of a blocked editor](images/blocked.png)
+
+- **To continue,** undo the change in Meshroom. The message goes away.
+- **To use the new inputs,** close the editor and click **Edit Shapes** again.
+
+??? question "What happens to my unsaved shapes?"
+
+    They stay in the [history](editor/save.md#get-your-work-back), but only for the same project file
+    and the same SfMData.
+
+### "No mask for this image: it starts black"
+
+The folder has no mask for this image. Check its name. See
+[how the node finds a mask](node.md#inputs).
+
+### "Not saved: the node is computing"
+
+Wait for the end of the computation, or stop it. Then press ++ctrl+s++ again. Your shapes are still in
+the editor.
+
+### "The history is not kept on the disk"
+
+Another editor may use the same node, from another Meshroom. Close it, then open yours again.
+
+If no other editor is open, delete the `.lock` file that the message names.
+
+## In Meshroom
+
+### The next nodes ignore the masks
+
+Set their **Mask Extension** to `exr`. See
+[Use the masks in the next nodes](node.md#use-the-masks-in-the-next-nodes).
+
+### The viewer says "Missing File"
+
+Click an image in the **Image Gallery** first. The viewer then knows which mask to show. Check also that
+the `Roto` node is computed.
+
+## Still stuck?
+
+[Open an issue](https://github.com/Alxiice/mrRoto/issues), with the message that you see and what you
+did before.

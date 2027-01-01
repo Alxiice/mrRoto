@@ -18,6 +18,7 @@ dependencies = [
 
 [dependency-groups]
 dev = ["pyright", "pytest"]
+docs = ["zensical~=0.1.8"]
 
 [tool.uv]
 # Meshroom loads the plugin from its folder, so only the dependencies are installed.
