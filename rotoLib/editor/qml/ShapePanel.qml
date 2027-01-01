@@ -15,7 +15,7 @@ Pane {
     required property int frame
 
     /// False to leave more room for the list.
-    property bool settingsVisible: true
+    property bool settingsOpen: false
 
     signal toolChosen(string tool)
 
@@ -160,104 +160,125 @@ Pane {
         BarButton {
             objectName: "settingsButton"
             text: "Settings"
-            icon.source: root.settingsVisible ? "icons/hide.svg" : "icons/show.svg"
-            description: root.settingsVisible ? "Hide the settings of the shape"
-                                              : "Show the settings of the shape"
-            visible: root.shape !== null
-            onClicked: root.settingsVisible = !root.settingsVisible
+            icon.source: root.settingsOpen ? "icons/hide.svg" : "icons/show.svg"
+            description: root.settingsOpen ? "Hide the settings of the shape"
+                                           : "Show the settings of the shape"
+            onClicked: root.settingsOpen = !root.settingsOpen
             Layout.margins: 8
         }
 
-        GridLayout {
-            columns: 2
-            columnSpacing: 12
-            rowSpacing: 8
-            visible: root.shape !== null && root.settingsVisible
-            Layout.margins: 8
-            Layout.topMargin: 0
+        // Only their button opens them. If selecting a shape did it, the rows would move between the
+        // two clicks of a double-click.
+        Item {
+            objectName: "settings"
 
-            Label {
-                text: "Name"
-            }
+            property real shownHeight: root.settingsOpen ? settingsGrid.implicitHeight + 8 : 0
 
-            TextBox {
-                objectName: "nameBox"
-                shown: root.shape?.name ?? ""
-                onSubmitted: typed => root.shapes.rename(typed)
-                Layout.fillWidth: true
-            }
+            clip: true
+            visible: shownHeight > 0
+            Layout.fillWidth: true
+            Layout.preferredHeight: shownHeight
 
-            Label {
-                text: "Operation"
-            }
-
-            BarGroup {
-                BarButton {
-                    objectName: "addButton"
-                    text: "+ Add"
-                    description: "Keep what is inside the shape"
-                    highlighted: root.shape?.operation === "add"
-                    onClicked: root.shapes.setOperation("add")
-                }
-
-                BarButton {
-                    objectName: "subtractButton"
-                    text: "- Subtract"
-                    description: "Remove what is inside the shape"
-                    highlighted: root.shape?.operation === "subtract"
-                    onClicked: root.shapes.setOperation("subtract")
+            Behavior on shownHeight {
+                NumberAnimation {
+                    duration: 150
+                    easing.type: Easing.OutQuad
                 }
             }
 
-            Label {
-                text: "Frames"
-            }
+            GridLayout {
+                id: settingsGrid
+                columns: 2
+                columnSpacing: 12
+                rowSpacing: 8
+                enabled: root.shape !== null
+                opacity: enabled ? 1 : 0.4
+                x: 8
+                width: parent.width - 16
 
-            RowLayout {
-                spacing: 6
+                Label {
+                    text: "Name"
+                }
 
-                NumberBox {
-                    objectName: "firstFrameBox"
-                    value: root.shape?.firstFrame ?? 0
-                    description: "First frame of the shape. I uses the current frame."
-                    onEntered: value => root.shapes.setFirstFrame(value)
-                    Layout.preferredWidth: 60
+                TextBox {
+                    objectName: "nameBox"
+                    shown: root.shape?.name ?? ""
+                    onSubmitted: typed => root.shapes.rename(typed)
+                    Layout.fillWidth: true
                 }
 
                 Label {
-                    text: "to"
+                    text: "Operation"
                 }
 
-                NumberBox {
-                    objectName: "lastFrameBox"
-                    value: root.shape?.lastFrame ?? 0
-                    description: "Last frame of the shape. O uses the current frame."
-                    onEntered: value => root.shapes.setLastFrame(value)
-                    Layout.preferredWidth: 60
+                BarGroup {
+                    BarButton {
+                        objectName: "addButton"
+                        text: "+ Add"
+                        description: "Keep what is inside the shape"
+                        highlighted: root.shape?.operation === "add"
+                        onClicked: root.shapes.setOperation("add")
+                    }
+
+                    BarButton {
+                        objectName: "subtractButton"
+                        text: "- Subtract"
+                        description: "Remove what is inside the shape"
+                        highlighted: root.shape?.operation === "subtract"
+                        onClicked: root.shapes.setOperation("subtract")
+                    }
                 }
-            }
 
-            PanelCheckBox {
-                objectName: "allFramesBox"
-                text: "All frames"
-                checked: root.shape?.allFrames ?? true
-                leftPadding: 0
-                onToggled: root.shapes.setAllFrames(checked)
-                Layout.column: 1
-                Layout.row: 3
-            }
+                Label {
+                    text: "Frames"
+                }
 
-            Label {
-                text: "Key"
-                Layout.row: 4
-            }
+                RowLayout {
+                    spacing: 6
 
-            InterpolationButtons {
-                objectName: "interpolationGroup"
-                key: root.key
-                onChosen: mode => root.shapes.setInterpolation(root.frame, mode)
-                Layout.column: 1
-                Layout.row: 4
+                    NumberBox {
+                        objectName: "firstFrameBox"
+                        value: root.shape?.firstFrame ?? 0
+                        description: "First frame of the shape. I uses the current frame."
+                        onEntered: value => root.shapes.setFirstFrame(value)
+                        Layout.preferredWidth: 60
+                    }
+
+                    Label {
+                        text: "to"
+                    }
+
+                    NumberBox {
+                        objectName: "lastFrameBox"
+                        value: root.shape?.lastFrame ?? 0
+                        description: "Last frame of the shape. O uses the current frame."
+                        onEntered: value => root.shapes.setLastFrame(value)
+                        Layout.preferredWidth: 60
+                    }
+                }
+
+                PanelCheckBox {
+                    objectName: "allFramesBox"
+                    text: "All frames"
+                    checked: root.shape?.allFrames ?? true
+                    leftPadding: 0
+                    onToggled: root.shapes.setAllFrames(checked)
+                    Layout.column: 1
+                    Layout.row: 3
+                }
+
+                Label {
+                    text: "Key"
+                    Layout.row: 4
+                }
+
+                InterpolationButtons {
+                    objectName: "interpolationGroup"
+                    key: root.key
+                    onChosen: mode => root.shapes.setInterpolation(root.frame, mode)
+                    Layout.column: 1
+                    Layout.row: 4
+                }
             }
         }
     }

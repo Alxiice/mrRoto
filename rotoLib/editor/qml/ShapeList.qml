@@ -42,7 +42,7 @@ ListView {
         contentY = position
     }
 
-    // The settings of the selected shape make the list shorter when they open.
+    // The settings make the list shorter when they open.
     onHeightChanged: positionViewAtIndex(currentIndex, ListView.Contain)
 
     verticalLayoutDirection: ListView.BottomToTop
@@ -119,8 +119,7 @@ ListView {
             if (pressedRow >= 0 && distance >= Application.styleHints.startDragDistance)
                 root.grabbed = pressedRow
         }
-        // A press does not select the shape: its settings would open, and move the rows under the
-        // mouse at the start of a drag.
+        // A press does not select the shape, so that a cancelled drag changes nothing.
         onReleased: {
             const [row, index, newIndex] = [pressedRow, root.grabbed, root.target]
             cancel()

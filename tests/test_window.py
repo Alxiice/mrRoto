@@ -82,6 +82,13 @@ class Editor:
             self.press(character)
         self.press(Qt.Key_Return)
 
+    def toggleSettings(self):
+        """Open or close the settings of the shapes, and wait for the end of the transition."""
+        self.window.grabWindow()  # Places the button.
+        self.click(self.find("settingsButton"), 10, 10)
+        QTest.qWait(300)  # It lasts 150 ms.
+        self.window.grabWindow()  # Places the settings.
+
     def toWindow(self, item, x, y):
         """Return the position in the window of a point of an item."""
         return item.mapToScene(QPointF(x, y)).toPoint()
@@ -1092,7 +1099,7 @@ def testRangeOfTheSelectedShapeOnTheTimeline(editor):
     editor.backend.showFrame(1008)
     editor.press(Qt.Key_O)
     assert getBand(editor) == pytest.approx((1003, 1008))
-    editor.window.grabWindow()  # Places the settings.
+    editor.toggleSettings()
     editor.enter("lastFrameBox", "1006")
     assert getBand(editor) == pytest.approx((1003, 1006))
     shapes.undo()
@@ -1328,7 +1335,7 @@ def testInterpolationOfTheKeyAtTheFrame(editor):
     editor.setShapes(makeBox(40, 10, 50, 40))
     shapes.select(0)
     shapes.move([], QPointF(10, 0), 1011, False)
-    QTest.qWait(1)  # The settings open.
+    editor.toggleSettings()
     assert not group.property("enabled")
     assert group.x() == editor.find("nameBox").x()  # In the same column.
     editor.press(Qt.Key_K)
@@ -1467,7 +1474,7 @@ def testDraggingAShapeInTheList(editor):
     assert shapes.data is before
 
 
-def testSettingsDoNotMoveTheListDuringADrag(editor):
+def testADragOfLessThanHalfARowChangesNothing(editor):
     shapeList, shapes = openList(editor, 40)
     before, height = shapes.data, shapeList.height()
     last = pressList(editor, height - 112, height - 124)  # Less than half a row.
@@ -1556,6 +1563,7 @@ def testSelectedShapeStaysVisibleWhenItsSettingsOpen(editor):
     editor.window.grabWindow()
     editor.click(shapeList, 100, shapeList.height() - 16)
     assert editor.backend.shapes.selected == 0
+    editor.toggleSettings()
     assert isSelectedVisible()
     editor.backend.shapes.select(39)
     editor.press(Qt.Key_Delete)
@@ -1571,7 +1579,7 @@ def testShapeListStaysInPlaceWhenAShapeIsRemoved(editor):
     shapeList = editor.find("shapeList")
 
     def bottomEdge():
-        """Return where the list is scrolled. Its top moves when the settings are hidden."""
+        """Return where the list is scrolled."""
         editor.window.grabWindow()  # Places the rows.
         return shapeList.property("contentY") + shapeList.height()
 
@@ -1599,7 +1607,7 @@ def testIncomingMaskCheckbox(editor):
 def testEnterWithoutAChangeKeepsAllTheFrames(editor):
     editor.setShapes(makeBox(0, 0, 10, 10))
     editor.backend.shapes.select(0)
-    editor.window.grabWindow()  # Places the settings.
+    editor.toggleSettings()
     editor.enter("firstFrameBox", "")
     assert editor.backend.shapes.data.shapes[0].range is None
 
@@ -1607,7 +1615,7 @@ def testEnterWithoutAChangeKeepsAllTheFrames(editor):
 def testSettingsOfTheSelectedShape(editor):
     editor.setShapes(makeBox(0, 0, 10, 10))
     editor.backend.shapes.select(0)
-    editor.window.grabWindow()  # Places the settings.
+    editor.toggleSettings()
 
     def shape():
         return editor.backend.shapes.data.shapes[0]
@@ -1623,24 +1631,23 @@ def testSettingsOfTheSelectedShape(editor):
     assert shape().range is None
 
 
-def testHiddenSettingsGiveTheirPlaceToTheList(editor):
-    shapes, button = editor.backend.shapes, editor.find("settingsButton")
-    shapeList, nameBox = editor.find("shapeList"), editor.find("nameBox")
-    editor.setShapes(*[makeBox(0, 0, 10, 10) for _ in range(40)])
-    assert not button.isVisible()  # No shape is selected.
-    shapes.select(20)
-    editor.window.grabWindow()  # Places the settings.
-    before = shapeList.height()
-    editor.click(button, 10, 10)
+def testSettingsOnlyOpenWithTheirButton(editor):
+    shapeList, shapes = openList(editor, 40)
+    settings, closed = editor.find("settings"), shapeList.height()
+    editor.click(shapeList, 100, closed - 16)
     editor.window.grabWindow()
-    assert not nameBox.isVisible() and shapeList.height() > before + 100
-    shapes.select(3)
-    assert not nameBox.isVisible()  # They stay hidden for the other shapes.
+    assert (shapes.selected, shapeList.height()) == (0, closed) and not settings.isVisible()
     editor.press(Qt.Key_I)
-    assert shapes.data.shapes[3].range == (1001, 1011)  # The shortcuts still work.
-    editor.click(button, 10, 10)
+    assert shapes.data.shapes[0].range == (1001, 1011)  # The shortcuts still work.
+    editor.toggleSettings()
+    opened = shapeList.height()
+    assert settings.isVisible() and opened < closed - 100
+    shapes.select(-1)
     editor.window.grabWindow()
-    assert nameBox.isVisible() and shapeList.height() == before
+    assert shapeList.height() == opened  # They only turn gray.
+    assert not editor.find("subtractButton").property("enabled")
+    editor.toggleSettings()
+    assert not settings.isVisible() and shapeList.height() == closed
 
 
 def testKeysSetTheRangeOfTheSelectedShape(editor):
@@ -1657,7 +1664,7 @@ def testKeysSetTheRangeOfTheSelectedShape(editor):
 def testKeysInTheNameBoxDoNotChangeTheShapes(editor):
     editor.setShapes(makeBox(0, 0, 10, 10))
     editor.backend.shapes.select(0)
-    editor.window.grabWindow()
+    editor.toggleSettings()
     editor.click(editor.find("nameBox"), 10, 10)
     QTest.qWait(1)
     for key in (Qt.Key_Delete, Qt.Key_Space, Qt.Key_F, Qt.Key_2, Qt.Key_I, Qt.Key_O):
@@ -1671,7 +1678,7 @@ def testKeysInTheNameBoxDoNotChangeTheShapes(editor):
 def testSavingShowsTheNameThatIsSaved(editor):
     editor.setShapes(makeBox(0, 0, 10, 10))
     editor.backend.shapes.select(0)
-    editor.window.grabWindow()  # Places the settings.
+    editor.toggleSettings()
     editor.click(editor.find("nameBox"), 10, 10)
     QTest.qWait(1)
     editor.press("a")
