@@ -23,6 +23,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v10.4.2
+      # Meshroom installs the plugin with uv sync, which needs a solution for each Python version.
+      - run: uv lock
       - run: uv venv --python 3.11 venv
       - run: uv pip install --python venv -r pyproject.toml --group dev
       - run: uv run --no-project --python venv ruff check
