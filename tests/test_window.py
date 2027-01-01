@@ -1072,6 +1072,129 @@ def testShapeList(editor):
     assert shapes.selected == -1
 
 
+def openList(editor, count):
+    """Show shapes with the names 0, 1, 2... from the bottom of the list to its top."""
+    editor.setShapes(*[replace(makeBox(0, 0, 10, 10), name=str(i)) for i in range(count)])
+    editor.window.grabWindow()  # Places the rows.
+    return editor.find("shapeList"), editor.backend.shapes
+
+
+def pressList(editor, *heights):
+    """Press the button in the list, then move to other heights. Return the last position."""
+    first, *others = [editor.toWindow(editor.find("shapeList"), 100, y) for y in heights]
+    QTest.mousePress(editor.window, Qt.LeftButton, pos=first)
+    for position in others:
+        QTest.mouseMove(editor.window, position)
+    return others[-1] if others else first
+
+
+def getNames(editor):
+    return " ".join(shape.name for shape in editor.backend.shapes.data.shapes)
+
+
+def getShownNames(editor):
+    """Return the names that the rows show, from the bottom of the list to its top."""
+    shapeList = editor.find("shapeList")
+    rows = [item for item in shapeList.property("contentItem").childItems()
+            if item.property("shape") and item.opacity() > 0]
+    dragged = editor.find("draggedRow").property("item")
+    if dragged:
+        rows.append(dragged)
+    rows.sort(key=lambda row: -row.mapToItem(shapeList, QPointF(0, 0)).y())
+    return " ".join(row.property("shape")["name"] for row in rows)
+
+
+def testDraggingAShapeInTheList(editor):
+    _, shapes = openList(editor, 4)
+    before = shapes.data
+    last = pressList(editor, 16, 40, 80)  # From the top row to the third one.
+    QTest.qWait(200)  # The other rows make room.
+    assert (getShownNames(editor), shapes.data) == ("0 3 1 2", before)
+    editor.window.grabWindow()  # Drawn without errors.
+    QTest.mouseRelease(editor.window, Qt.LeftButton, pos=last)
+    assert (getNames(editor), shapes.selected) == ("0 3 1 2", 1)
+    assert getShownNames(editor) == "0 3 1 2"  # Without waiting for an animation.
+    last = pressList(editor, 112, 50, -200)  # Above the list.
+    QTest.mouseRelease(editor.window, Qt.LeftButton, pos=last)
+    assert (getNames(editor), shapes.selected) == ("3 1 2 0", 3)
+    after = shapes.data
+    last = pressList(editor, 48, 52)  # A click that shakes a little.
+    QTest.mouseRelease(editor.window, Qt.LeftButton, pos=last)
+    assert shapes.selected == 2
+    editor.click(editor.find("shapeList"), 100, 0)  # The first pixel of the top row.
+    assert shapes.selected == 3
+    last = pressList(editor, 16, 80, 16)
+    QTest.mouseRelease(editor.window, Qt.LeftButton, pos=last)
+    assert shapes.data is after
+    for _ in range(2):
+        editor.press(Qt.Key_Z, Qt.ControlModifier)
+    assert shapes.data is before
+
+
+def testSettingsDoNotMoveTheListDuringADrag(editor):
+    shapeList, shapes = openList(editor, 40)
+    before, height = shapes.data, shapeList.height()
+    last = pressList(editor, height - 112, height - 124)  # Less than half a row.
+    editor.window.grabWindow()
+    assert (shapeList.height(), shapeList.property("target")) == (height, 3)
+    QTest.mouseRelease(editor.window, Qt.LeftButton, pos=last)
+    editor.window.grabWindow()
+    assert shapes.data is before
+
+
+def testOrderInTheListChangesTheMask(editor):
+    editor.setShapes(makeBox(32, 0, 64, 48), makeBox(32, 0, 64, 48, operation="subtract"))
+    editor.press(Qt.Key_2)
+    assert editor.colors()[1] == (0, 0, 0)
+    last = pressList(editor, 16, 48)
+    QTest.mouseRelease(editor.window, Qt.LeftButton, pos=last)
+    assert editor.colors()[1] == (255, 255, 255)
+
+
+def testHoldingADraggedShapeScrollsTheList(editor):
+    shapeList, shapes = openList(editor, 40)
+    last = pressList(editor, shapeList.height() - 16, 100, 5)
+    # The mouse does not move.
+    for _ in range(100):
+        if shapeList.property("target") == 39:
+            break
+        QTest.qWait(100)
+    QTest.mouseRelease(editor.window, Qt.LeftButton, pos=last)
+    assert (shapes.data.shapes[-1].name, shapes.selected) == ("0", 39)
+
+
+@pytest.mark.parametrize("stop", [
+    lambda editor: editor.press(Qt.Key_Escape),
+    lambda editor: editor.press(Qt.Key_Z, Qt.ControlModifier),
+    lambda editor: editor.press(Qt.Key_Delete)])
+def testDragInTheListIsCancelled(editor, stop):
+    shapeList, shapes = openList(editor, 4)
+    shapes.setEnabled(0, False)
+    shapes.select(3)
+    last = pressList(editor, 16, 80)
+    stop(editor)
+    after = shapes.data
+    assert getShownNames(editor) == getNames(editor)
+    QTest.mouseMove(editor.window, last - QPoint(0, 30))
+    QTest.mouseRelease(editor.window, Qt.LeftButton, pos=last)
+    assert shapes.data is after
+    assert shapeList.property("target") == -1
+
+
+def testEscCancelsTheDragInTheListBeforeTheDrawing(editor):
+    shapeList, shapes = openList(editor, 4)
+    before = shapes.data
+    editor.press(Qt.Key_B)
+    drawPoints(editor, (10, 10), (40, 10))
+    last = pressList(editor, 16, 80)
+    editor.press(Qt.Key_Escape)
+    assert shapeList.property("target") == -1 and shapes.drawing
+    QTest.mouseRelease(editor.window, Qt.LeftButton, pos=last)
+    assert shapes.data is before
+    editor.press(Qt.Key_Escape)
+    assert not shapes.drawing
+
+
 def testShapeListScrollsToTheSelectedShape(editor):
     editor.setShapes(*[makeBox(0, 0, 10, 10)] * 40)
     shapeList = editor.find("shapeList")

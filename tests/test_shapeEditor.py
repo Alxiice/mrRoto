@@ -52,7 +52,37 @@ def testEachChangeIsUndone(shapes):
     assert not shapes.canRedo
 
 
+def testMovingInTheListKeepsTheSelectedShape(shapes):
+    before = shapes.data
+    shapes.moveInList(1, 2)
+    assert (names(shapes), shapes.selected) == ("acb", 2)
+    shapes.moveInList(2, 0)
+    assert (names(shapes), shapes.selected) == ("bac", 0)
+    shapes.undo()
+    assert (names(shapes), shapes.selected) == ("acb", 2)
+    shapes.select(1)
+    shapes.undo()  # The selected shape is now c, which also moves.
+    assert (names(shapes), shapes.selected) == ("abc", 2)
+    assert shapes.data is before
+    shapes.redo()
+    assert (names(shapes), shapes.selected) == ("acb", 1)
+    shapes.select(-1)
+    shapes.undo()
+    assert (names(shapes), shapes.selected) == ("abc", -1)
+
+
+def testOrderIsInTheHistoryOnTheDisk(shapes, tmp_path):
+    data = shapes.data
+    edited = ShapeEditor(data, [10, 15, 20], tmp_path / "history.txt")
+    edited.moveInList(0, 2)
+    del edited._history  # It releases the file, like a crash.
+    reopened = ShapeEditor(data, [10, 15, 20], tmp_path / "history.txt")
+    reopened.redo()
+    assert names(reopened) == "bca"
+
+
 @pytest.mark.parametrize("change", [
+    lambda shapes: shapes.moveInList(1, 1),
     lambda shapes: shapes.rename("b"),
     lambda shapes: shapes.rename("  "),
     lambda shapes: shapes.setOperation("add"),
@@ -604,6 +634,8 @@ def testEachChangeHasAName(shapes):
     for change, name in (
             (lambda: shapes.setOperation("subtract"), b + "set to subtract"),
             (lambda: shapes.setEnabled(0, False), "a: turn off"),
+            (lambda: shapes.moveInList(1, 2), b + "move up in the list"),
+            (lambda: shapes.moveInList(2, 1), b + "move down in the list"),
             (lambda: shapes.setUseIncomingMask(False), "Incoming mask: turn off"),
             (lambda: shapes.setAllFrames(False), b + "frames 10 to 20"),
             (lambda: shapes.setLastFrame(15), b + "frames 10 to 15"),
