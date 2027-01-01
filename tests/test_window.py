@@ -16,6 +16,7 @@ from PySide6.QtTest import QTest
 from rotoLib.editor import backend, frameCache
 from rotoLib.editor.backend import Backend
 from rotoLib.editor.display import imageToScreen
+from rotoLib.editor.savedCopies import SavedCopies
 from rotoLib.editor.session import Session
 from rotoLib.editor.window import openWindow
 from rotoLib.sequence import View, readMask, writeMask
@@ -29,10 +30,10 @@ FRAMES = (1001, 1002, 1003, 1008, 1011)
 class Editor:
     """An open editor, with shortcuts to what the tests look at."""
 
-    def __init__(self, session, views):
+    def __init__(self, session, views, savedCopies=None):
         self.session = session
         self.views = views
-        self.backend = Backend(session, views)
+        self.backend = Backend(session, views, savedCopies=savedCopies)
         self.engine = openWindow(self.backend)
         self.window: Any = self.engine.rootObjects()[0]
         self.window.setWidth(1600)  # Its first width depends on the fonts of the system.
@@ -1154,6 +1155,16 @@ def testTimelineShowsTheFramesThatAreReady(editor):
     assert getMarks(editor, marks="updatedFrames") == [pytest.approx((1002, 1008))]
 
 
+def testStatusBarShowsTheSizeOfTheDiskCache(editor, tmp_path):
+    assert editor.find("diskCache").property("text") == "Disk cache: off"
+    copies = SavedCopies(tmp_path / "copies")
+    other = Editor(editor.session, editor.views, copies)
+    other.waitForImages()
+    assert copies.size > 0
+    size = f"{copies.size / 1024:.1f} kB"
+    assert other.find("diskCache").property("text") == f"Disk cache: {size} of 4.0 GB"
+
+
 def testMissingMasksAreMarked(editor):
     assert getMarks(editor) == []
     removeMasks(editor, 1001, 1002, 1008)
@@ -1939,12 +1950,17 @@ def dragCurvesTo(editor, height):
     return panel.height()
 
 
+def getSmallestHeight(editor):
+    """Return the smallest height of the window with the timeline."""
+    return 440 + round(editor.find("statusBar").height())
+
+
 def testCurvesAreResizedAndRememberTheirHeight(app, editor):
     openCurves(editor)
     assert dragCurvesTo(editor, 300) == 300
     assert dragCurvesTo(editor, 10) == 150
     largest = dragCurvesTo(editor, 9999)
-    assert largest == editor.window.height() - 440 + 48
+    assert largest == editor.window.height() - getSmallestHeight(editor) + 48
     assert dragCurvesTo(editor, 260) == 260
     QTest.qWait(600)  # The settings are written a moment later.
     other = Editor(editor.session, editor.views)
@@ -1954,17 +1970,18 @@ def testCurvesAreResizedAndRememberTheirHeight(app, editor):
 
 
 def testCurvesFitInTheSmallestWindow(editor):
-    editor.window.resize(900, 440)
+    smallest = getSmallestHeight(editor)
+    editor.window.resize(900, smallest)
     QTest.qWait(1)
     openCurves(editor)
     QTest.qWait(50)
-    assert editor.window.height() == editor.window.minimumHeight() == 440 + 150 - 48
+    assert editor.window.height() == editor.window.minimumHeight() == smallest + 150 - 48
     panel, title = editor.find("curvePanel"), editor.find("curveList")
     assert panel.height() == 150
     bottom = editor.toWindow(title, 0, title.implicitHeight()).y()
     assert bottom <= editor.window.height()
     editor.press(Qt.Key_C)
-    assert editor.window.minimumHeight() == 440
+    assert editor.window.minimumHeight() == smallest
 
 
 def pressGraph(editor, graph, *places):

@@ -3,12 +3,13 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
-from PySide6.QtCore import Property, QObject, QSize, Signal, Slot
+from PySide6.QtCore import Property, QLocale, QObject, QSize, Signal, Slot
 from PySide6.QtGui import QImage
 from PySide6.QtQuick import QQuickImageProvider
 
 from rotoLib.editor.display import imageToScreen, maskToMatte, maskToTint, outlineToSvg
 from rotoLib.editor.frameCache import FrameCache
+from rotoLib.editor.savedCopies import SavedCopies
 from rotoLib.editor.session import Session
 from rotoLib.editor.shapeEditor import ShapeEditor
 from rotoLib.rasterizer import drawMask
@@ -62,7 +63,7 @@ class Backend(QObject):
     blockReasonChanged = Signal()
 
     def __init__(self, session: Session, views: list[View],
-                 historyPath: Path | None = None) -> None:
+                 historyPath: Path | None = None, savedCopies: SavedCopies | None = None) -> None:
         super().__init__()
         self.imageProvider: ImageProvider = ImageProvider()
         self._session: Session = session
@@ -75,7 +76,9 @@ class Backend(QObject):
         self._saveStatus: str = ""
         self._blockReason: str = ""
         self._shapes: ShapeEditor = ShapeEditor(session.data, list(self._views), historyPath)
-        self._cache: FrameCache = FrameCache(self._views, self._maskPaths, self._shapes.data)
+        self._savedCopies: SavedCopies | None = savedCopies
+        self._cache: FrameCache = FrameCache(self._views, self._maskPaths, self._shapes.data,
+                                             savedCopies)
         self._playbackSize: str = "Half"
         self._savedData: RotoData = self._shapes.data  # What the node has.
         self._sentData: RotoData = self._shapes.data   # What the last save sent.
@@ -274,6 +277,15 @@ class Backend(QObject):
         """Return the groups of frames whose mask will be drawn again."""
         return self._groupImages(self._cache.findUpdatedFrames())
 
+    def _describeDiskCache(self) -> str:
+        """Return the size of the copies that are saved on the disk, and its limit."""
+        if not self._savedCopies:
+            return "Disk cache: off"
+        size, maxSize = [
+            QLocale.c().formattedDataSize(size, 1, QLocale.DataSizeTraditionalFormat)
+            for size in (self._savedCopies.size, self._savedCopies.maxSize)]
+        return f"Disk cache: {size} of {maxSize}"
+
     def _groupImages(self, frames: set[int]) -> list[list[int]]:
         """Return the first and the last frame of each group of images that follow each other.
 
@@ -300,6 +312,7 @@ class Backend(QObject):
     playbackSizes = Property(list, lambda self: list(PLAYBACK_SIZES), constant=True)
     readyFrames = Property(list, _describeReadyFrames, notify=readyFramesChanged)
     updatedFrames = Property(list, _describeUpdatedFrames, notify=readyFramesChanged)
+    diskCache = Property(str, _describeDiskCache, notify=readyFramesChanged)
     missingMasks = Property(list, lambda self: _groupFrames(self._missingFrames),
                             notify=missingMasksChanged)
     hasNoMasks = Property(bool, _hasNoMasks, notify=missingMasksChanged)

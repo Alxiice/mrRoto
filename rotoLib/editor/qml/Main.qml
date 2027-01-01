@@ -14,7 +14,7 @@ ApplicationWindow {
 
     required property var backend
 
-    readonly property int smallestHeight: 440  // With the timeline.
+    readonly property real smallestHeight: 440 + statusBar.height  // With the timeline.
     property bool outlinesHidden: false
     /// True when the points of the selected shape cannot be seen. They stay selected during the
     /// playback, which only hides them for a moment.
@@ -133,11 +133,21 @@ ApplicationWindow {
         onActivated: root.outlinesHidden = !root.outlinesHidden
     }
 
-    footer: FrameBar {
-        id: frameBar
-        backend: root.backend
-        curvesVisible: toolPanel.curvesVisible
-        spareHeight: root.height - root.smallestHeight
+    footer: Column {
+        FrameBar {
+            id: frameBar
+            backend: root.backend
+            curvesVisible: toolPanel.curvesVisible
+            spareHeight: root.height - root.smallestHeight
+            width: parent.width
+        }
+
+        StatusBar {
+            id: statusBar
+            objectName: "statusBar"
+            backend: root.backend
+            width: parent.width
+        }
     }
 
     // Kept for the next time the editor opens.

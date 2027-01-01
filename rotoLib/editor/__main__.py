@@ -5,6 +5,7 @@ from PySide6.QtGui import QGuiApplication
 
 from rotoLib.editor.backend import Backend
 from rotoLib.editor.historyFile import findHistoryPath
+from rotoLib.editor.savedCopies import SavedCopies, findCopiesFolder
 from rotoLib.editor.session import Session
 from rotoLib.editor.window import bringForward, openWindow
 from rotoLib.sequence import checkSequence, loadViews
@@ -23,7 +24,7 @@ def main() -> int | str:
     except (OSError, ValueError) as error:
         return str(error)
     historyPath = findHistoryPath(session.nodeName, session.scene, session.sfmData)
-    backend = Backend(session, views, historyPath)
+    backend = Backend(session, views, historyPath, SavedCopies(findCopiesFolder()))
     engine = openWindow(backend)
     session.shown.connect(lambda: bringForward(
         engine.rootObjects()[0]))  # pyright: ignore[reportArgumentType]  It is a window.

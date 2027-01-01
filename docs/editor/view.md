@@ -65,6 +65,18 @@ work meanwhile. The copies have the size chosen for the playback: half size, unl
 On a new frame, the small copy shows at once. The full image replaces it a moment later. The label at
 the bottom left of the image says which one you see.
 
+The copies are also saved on the disk, so the same images load faster the next time. An image that
+changes gets a new copy.
+
+??? question "How much room do they take on the disk?"
+
+    4 GB at most. When the limit is reached, the editor deletes those that you have not used for the
+    longest time. The bar at the bottom of the window shows their size. They are only there to save
+    time: you can delete the folder when the editor is closed.
+
+    - On Windows: `%LOCALAPPDATA%\cache\mrRoto\copies`
+    - On Linux: `~/.cache/mrRoto/copies`
+
 ??? info "What is different in the small copy?"
 
     At half size, it has half of the width and of the height. At any size, even full, it loses what is

@@ -11,7 +11,7 @@ usable.
 | **Left** | Tools, timeline or curves, history, and full screen |
 | **Center** | The image, its mask in red, and the outlines of the shapes |
 | **Right** | The list of the shapes, and the settings of the selected one |
-| **Bottom** | Playback, keys, and the timeline |
+| **Bottom** | Playback, keys, and the timeline. Below, the size of the [copies on the disk](view.md#full-image-or-small-copy) |
 
 !!! tip "Forgot what a button does?"
 
