@@ -83,6 +83,31 @@ Bar {
             minimum: 0.01
         }
 
+        BarButton {
+            objectName: "playbackButton"
+            text: root.backend.playbackSize
+            description: "Size of the images during the playback"
+            leftPadding: 6  // All the bar must fit in a window of 1280 pixels.
+            onClicked: playbackMenu.popup(this, 0, height)
+            Layout.preferredWidth: 54  // It does not change with the text.
+
+            Menu {
+                id: playbackMenu
+                objectName: "playbackMenu"
+
+                Repeater {
+                    model: root.backend.playbackSizes
+
+                    MenuItem {
+                        required property string modelData
+
+                        text: `Play at ${modelData.toLowerCase()} size`
+                        onTriggered: root.backend.setPlaybackSize(modelData)
+                    }
+                }
+            }
+        }
+
         PixelInfo {
             viewport: root.viewport
             Layout.leftMargin: 8

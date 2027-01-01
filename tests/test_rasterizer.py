@@ -92,3 +92,9 @@ def testOutlineThatCrossesItselfHasNoHole():
     corners = np.stack([33 + 22 * np.sin(angles), 24 - 22 * np.cos(angles)], axis=1)
     star = Shape("star", Curve({1: Key(np.hstack([corners, np.zeros((5, 4))]))}))
     assert draw(star)[24, 33] == 1
+
+
+def testSmallMaskHasTheSameShapes():
+    box = makeBox(10, 4, 30, 20)
+    small = drawMask(RotoData(shapes=[box]), 1, BLACK[::2, ::2], scale=(0.5, 0.5))
+    assert (small == fill(10, 4, 30, 20)[::2, ::2]).all()

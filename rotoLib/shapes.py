@@ -2,6 +2,8 @@
 import json
 from collections.abc import Callable, Collection
 from dataclasses import dataclass, field, replace
+from itertools import zip_longest
+from math import inf
 from typing import Any
 
 import numpy as np
@@ -159,6 +161,47 @@ class RotoData:
     """Everything the editor saves in the node. The first shape of the list is applied first."""
     useIncomingMask: bool = True
     shapes: list[Shape] = field(default_factory=list)
+
+
+def findChangedFrames(before: RotoData, after: RotoData) -> tuple[float, float] | None:
+    """Return the first and the last frames whose mask may not be the same, or None.
+
+    The shapes that did not change must be the same objects in both.
+    """
+    if before.useIncomingMask != after.useIncomingMask:
+        return -inf, inf
+    old, new = list(before.shapes), list(after.shapes)
+    # Without the same shapes at both ends, an added or deleted shape is alone.
+    for end in (0, -1):
+        while old and new and old[end] is new[end]:
+            del old[end], new[end]
+    ranges = [found for pair in zip_longest(old, new) if (found := _findShapeChanges(*pair))]
+    if not ranges:
+        return None
+    return min(first for first, _ in ranges), max(last for _, last in ranges)
+
+
+def _findShapeChanges(before: Shape | None, after: Shape | None) -> tuple[float, float] | None:
+    """Return the first and the last frames where a shape does not draw the same thing, or None.
+
+    There is no shape before it is added, and after it is deleted.
+    """
+    active = [shape.range or (-inf, inf) for shape in (before, after) if shape and shape.enabled]
+    if not active:
+        return None
+    first, last = min(first for first, _ in active), max(last for _, last in active)
+    if before and after and replace(before, name=after.name, path=after.path) == after:
+        # Only the keys changed. Each one changes the curve up to the second key on each side.
+        frames = sorted(before.path.keys | after.path.keys)
+        changed = [index for index, frame in enumerate(frames)
+                   if before.path.keys.get(frame) != after.path.keys.get(frame)]
+        if not changed:
+            return None
+        if changed[0] > 0:
+            first = max(first, frames[max(changed[0] - 2, 0)])
+        if changed[-1] < len(frames) - 1:
+            last = min(last, frames[min(changed[-1] + 2, len(frames) - 1)])
+    return (first, last) if first <= last else None
 
 
 def averagePosition(points: np.ndarray, indices: list[int]) -> np.ndarray:

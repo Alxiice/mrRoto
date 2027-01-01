@@ -26,7 +26,7 @@ class ImageProvider(QQuickImageProvider):
 
     def __init__(self) -> None:
         super().__init__(QQuickImageProvider.Image)
-        # At full size, or its small copy. None if it cannot be read.
+        # At full size, or its small copy. None if it cannot be read. The masks can be small too.
         self.image: np.ndarray | None = None
         # The backend sets both masks before the window opens.
         self.incoming: np.ndarray  # The incoming mask, black if there is none.
@@ -43,6 +43,10 @@ class ImageProvider(QQuickImageProvider):
         return maskToMatte(self.incoming if kind == "incoming" else self.mask)
 
 
+# What divides the size of the images during the playback.
+PLAYBACK_SIZES: dict[str, int] = {"Full": 1, "Half": 2, "Quarter": 4}
+
+
 class Backend(QObject):
     """Gives the sequence of a session to QML, one frame at a time."""
 
@@ -50,6 +54,8 @@ class Backend(QObject):
     imageChanged = Signal()
     maskChanged = Signal()
     missingMasksChanged = Signal()
+    playbackSizeChanged = Signal()
+    readyFramesChanged = Signal()
     messageChanged = Signal()
     outlinesChanged = Signal()
     saveStatusChanged = Signal()
@@ -62,7 +68,6 @@ class Backend(QObject):
         self._session: Session = session
         self._views: dict[int, View] = {view.frame: view for view in views}
         self._maskPaths: dict[int, Path] = self._findMasks()  # By frame.
-        self._cache: FrameCache = FrameCache(self._views)
         self._imageSize: QSize = QSize(views[0].width, views[0].height)
         self._missingFrames: list[int] = []  # Those without an incoming mask, if it is used.
         self._imageVersion: int = 0
@@ -70,6 +75,8 @@ class Backend(QObject):
         self._saveStatus: str = ""
         self._blockReason: str = ""
         self._shapes: ShapeEditor = ShapeEditor(session.data, list(self._views), historyPath)
+        self._cache: FrameCache = FrameCache(self._views, self._maskPaths, self._shapes.data)
+        self._playbackSize: str = "Half"
         self._savedData: RotoData = self._shapes.data  # What the node has.
         self._sentData: RotoData = self._shapes.data   # What the last save sent.
         self._shapes.dataChanged.connect(self._onShapesChanged)
@@ -79,6 +86,7 @@ class Backend(QObject):
         for signal in (self.imageChanged, self.maskChanged):
             signal.connect(self.messageChanged)
         self._cache.imageRead.connect(self._onImageRead)
+        self._cache.copiesChanged.connect(self.readyFramesChanged)
         session.saved.connect(self._onSaved)
         session.refused.connect(lambda reason: self._setSaveStatus(f"Not saved: {reason}"))
         session.blocked.connect(self._setBlockReason)
@@ -91,23 +99,13 @@ class Backend(QObject):
     def showFrame(self, frame: int) -> None:
         """Show the image and the mask of a frame.
 
-        If the image has a small copy, show it until the full image is read.
+        If the image has a small copy, show it until the full image is read. The playback only
+        shows the small copies and their masks.
         """
-        view = self._views[frame]
-        maskPath = self._maskPaths.get(frame)
-        self._maskProblem = ""
-        if self._session.masksFolder and not maskPath:
-            self._maskProblem = "No mask for this image: it starts black."
-        incoming = np.zeros((view.height, view.width), np.float32)
-        try:
-            if maskPath:
-                incoming = readMask(maskPath, view)
-        except (OSError, ValueError) as error:
-            self._maskProblem = str(error)
-        self.imageProvider.incoming = incoming
         self._frame = frame
         self._cache.goTo(frame)
         self._showImage()
+        self._readIncoming()
         self._drawMask()
         self.frameChanged.emit()
 
@@ -116,7 +114,21 @@ class Backend(QObject):
         """Look for the incoming masks again, and read all the files again."""
         self._maskPaths = self._findMasks()
         self._updateMissingFrames()
-        self._cache.clear()
+        self._cache.reload(self._maskPaths)
+        self.showFrame(self._frame)
+
+    @Slot(bool)
+    def setPlaying(self, isPlaying: bool) -> None:
+        """Start or stop the playback, which calls showFrame for each frame."""
+        self._cache.setPlaying(isPlaying)
+        self.showFrame(self._frame)
+
+    @Slot(str)
+    def setPlaybackSize(self, size: str) -> None:
+        """Choose the size of the images of the playback, in PLAYBACK_SIZES."""
+        self._playbackSize = size
+        self._cache.setDivider(PLAYBACK_SIZES[size])
+        self.playbackSizeChanged.emit()
         self.showFrame(self._frame)
 
     @Slot(int)
@@ -167,19 +179,10 @@ class Backend(QObject):
         """Return True if masks are expected, but no image has one."""
         return len(self._missingFrames) == len(self._views)
 
-    def _describeMissingMasks(self) -> list[list[int]]:
-        """Return the first and the last frame of each group of images without a mask."""
-        groups: list[list[int]] = []
-        for frame in self._missingFrames:
-            if groups and frame == groups[-1][1] + 1:
-                groups[-1][1] = frame
-            else:
-                groups.append([frame, frame])
-        return groups
-
     def _showImage(self) -> None:
         """Show the best image that is ready for the current frame."""
-        self.imageProvider.image = self._cache.getImage(self._frame)
+        played = self._cache.getPlayed()
+        self.imageProvider.image = played[0].image if played else self._cache.getImage()
         self._imageVersion += 1
         self.imageChanged.emit()
 
@@ -188,14 +191,36 @@ class Backend(QObject):
             self._showImage()
 
     def _isFullImage(self) -> bool:
-        """Return True if the image is shown at full size, and False for its copy or nothing."""
+        """Return True if the full image is shown, and False for its copy or nothing."""
         image = self.imageProvider.image
-        return image is not None and image.shape[1] == self._imageSize.width()
+        return image is not None and image.dtype != np.uint8
+
+    def _describeQuality(self) -> str:
+        """Return the size of the image that is shown."""
+        return "Full size" if self._isFullImage() else f"{self._playbackSize} size"
+
+    def _readIncoming(self) -> None:
+        """Read the incoming mask of the current frame, which is black if there is none."""
+        view, maskPath = self._views[self._frame], self._maskPaths.get(self._frame)
+        self._maskProblem = ""
+        if self._session.masksFolder and not maskPath:
+            self._maskProblem = "No mask for this image: it starts black."
+        played = self._cache.getPlayed()
+        if played:
+            self.imageProvider.incoming = played[0].incoming
+            return
+        self.imageProvider.incoming = np.zeros((view.height, view.width), np.float32)
+        try:
+            if maskPath:
+                self.imageProvider.incoming = readMask(maskPath, view)
+        except (OSError, ValueError) as error:
+            self._maskProblem = str(error)
 
     def _drawMask(self) -> None:
         """Correct the incoming mask of the current frame with the shapes."""
-        self.imageProvider.mask = drawMask(self._shapes.data, self._frame,
-                                           self.imageProvider.incoming)
+        played = self._cache.getPlayed()
+        self.imageProvider.mask = played[1] if played else drawMask(
+            self._shapes.data, self._frame, self.imageProvider.incoming)
         self._maskVersion += 1
         self.maskChanged.emit()
 
@@ -206,10 +231,11 @@ class Backend(QObject):
         """
         isMaskShown = self._shapes.data.useIncomingMask and not self._hasNoMasks()
         maskProblem = self._maskProblem if isMaskShown else ""
-        return "\n".join(filter(None, (maskProblem, self._cache.getProblem(self._frame))))
+        return "\n".join(filter(None, (maskProblem, self._cache.getProblem())))
 
     def _onShapesChanged(self) -> None:
         self._updateMissingFrames()
+        self._cache.setData(self._shapes.data)
         self._drawMask()
         self._showIfSaved()
 
@@ -240,6 +266,23 @@ class Backend(QObject):
                 for index, shape in enumerate(self._shapes.data.shapes)
                 if shape.isActive(self._frame)]
 
+    def _describeReadyFrames(self) -> list[list[int]]:
+        """Return the groups of frames that are ready for the playback."""
+        return self._groupImages(self._cache.findReadyFrames())
+
+    def _describeUpdatedFrames(self) -> list[list[int]]:
+        """Return the groups of frames whose mask will be drawn again."""
+        return self._groupImages(self._cache.findUpdatedFrames())
+
+    def _groupImages(self, frames: set[int]) -> list[list[int]]:
+        """Return the first and the last frame of each group of images that follow each other.
+
+        Their numbers may have gaps. One group per image would be slow to show.
+        """
+        images = list(self._views)
+        groups = _groupFrames([index for index, frame in enumerate(images) if frame in frames])
+        return [[images[first], images[last]] for first, last in groups]
+
     nodeLabel = Property(str, lambda self: self._session.nodeLabel, constant=True)
     frames = Property(list, lambda self: list(self._views), constant=True)
     imageSize = Property(QSize, lambda self: self._imageSize, constant=True)
@@ -248,9 +291,17 @@ class Backend(QObject):
     hasImage = Property(bool, lambda self: self.imageProvider.image is not None,
                         notify=imageChanged)
     isFullImage = Property(bool, _isFullImage, notify=imageChanged)
+    quality = Property(str, _describeQuality, notify=imageChanged)
     imageVersion = Property(int, lambda self: self._imageVersion, notify=imageChanged)
+    isFullMask = Property(bool, lambda self: self.imageProvider.mask.dtype != np.uint8,
+                          notify=maskChanged)
     maskVersion = Property(int, lambda self: self._maskVersion, notify=maskChanged)
-    missingMasks = Property(list, _describeMissingMasks, notify=missingMasksChanged)
+    playbackSize = Property(str, lambda self: self._playbackSize, notify=playbackSizeChanged)
+    playbackSizes = Property(list, lambda self: list(PLAYBACK_SIZES), constant=True)
+    readyFrames = Property(list, _describeReadyFrames, notify=readyFramesChanged)
+    updatedFrames = Property(list, _describeUpdatedFrames, notify=readyFramesChanged)
+    missingMasks = Property(list, lambda self: _groupFrames(self._missingFrames),
+                            notify=missingMasksChanged)
     hasNoMasks = Property(bool, _hasNoMasks, notify=missingMasksChanged)
     outlines = Property(list, _describeOutlines, notify=outlinesChanged)
     points = Property(list, lambda self: self._shapes.getPointsAt(self._frame),
@@ -261,3 +312,14 @@ class Backend(QObject):
     saveStatus = Property(str, lambda self: self._saveStatus, notify=saveStatusChanged)
     isUnsaved = Property(bool, _isUnsaved, notify=saveStatusChanged)
     blockReason = Property(str, lambda self: self._blockReason, notify=blockReasonChanged)
+
+
+def _groupFrames(frames: list[int]) -> list[list[int]]:
+    """Return the first and the last frame of each group of frames that follow each other."""
+    groups: list[list[int]] = []
+    for frame in frames:
+        if groups and frame == groups[-1][1] + 1:
+            groups[-1][1] = frame
+        else:
+            groups.append([frame, frame])
+    return groups

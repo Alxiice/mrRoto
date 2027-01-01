@@ -3,6 +3,7 @@ import json
 from dataclasses import replace
 from pathlib import Path
 from threading import Event
+from time import sleep, time
 from typing import Any
 
 import numpy as np
@@ -12,12 +13,12 @@ from PySide6.QtCore import (QEvent, QObject, QPoint, QPointF, QRectF, QSettings,
 from PySide6.QtGui import QColor, QGuiApplication, QMouseEvent
 from PySide6.QtTest import QTest
 
-from rotoLib.editor import frameCache
+from rotoLib.editor import backend, frameCache
 from rotoLib.editor.backend import Backend
 from rotoLib.editor.display import imageToScreen
 from rotoLib.editor.session import Session
 from rotoLib.editor.window import openWindow
-from rotoLib.sequence import View, writeMask
+from rotoLib.sequence import View, readMask, writeMask
 from rotoLib.shapes import RotoData, fromJson
 from test_frameCache import waitFor
 from test_rasterizer import makeBox
@@ -323,16 +324,83 @@ def testTimelineChoosesTheClosestImage(editor):
     assert editor.find("playhead").x() == pytest.approx(bar.width() - 1)
 
 
-def testPlaybackLoopsUntilTheUserStopsIt(editor):
+@pytest.mark.parametrize("delay", [0, 100])
+def testPlaybackLoopsAtTheRealSpeed(editor, delay):
+    """Also when showing a frame takes too long: the next ones are then skipped."""
     shown = []
-    editor.backend.frameChanged.connect(lambda: shown.append(editor.backend.frame))
+
+    def onFrameChanged():
+        shown.append((time(), FRAMES.index(editor.backend.frame)))
+        sleep(delay / 1000)
+
     editor.press(Qt.Key_Space)
-    QTest.qWait(700)
+    start = time()
+    editor.backend.frameChanged.connect(onFrameChanged)
+    QTest.qWait(1000)
     editor.press(Qt.Key_Space)
-    assert shown[:7] == [1002, 1003, 1008, 1011, 1001, 1002, 1003]
+    assert len(shown) > (5 if delay else 15)
+    for moment, index in shown[:-1]:  # The last one is when the playback stops.
+        # The screen can be one image late, or two if the computer is busy.
+        late = ((moment - start) * 24 - index) % len(FRAMES)
+        assert late < 3 or late > 4
     count = len(shown)
     QTest.qWait(150)
     assert len(shown) == count
+
+
+def testPlaybackShowsTheSmallCopies(editor):
+    editor.setShapes(makeBox(32, 0, 64, 48))
+    editor.waitForImages()
+    QTest.mouseMove(editor.window, editor.toWindow(editor.content, 14.5, 20.5))
+    provider, label = editor.backend.imageProvider, editor.find("quality")
+    editor.press(Qt.Key_Space)
+    for key, colors in ((Qt.Key_2, [(255,) * 3] * 2), (Qt.Key_3, [(255,) * 3, (0,) * 3])):
+        editor.press(key)
+        assert editor.colors() == colors
+        assert readPixel(editor) == ["14", "20"] + ["--"] * 3
+    assert provider.image.shape == (24, 32, 3) and provider.mask.shape == (24, 32)
+    editor.press(Qt.Key_4)
+    assert label.property("text") == "Half size"
+    # A change of the shapes shows at once.
+    editor.press(Qt.Key_2)
+    editor.setShapes()
+    assert editor.colors() == [(255,) * 3, (0,) * 3]
+    editor.press(Qt.Key_Space)
+    editor.waitForImages()
+    assert provider.image.shape == (48, 64, 3) and provider.mask.shape == (48, 64)
+    assert readPixel(editor)[2:] == ["1.000"] * 3
+    editor.press(Qt.Key_4)
+    assert label.property("text") == "Full size"
+
+
+def testUnreadableImageDoesNotStopThePlayback(editor):
+    editor.waitForImages()
+    editor.views[1].path.write_text("not an image")
+    editor.backend.reloadMasks()
+    editor.backend.setPlaying(True)
+    editor.backend.showFrame(1002)
+    assert "image.1002.png" in editor.find("message").property("text")
+    editor.press(Qt.Key_2)
+    assert editor.colors() == [(255,) * 3, (0,) * 3]
+    editor.backend.showFrame(1003)
+    assert not editor.find("message").property("visible")
+
+
+def testChoosingThePlaybackSize(editor):
+    button = editor.find("playbackButton")
+    assert button.property("text") == "Half"
+    editor.click(button, 10, 10)
+    QTest.qWait(300)  # The menu opens with an animation.
+    entries = editor.find("playbackMenu").property("contentItem")
+    entry = entries.property("contentItem").childItems()[2]
+    assert entry.property("text") == "Play at quarter size"
+    editor.click(entry, 10, 10)
+    assert button.property("text") == "Quarter"
+    editor.waitForImages()
+    editor.press(Qt.Key_Space)
+    assert editor.backend.imageProvider.image.shape == (12, 16, 3)
+    assert editor.find("quality").property("text") == "Quarter size"
+    editor.press(Qt.Key_Space)
 
 
 def testChoosingAFrameStopsThePlayback(editor):
@@ -344,6 +412,20 @@ def testChoosingAFrameStopsThePlayback(editor):
     QTest.mouseClick(editor.window, Qt.LeftButton, pos=editor.toWindow(editor.find("bar"), 1, 10))
     QTest.qWait(150)
     assert editor.backend.frame == 1001
+
+
+def testLeavingThePlaybackOnlyReadsTheChosenFrame(editor, monkeypatch):
+    """Reading the full mask of the frame that is left would take time for nothing."""
+    paths = []
+    monkeypatch.setattr(backend, "readMask",
+                        lambda path, view: paths.append(path.stem) or readMask(path, view))
+    for leave in (lambda: editor.press(Qt.Key_Right),
+                  lambda: editor.click(editor.find("bar"), 1, 10)):
+        editor.press(Qt.Key_Space)
+        editor.waitForImages()
+        paths.clear()
+        leave()
+        assert paths == [f"image.{editor.backend.frame}"]
 
 
 @pytest.mark.parametrize("typed, frame", [
@@ -1052,13 +1134,24 @@ def removeMasks(editor, *frames):
     editor.backend.reloadMasks()
 
 
-def getMarks(editor, name="timeline"):
-    """Return the first and the last frame of each visible mark of the missing masks."""
+def getMarks(editor, name="timeline", marks="missingMasks"):
+    """Return the first and the last frame of each visible mark with this name."""
     ruler = editor.find(name)
     reach = ruler.property("markReach")
     return [(ruler.toFrame(item.x() + reach), ruler.toFrame(item.x() + item.width() - reach))
             for item in ruler.childItems()
-            if item.objectName() == "missingMasks" and item.isVisible()]
+            if item.objectName() == marks and item.isVisible()]
+
+
+def testTimelineShowsTheFramesThatAreReady(editor):
+    editor.waitForImages()
+    assert getMarks(editor, marks="readyFrames") == [pytest.approx((1001, 1011))]
+    assert getMarks(editor, marks="updatedFrames") == []
+    editor.backend._cache._startJobs = lambda: None  # The threads stop.
+    editor.setShapes(makeBox(0, 0, 9, 9, range=(1002, 1008)))
+    assert getMarks(editor, marks="readyFrames") == [
+        pytest.approx((1001, 1001)), pytest.approx((1011, 1011))]
+    assert getMarks(editor, marks="updatedFrames") == [pytest.approx((1002, 1008))]
 
 
 def testMissingMasksAreMarked(editor):

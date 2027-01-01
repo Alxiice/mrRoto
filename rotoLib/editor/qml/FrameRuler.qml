@@ -67,23 +67,12 @@ Item {
         }
     }
 
-    Repeater {
-        model: root.view.missingMasks
-
-        Rectangle {
-            required property var modelData
-            // The visible part of the group.
-            readonly property real first: Math.max(modelData[0], root.view.start)
-            readonly property real last: Math.min(modelData[1], root.view.end)
-
-            objectName: "missingMasks"
-            x: root.toX(first) - root.markReach
-            y: root.rulerHeight - height
-            width: (last - first) * root.frameWidth + 2 * root.markReach
-            height: 3
-            color: Colors.missingMask
-            visible: first <= last
-        }
+    FrameMarks {
+        name: "missingMasks"
+        ruler: root
+        groups: root.view.missingMasks
+        color: Colors.missingMask
+        lineBottom: root.rulerHeight
     }
 
     MouseArea {

@@ -20,6 +20,7 @@ Bar {
     focusPolicy: Qt.ClickFocus  // Takes the keyboard back from the text boxes.
 
     property bool playing: false
+    onPlayingChanged: backend.setPlaying(playing)
     property var visibleCurves: [true, true]
     property int curvesHeight: 220  // The one that the user chose.
     readonly property int smallestCurvesHeight: 150
@@ -39,14 +40,14 @@ Bar {
 
     /// Show a frame that the user has chosen, which stops the playback.
     function choose(frame) {
+        backend.showFrame(frame)  // First, as it is faster during the playback.
         playing = false
-        backend.showFrame(frame)
     }
 
     /// Go to another image, which stops the playback.
     function move(offset) {
+        backend.moveFrame(offset)  // First, as in choose.
         playing = false
-        backend.moveFrame(offset)
     }
 
     /// Go to the next key (1) or the previous one (-1). A key without an image is skipped.
@@ -98,16 +99,22 @@ Bar {
         }
     }
 
-    // Every image is shown, so large ones play slower than this.
-    Timer {
-        interval: 1000 / 24
-        repeat: true
+    // The time chooses the image, so the speed is always right. Those that are late are skipped.
+    FrameAnimation {
+        property int firstIndex
+        property real startTime
+
         running: root.playing && root.backend.blockReason === ""
+        onRunningChanged: {
+            firstIndex = root.backend.frames.indexOf(root.backend.frame)
+            startTime = Date.now()
+        }
         onTriggered: {
-            if (root.backend.frame === timeView.lastFrame)
-                root.backend.showFrame(timeView.firstFrame)
-            else
-                root.backend.moveFrame(1)
+            const frames = root.backend.frames
+            const count = Math.floor((Date.now() - startTime) * 24 / 1000)
+            const frame = frames[(firstIndex + count) % frames.length]
+            if (frame !== root.backend.frame)
+                root.backend.showFrame(frame)
         }
     }
 
@@ -205,6 +212,8 @@ Bar {
             view: timeView
             shapes: root.backend.shapes
             keyFrames: root.keyFrames
+            readyFrames: root.backend.readyFrames
+            updatedFrames: root.backend.updatedFrames
             visible: !root.curvesVisible
             onFrameChosen: frame => root.choose(frame)
             Layout.fillWidth: true

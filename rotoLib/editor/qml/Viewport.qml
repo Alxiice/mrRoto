@@ -38,9 +38,8 @@ Rectangle {
     readonly property bool hovered: hover.hovered
         && cursor.x >= 0 && cursor.x < content.width
         && cursor.y >= 0 && cursor.y < content.height
-    /// Its three linear values, or an empty list. The small copy of an image does not have them.
-    /// Reading the version of the mask updates the values when the mask changes.
-    readonly property var pixel: hovered && (matte ? backend.maskVersion > 0 : backend.isFullImage)
+    /// Its three linear values, or an empty list. The small copies do not have them.
+    readonly property var pixel: hovered && (matte ? backend.isFullMask : backend.isFullImage)
         ? backend.getPixelAt(cursor.x, cursor.y, mode) : []
 
     /// True when a click would close the shape being drawn, on its first point.
@@ -227,7 +226,7 @@ Rectangle {
         anchors.left: parent.left
         anchors.bottom: parent.bottom
         anchors.margins: 10
-        text: root.backend.isFullImage ? "Full size" : "Half size"
+        text: root.backend.quality
         visible: plate.visible
         padding: 4
         background: MessageBackground {}
