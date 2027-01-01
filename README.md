@@ -30,8 +30,9 @@ mrRoto needs Meshroom with AliceVision, Python 3.10 to 3.12, and [uv](https://do
    their names, like `shot.1001.png`.
 2. Click **Edit Shapes** to open the editor.
 3. Click **New Shape**. Drag a rectangle or an ellipse on the image. For a bezier shape, click for
-   a corner or drag for a curve, then click the first point to close it. The shape adds to the
-   mask, or subtracts from it, on all the frames or on a range.
+   a corner or drag for a curve, then click the first point to close it. A ring appears around
+   this point when a click would close the shape. The shape adds to the mask, or subtracts from
+   it, on all the frames or on a range.
 4. To animate the shape, go to another frame and move it. Each move sets a key at the current
    frame, and the shape follows its keys on the other frames. **Key** chooses how it passes
    through the key at the current frame. Drag a key in the timeline to change its frame.

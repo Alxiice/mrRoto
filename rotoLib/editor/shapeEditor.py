@@ -545,10 +545,11 @@ class ShapeEditor(QObject):
         self.historyChanged.emit()
 
     def _describeDrawing(self) -> dict[str, Any]:
-        """Return the outline and the points of the shape being drawn, or nothing."""
+        """Return the shape being drawn and whether it has enough points to close, or nothing."""
         if not self._drawn:
             return {}
-        return {"path": outlineToSvg(np.array(self._drawn), closed=False), "points": self._drawn}
+        return {"path": outlineToSvg(np.array(self._drawn), closed=False), "points": self._drawn,
+                "canClose": len(self._drawn) >= MIN_POINTS}
 
     def _describeShapes(self) -> list[dict[str, Any]]:
         """Return what the list and the settings show, for each shape."""

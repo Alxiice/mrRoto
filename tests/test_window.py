@@ -604,6 +604,34 @@ def testFirstPointDoesNotCloseASmallShape(editor):
     assert [shape.pointCount for shape in shapes.data.shapes] == [3]
 
 
+def testRingShowsThatAClickClosesTheShape(editor):
+    ring, content = editor.find("closingRing"), editor.content
+    editor.press(Qt.Key_B)
+
+    def isShownAt(x, y):
+        QTest.mouseMove(editor.window, editor.toWindow(content, x, y))
+        return ring.isVisible()
+
+    drawPoints(editor, (10, 10), (40, 10))
+    assert not isShownAt(10, 10)  # Two points are not enough.
+    drawPoints(editor, (40, 40))
+    assert not isShownAt(30, 30)
+    assert isShownAt(10.2, 10.2)
+    center = ring.mapToItem(content, QPointF(ring.width() / 2, ring.height() / 2))
+    assert center.toTuple() == pytest.approx((10, 10), abs=0.1)
+    assert ring.scale() * content.scale() == pytest.approx(1)  # The same size at any zoom.
+    editor.window.grabWindow()  # Drawn without errors.
+    editor.press(Qt.Key_Z, Qt.ControlModifier)
+    assert not ring.isVisible()
+    drawPoints(editor, (40, 40))
+    editor.drag((30, 40), (20, 20), (10, 10))  # A drag that curves a point does not close.
+    assert not ring.isVisible()
+    editor.release(10, 10)
+    assert ring.isVisible()
+    drawPoints(editor, (10, 10))
+    assert len(editor.backend.shapes.data.shapes) == 1 and not ring.isVisible()
+
+
 def testBezierShapeIsCancelled(editor):
     shapes = editor.backend.shapes
     editor.press(Qt.Key_B)
