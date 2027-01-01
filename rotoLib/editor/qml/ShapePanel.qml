@@ -122,45 +122,13 @@ Pane {
                 anchors.fill: parent
                 spacing: 0
 
-                // The first shape is at the bottom, as the next ones are applied over it.
-                ListView {
-                    id: list
+                ShapeList {
                     objectName: "shapeList"
-
-                    readonly property int shapeCount: root.shapes.items.length
-
-                    // A new model moves the list to the bottom, so its position is put back.
-                    onShapeCountChanged: {
-                        const position = contentY
-                        model = shapeCount
-                        contentY = position
-                    }
-
-                    // The settings of the selected shape make the list shorter when they open.
-                    onHeightChanged: positionViewAtIndex(currentIndex, ListView.Contain)
-
-                    verticalLayoutDirection: ListView.BottomToTop
-                    boundsBehavior: Flickable.StopAtBounds
-                    // Scrolls to the selected shape.
-                    currentIndex: root.shapes.selected
-                    highlightMoveDuration: 0
-                    clip: true
+                    shapes: root.shapes
                     Layout.fillWidth: true
                     Layout.fillHeight: true
                     Layout.preferredHeight: contentHeight
                     Layout.maximumHeight: contentHeight
-
-                    ScrollBar.vertical: ScrollBar {}
-
-                    delegate: ShapeRow {
-                        required property int index
-
-                        width: list.width
-                        shape: root.shapes.items[index]
-                        selected: root.shapes.selected === index
-                        onClicked: root.shapes.select(index)
-                        onToggled: checked => root.shapes.setEnabled(index, checked)
-                    }
                 }
 
                 PanelCheckBox {
