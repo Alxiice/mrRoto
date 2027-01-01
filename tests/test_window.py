@@ -935,6 +935,44 @@ def testDraggingPoints(editor):
     assert corners() == [[15, 5], [35, 5], [30, 40], [10, 40]]
 
 
+def testPointUnderTheMouseIsHighlighted(editor):
+    shapes, view = editor.backend.shapes, editor.content.parentItem()
+
+    def moveTo(x, y):
+        QTest.mouseMove(editor.window, editor.toWindow(editor.content, x, y))
+
+    def getPoint():
+        """Return the highlighted point or control point. See findControlPoint."""
+        point = view.property("highlightedPoint")
+        return point if isinstance(point, list) else point.toVariant()
+
+    def getHighlighted():
+        """Return the indices of the points that are drawn larger."""
+        items = [editor.content]
+        for item in items:  # It grows during the loop.
+            items += [child for child in item.childItems() if child.isVisible()]
+        squares = [item for item in items if item.objectName() == "shapePoint"]
+        return [index for index, item in enumerate(squares) if item.width() > 9]
+
+    editor.setShapes(makeBox(20, 10, 40, 40))
+    moveTo(40, 10)
+    assert getPoint() == []  # Its shape is not selected.
+    shapes.select(0)
+    assert (getPoint(), getHighlighted()) == ([1, 0], [1])
+    moveTo(30, 25)
+    assert (getPoint(), getHighlighted()) == ([], [])
+    editor.drag((40, 10), (45, 12))
+    assert getHighlighted() == [1]  # Also while it is dragged.
+    editor.release(45, 12)
+    assert getHighlighted() == [1]
+    shapes.addControlPoints(1001)
+    x, y = np.add(shapes.getPointsAt(1001)[1][:2], shapes.getPointsAt(1001)[1][4:])
+    moveTo(x, y)
+    assert (getPoint(), getHighlighted()) == ([1, 4], [])
+    editor.press(Qt.Key_H)  # A hidden point cannot be grabbed.
+    assert getPoint() == []
+
+
 def testDraggingAControlPoint(editor):
     shapes = editor.backend.shapes
     shapes.addShape("Ellipse", QRectF(12, 4, 40, 40), 1001)  # The top is at 32, 4.

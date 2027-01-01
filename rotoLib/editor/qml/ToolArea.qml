@@ -61,10 +61,15 @@ MouseArea {
         shapes.cancelDrawing()
     }
 
+    /// Return the point or the control point that the mouse can grab. See findControlPoint.
+    function findControlPoint(position) {
+        return pointsVisible ? shapes.findControlPoint(position, radius, frame) : []
+    }
+
     /// Select what is under the mouse, which a drag can then move.
     function grab(extend) {
         action = "click"
-        controlPoint = pointsVisible ? shapes.findControlPoint(start, radius, frame) : []
+        controlPoint = findControlPoint(start)
         if (controlPoint.length === 0) {
             // A Shift + click that misses the points must not lose the selected ones.
             if (extend) {
@@ -117,7 +122,7 @@ MouseArea {
 
     /// Open the menu of the selected points, if there is one of the points at this position.
     function openMenu(position) {
-        const under = pointsVisible ? shapes.findControlPoint(position, radius, frame) : []
+        const under = findControlPoint(position)
         if (under.length === 0)
             return
         if (!shapes.selectedPoints.includes(under[0]))

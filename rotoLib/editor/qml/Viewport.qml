@@ -47,6 +47,15 @@ Rectangle {
         && (backend.shapes.drawing.canClose ?? false)
         && backend.shapes.isOnFirstPoint(position, toolArea.radius)
 
+    /// Point or control point that the left button has grabbed, or would grab here.
+    readonly property var highlightedPoint: {
+        if (toolArea.action !== "")
+            return toolArea.controlPoint
+        // Reading the points and the selected ones here updates the result when they change.
+        const exists = backend.points.length > 0 && backend.shapes.selectedPoints
+        return hover.hovered && exists ? toolArea.findControlPoint(position) : []
+    }
+
     signal drawn()
 
     color: "#16181a"
@@ -124,6 +133,7 @@ Rectangle {
             color: Colors.shapeColor(root.backend.shapes.items[root.backend.shapes.selected]
                                      ?.operation)
             zoom: content.scale
+            highlighted: root.highlightedPoint
             visible: root.pointsVisible
         }
 
