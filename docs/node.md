@@ -11,7 +11,7 @@ is in the **Masks/Operations** category.
 |---|---|
 | **SfMData** | The images. They usually come from a `CameraInit` node |
 | **Masks Folder** | The masks to correct. Optional: without them, all the masks start black |
-| **Edit Shapes** | This button opens the editor |
+| **Edit Shapes** | This button opens the editor. The masks can be computed later |
 | **Shapes** | Your shapes, as text. Only the editor changes them. It is an advanced attribute, so it is hidden by default |
 
 !!! note "Rules for the images"
@@ -25,7 +25,8 @@ is in the **Masks/Operations** category.
     It looks in the folder for a file with the view ID, then for one with the name of the image. The
     file can be an EXR, a PNG or a JPG.
 
-    If a mask is missing, the image starts black. The editor and the log of the node say so.
+    If a mask is missing, the image starts black. The editor marks it on the timeline, and the log of
+    the node says so.
 
 ## Outputs
 

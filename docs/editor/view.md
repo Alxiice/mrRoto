@@ -30,6 +30,8 @@
 
 The mouse wheel also zooms in the timeline, and the middle button moves it.
 
+A red line under the frame numbers marks the images without an incoming mask. They start black.
+
 ??? question "Why is the playback slow?"
 
     The editor reads each image at full size. Large images play slower than 24 images per second.

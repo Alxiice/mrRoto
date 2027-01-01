@@ -2,7 +2,8 @@
 
 You place the shape on a few frames. mrRoto moves it on the frames between them.
 
-Each of these positions is a **key**. The timeline shows the keys of the selected shape as diamonds.
+Each of these positions is a **key**. The timeline shows the keys of the selected shape as diamonds,
+and its range as a band: blue if the shape adds to the mask, orange if it removes from it.
 
 ![The timeline, with two keys](../images/timeline.png)
 
