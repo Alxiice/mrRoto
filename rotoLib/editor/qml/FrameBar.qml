@@ -212,6 +212,8 @@ Bar {
             view: timeView
             shapes: root.backend.shapes
             keyFrames: root.keyFrames
+            readyFrames: root.backend.readyFrames
+            updatedFrames: root.backend.updatedFrames
             visible: !root.curvesVisible
             onFrameChosen: frame => root.choose(frame)
             Layout.fillWidth: true

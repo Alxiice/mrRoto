@@ -50,6 +50,7 @@ class Backend(QObject):
     imageChanged = Signal()
     maskChanged = Signal()
     missingMasksChanged = Signal()
+    readyFramesChanged = Signal()
     messageChanged = Signal()
     outlinesChanged = Signal()
     saveStatusChanged = Signal()
@@ -79,6 +80,7 @@ class Backend(QObject):
         for signal in (self.imageChanged, self.maskChanged):
             signal.connect(self.messageChanged)
         self._cache.imageRead.connect(self._onImageRead)
+        self._cache.copiesChanged.connect(self.readyFramesChanged)
         session.saved.connect(self._onSaved)
         session.refused.connect(lambda reason: self._setSaveStatus(f"Not saved: {reason}"))
         session.blocked.connect(self._setBlockReason)
@@ -163,16 +165,6 @@ class Backend(QObject):
         """Return True if masks are expected, but no image has one."""
         return len(self._missingFrames) == len(self._views)
 
-    def _describeMissingMasks(self) -> list[list[int]]:
-        """Return the first and the last frame of each group of images without a mask."""
-        groups: list[list[int]] = []
-        for frame in self._missingFrames:
-            if groups and frame == groups[-1][1] + 1:
-                groups[-1][1] = frame
-            else:
-                groups.append([frame, frame])
-        return groups
-
     def _showImage(self) -> None:
         """Show the best image that is ready for the current frame."""
         played = self._cache.getPlayed()
@@ -256,6 +248,23 @@ class Backend(QObject):
                 for index, shape in enumerate(self._shapes.data.shapes)
                 if shape.isActive(self._frame)]
 
+    def _describeReadyFrames(self) -> list[list[int]]:
+        """Return the groups of frames that are ready for the playback."""
+        return self._groupImages(self._cache.findReadyFrames())
+
+    def _describeUpdatedFrames(self) -> list[list[int]]:
+        """Return the groups of frames whose mask will be drawn again."""
+        return self._groupImages(self._cache.findUpdatedFrames())
+
+    def _groupImages(self, frames: set[int]) -> list[list[int]]:
+        """Return the first and the last frame of each group of images that follow each other.
+
+        Their numbers may have gaps. One group per image would be slow to show.
+        """
+        images = list(self._views)
+        groups = _groupFrames([index for index, frame in enumerate(images) if frame in frames])
+        return [[images[first], images[last]] for first, last in groups]
+
     nodeLabel = Property(str, lambda self: self._session.nodeLabel, constant=True)
     frames = Property(list, lambda self: list(self._views), constant=True)
     imageSize = Property(QSize, lambda self: self._imageSize, constant=True)
@@ -268,7 +277,10 @@ class Backend(QObject):
     isFullMask = Property(bool, lambda self: self.imageProvider.mask.dtype != np.uint8,
                           notify=maskChanged)
     maskVersion = Property(int, lambda self: self._maskVersion, notify=maskChanged)
-    missingMasks = Property(list, _describeMissingMasks, notify=missingMasksChanged)
+    readyFrames = Property(list, _describeReadyFrames, notify=readyFramesChanged)
+    updatedFrames = Property(list, _describeUpdatedFrames, notify=readyFramesChanged)
+    missingMasks = Property(list, lambda self: _groupFrames(self._missingFrames),
+                            notify=missingMasksChanged)
     hasNoMasks = Property(bool, _hasNoMasks, notify=missingMasksChanged)
     outlines = Property(list, _describeOutlines, notify=outlinesChanged)
     points = Property(list, lambda self: self._shapes.getPointsAt(self._frame),
@@ -279,3 +291,14 @@ class Backend(QObject):
     saveStatus = Property(str, lambda self: self._saveStatus, notify=saveStatusChanged)
     isUnsaved = Property(bool, _isUnsaved, notify=saveStatusChanged)
     blockReason = Property(str, lambda self: self._blockReason, notify=blockReasonChanged)
+
+
+def _groupFrames(frames: list[int]) -> list[list[int]]:
+    """Return the first and the last frame of each group of frames that follow each other."""
+    groups: list[list[int]] = []
+    for frame in frames:
+        if groups and frame == groups[-1][1] + 1:
+            groups[-1][1] = frame
+        else:
+            groups.append([frame, frame])
+    return groups

@@ -4,7 +4,8 @@ import QtQuick
 
 /**
  * Timeline of the visible frames, with the range of the selected shape and a diamond on each of its
- * keys.
+ * keys. The line below is green for the frames that are ready for the playback, and orange for those
+ * whose mask will be drawn again.
  * Drag a key to change its frame. A click goes to its frame.
  */
 
@@ -13,6 +14,8 @@ FrameRuler {
 
     required property var shapes
     property var keyFrames: []
+    required property var readyFrames
+    required property var updatedFrames
     /// The shape while a key is dragged, or null. See previewKeyMove.
     readonly property var preview: mouseArea.preview
 
@@ -132,6 +135,22 @@ FrameRuler {
                 grabbed = null
             }
         }
+    }
+
+    FrameMarks {
+        name: "readyFrames"
+        ruler: root
+        groups: root.readyFrames
+        color: Colors.ready
+        lineBottom: root.height
+    }
+
+    FrameMarks {
+        name: "updatedFrames"
+        ruler: root
+        groups: root.updatedFrames
+        color: Colors.updated
+        lineBottom: root.height
     }
 
     Connections {

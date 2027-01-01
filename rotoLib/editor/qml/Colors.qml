@@ -12,6 +12,8 @@ QtObject {
     readonly property color active: "#2a6fb8"  // A button or a checkbox that is on.
     readonly property color key: "#5cc4ff"
     readonly property color missingMask: "#ff5c6c"
+    readonly property color ready: "#4fb06a"  // For the playback.
+    readonly property color updated: "#ff9a3c"
 
     readonly property var curves: ["#ff9384", "#9be8a5"]  // Of x and y.
 

@@ -1117,13 +1117,24 @@ def removeMasks(editor, *frames):
     editor.backend.reloadMasks()
 
 
-def getMarks(editor, name="timeline"):
-    """Return the first and the last frame of each visible mark of the missing masks."""
+def getMarks(editor, name="timeline", marks="missingMasks"):
+    """Return the first and the last frame of each visible mark with this name."""
     ruler = editor.find(name)
     reach = ruler.property("markReach")
     return [(ruler.toFrame(item.x() + reach), ruler.toFrame(item.x() + item.width() - reach))
             for item in ruler.childItems()
-            if item.objectName() == "missingMasks" and item.isVisible()]
+            if item.objectName() == marks and item.isVisible()]
+
+
+def testTimelineShowsTheFramesThatAreReady(editor):
+    editor.waitForImages()
+    assert getMarks(editor, marks="readyFrames") == [pytest.approx((1001, 1011))]
+    assert getMarks(editor, marks="updatedFrames") == []
+    editor.backend._cache._startJobs = lambda: None  # The threads stop.
+    editor.setShapes(makeBox(0, 0, 9, 9, range=(1002, 1008)))
+    assert getMarks(editor, marks="readyFrames") == [
+        pytest.approx((1001, 1001)), pytest.approx((1011, 1011))]
+    assert getMarks(editor, marks="updatedFrames") == [pytest.approx((1002, 1008))]
 
 
 def testMissingMasksAreMarked(editor):
