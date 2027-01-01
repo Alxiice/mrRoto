@@ -80,6 +80,7 @@ other changes. Each node has its own history for each scene file and each SfMDat
 | Hide or show the outlines | H |
 | Undo, redo | Ctrl+Z, Ctrl+Shift+Z. While drawing, undo removes the last point |
 | Show all the changes, and go to any of them | Click the clock on the left, then a change |
+| Hide the settings of the shape, for a longer list | Click **Settings**, below the list |
 | Start or end the selected shape at the current frame | I, O |
 | Delete the selected points, or the shape | Del |
 | Full screen | F11 |
