@@ -19,6 +19,8 @@ Item {
     property real rightMargin: 24
 
     readonly property real frameWidth: (width - leftMargin - rightMargin) / view.length
+    /// Half of the width of a mark on one frame. It can be seen even when the frames are narrow.
+    readonly property real markReach: Math.max(3, Math.min(frameWidth / 2, 6))
     readonly property int labelStep: findLabelStep(60 / Math.max(frameWidth, 0.001))
     readonly property int firstLabel: Math.ceil(view.start / labelStep)
     readonly property int rulerHeight: 24

@@ -942,6 +942,65 @@ def testKeysOnTheTimeline(editor):
     assert not editor.find("keyButton").property("enabled")
 
 
+def getBand(editor):
+    """Return the frames at the two ends of the range on the timeline, or None without a shape."""
+    timeline, band = editor.find("timeline"), editor.find("rangeBand")
+    if not band.isVisible():
+        return None
+    reach = timeline.property("markReach")
+    left = band.mapToItem(timeline, QPointF(reach, 0)).x()
+    right = band.mapToItem(timeline, QPointF(band.width() - reach, 0)).x()
+    return timeline.toFrame(left), timeline.toFrame(right)
+
+
+def testRangeOfTheSelectedShapeOnTheTimeline(editor):
+    shapes = editor.backend.shapes
+    editor.setShapes(makeBox(0, 0, 10, 10), makeBox(0, 0, 10, 10, range=(1002, 1002)))
+    assert getBand(editor) is None  # No shape is selected.
+    shapes.select(0)
+    assert getBand(editor) == pytest.approx((1001, 1011))  # All the frames.
+    editor.backend.showFrame(1003)
+    editor.press(Qt.Key_I)
+    assert getBand(editor) == pytest.approx((1003, 1011))
+    editor.backend.showFrame(1008)
+    editor.press(Qt.Key_O)
+    assert getBand(editor) == pytest.approx((1003, 1008))
+    editor.window.grabWindow()  # Places the settings.
+    editor.enter("lastFrameBox", "1006")
+    assert getBand(editor) == pytest.approx((1003, 1006))
+    shapes.undo()
+    shapes.undo()
+    assert getBand(editor) == pytest.approx((1003, 1011))
+    shapes.redo()
+    assert getBand(editor) == pytest.approx((1003, 1008))
+    shapes.select(1)
+    assert getBand(editor) == pytest.approx((1002, 1002))
+    assert editor.find("rangeBand").width() >= 6  # A single frame can be seen.
+    shapes.deleteSelected()
+    assert getBand(editor) is None
+
+
+def testRangeIsCutAtTheEdgesOfTheVisibleFrames(editor):
+    bar = editor.find("bar")
+    editor.setShapes(makeBox(0, 0, 10, 10, range=(1003, 1009)))
+    editor.backend.shapes.select(0)
+    editor.backend.shapes.toggleKey(1008)
+    editor.find("timeView").zoomAround(99, 1006)
+    start, end = getVisibleFrames(editor)
+    assert 1003 < start and end < 1009
+    assert getBand(editor) == pytest.approx((1003, 1009))
+
+    def isBand(x):
+        """Return True if this position, from the left of the bar, has the color of the range."""
+        color = editor.window.grabWindow().pixelColor(editor.toWindow(bar, x, 3))
+        return color.blue() > 60
+
+    assert isBand(3) and isBand(bar.width() - 3)
+    assert not isBand(-4) and not isBand(bar.width() + 4)
+    editor.find("timeView").moveTo(1007)
+    assert isBand(3) and not isBand(bar.width() - 3)  # It ends between the two.
+
+
 def openKeys(editor):
     """Show a box in the timeline. It moves by 20 pixels to the right from 1002 to 1006."""
     shapes = editor.backend.shapes
