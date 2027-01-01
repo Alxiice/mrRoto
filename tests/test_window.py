@@ -1714,6 +1714,17 @@ def testRenamingTheLowestVisibleShape(editor, settingsOpen):
     assert (shapes.selected, isRenaming(editor)) == (clicked, True)
 
 
+def testDuplicatingTheSelectedShape(editor):
+    _, shapes = openList(editor, 2)
+    button = editor.find("duplicateButton")
+    assert not button.property("enabled")
+    shapes.select(0)
+    editor.press(Qt.Key_D, Qt.ControlModifier)
+    assert (getNames(editor), shapes.selected) == ("0 0 1 1", 1)
+    editor.click(button, 10, 10)
+    assert (getNames(editor), shapes.selected) == ("0 0 1 0 2 1", 2)
+
+
 def testEscCancelsTheNewNameBeforeTheDrawing(editor):
     _, shapes = openList(editor, 1)
     editor.press(Qt.Key_B)

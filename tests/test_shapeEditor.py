@@ -102,8 +102,23 @@ def testWithoutASelectionTheSettingsDoNothing(shapes):
     shapes.rename("lamp")
     shapes.setFirstFrame(12)
     shapes.setLastFrame(12)
+    shapes.duplicateSelected()
     shapes.deleteSelected()
     assert shapes.data is before
+
+
+def testDuplicatingTheSelectedShape(shapes):
+    a, b, c = shapes.data.shapes
+    shapes.duplicateSelected()
+    assert shapes.data.shapes == [a, b, replace(b, name="b 1"), c]
+    assert shapes.selected == 2
+    shapes.duplicateSelected()
+    assert (names(shapes), shapes.selected) == ("abb 1b 2c", 3)
+    shapes.move([], QPointF(1, 0), 10, False)
+    assert shapes.data.shapes[1] is b  # The copies change alone.
+    for _ in range(3):
+        shapes.undo()
+    assert shapes.data.shapes == [a, b, c]
 
 
 def testDeletingTheSelectedShape(shapes):
@@ -657,7 +672,8 @@ def testEachChangeHasAName(shapes):
             (lambda: shapes.addControlPoints(10), b + "add control points"),
             (lambda: shapes.deleteSelected(), b + "delete points"),
             (lambda: shapes.rename("arm"), b + "rename to arm"),
-            (lambda: shapes.deleteSelected(), "arm: delete"),
+            (lambda: shapes.duplicateSelected(), "arm: duplicate"),
+            (lambda: shapes.deleteSelected(), "arm 1: delete"),
             (lambda: shapes.addShape("Ellipse", QRectF(0, 0, 9, 9), 10), "Ellipse 1: draw")):
         count = len(shapes.historyNames)
         change()

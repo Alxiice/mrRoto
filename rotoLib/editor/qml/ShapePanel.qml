@@ -102,6 +102,15 @@ Pane {
             }
 
             BarButton {
+                objectName: "duplicateButton"
+                icon.source: "icons/duplicate.svg"
+                description: "Duplicate the shape"
+                shortcut: "Ctrl+D"
+                enabled: root.shape !== null
+                onClicked: root.shapes.duplicateSelected()
+            }
+
+            BarButton {
                 objectName: "deleteButton"
                 icon.source: "icons/delete.svg"
                 description: root.shapes.selectedPoints.length > 0
