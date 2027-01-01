@@ -20,8 +20,8 @@ Drag a shape in the list to move it.
 
 ![Moving a shape that subtracts below a shape that adds, then back](../images/order.gif)
 
-Here, **Head** subtracts. Above **Statue**, it removes the head. Below it, **Statue** adds the head
-again.
+Here, **Lantern** subtracts. Above **Lighthouse**, it removes the lantern. Below it, **Lighthouse**
+adds the lantern again.
 
 ## Choose the frames
 

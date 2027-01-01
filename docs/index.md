@@ -16,25 +16,25 @@ hide:
 
 </div>
 
-Automatic masks are rarely perfect. An arm is missing for a few frames. A lamp post is kept by
+Automatic masks are rarely perfect. A sail is missing for a few frames. A lighthouse is kept by
 mistake. With mrRoto, you fix these frames with a few animated shapes.
 
-![Drawing the missing arm of a statue, then removing a lamp post](images/home.gif)
+![Drawing the missing sail of a boat, then removing a lighthouse](images/home.gif)
 
 ## Before and after
 
-The arm was missing on ten frames, and the lamp post was on all of them. Two shapes fix the whole
+The sail was missing on ten frames, and the lighthouse was on all of them. Two shapes fix the whole
 sequence.
 
 <div class="grid" markdown>
 
 <figure markdown="span">
-  ![Mask without the arm, and with the lamp post](images/maskBefore.png)
+  ![Mask without the sail, and with the lighthouse](images/maskBefore.png)
   <figcaption>The automatic mask</figcaption>
 </figure>
 
 <figure markdown="span">
-  ![Mask of the whole statue, without the lamp post](images/maskAfter.png)
+  ![Mask of the whole boat, without the lighthouse](images/maskAfter.png)
   <figcaption>The mask after mrRoto</figcaption>
 </figure>
 

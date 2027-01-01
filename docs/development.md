@@ -89,6 +89,13 @@ uv run --no-project --python venv python tools/pictures/makePictures.py gif
 
 To make only one, give its name, like `gifHome`.
 
+They show the sequence of `examples/sailboat`. To change it, edit `tools/pictures/scene.py`, then run
+it before the two commands above:
+
+```
+uv run --no-project --python venv python tools/pictures/scene.py
+```
+
 !!! note
 
     `node.png` shows Meshroom, not the editor. Take this one by hand.
