@@ -2,8 +2,8 @@
 
 There is one line per state, with tabs between its parts: the number of states before it, its name,
 and its text. For example, after three states and two undos, the line of a new state starts with 1:
-it comes after the first state, and replaces the two others. So a change only adds a line, and never
-writes the file again.
+it comes after the first state, and replaces the two others. So a change only adds a line, and
+never writes the file again.
 """
 import json
 import os

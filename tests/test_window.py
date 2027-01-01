@@ -478,7 +478,8 @@ def testBlockedEditorIgnoresTheUser(editor, capsys):
     editor.press(Qt.Key_Right)
     editor.press(Qt.Key_S, Qt.ControlModifier)
     editor.press(Qt.Key_Escape)
-    QTest.mouseClick(editor.window, Qt.LeftButton, pos=editor.toWindow(editor.find("bar"), 300, 10))
+    position = editor.toWindow(editor.find("bar"), 300, 10)
+    QTest.mouseClick(editor.window, Qt.LeftButton, pos=position)
     assert dialog.property("visible")
     assert editor.backend.frame == 1001
     assert capsys.readouterr().out == ""
@@ -887,8 +888,9 @@ def testKeysOnTheTimeline(editor):
     def diamonds():
         """Return the frames that have a diamond."""
         screen = editor.window.grabWindow()
-        colors = {frame: screen.pixelColor(editor.toWindow(bar, (frame - 1001) * bar.width() / 10
-                                                           + 3, 10)) for frame in range(1001, 1012)}
+        step = bar.width() / 10
+        colors = {frame: screen.pixelColor(editor.toWindow(bar, (frame - 1001) * step + 3, 10))
+                  for frame in range(1001, 1012)}
         return [frame for frame, color in colors.items() if color.blue() - color.red() > 80]
 
     editor.setShapes(makeBox(40, 10, 50, 40))

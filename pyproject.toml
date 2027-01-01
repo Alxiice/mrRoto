@@ -17,7 +17,7 @@ dependencies = [
 ]
 
 [dependency-groups]
-dev = ["pyright", "pytest"]
+dev = ["pyright", "pytest", "ruff"]
 docs = ["zensical~=0.1.8"]
 
 [tool.uv]
@@ -28,6 +28,12 @@ exclude-dependencies = ["OpenImageIO"]
 
 [tool.meshroom]
 requirements = "AliceVision with its Python bindings (pyalicevision)."
+
+[tool.ruff]
+line-length = 99
+
+[tool.ruff.lint]
+select = ["E", "F", "W"]  # The style of PEP 8, without its names, and the probable mistakes.
 
 [tool.pyright]
 include = ["meshroom", "rotoLib", "tests"]
