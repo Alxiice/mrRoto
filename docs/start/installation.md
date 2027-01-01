@@ -2,11 +2,80 @@
 
 ## What you need
 
-- [Meshroom](https://github.com/alicevision/Meshroom) with AliceVision.
-- [Git](https://git-scm.com/), to download mrRoto.
-- [uv](https://docs.astral.sh/uv/getting-started/installation/), to install its libraries.
+[Meshroom](https://github.com/alicevision/Meshroom/releases) 2026.1 or newer, with AliceVision.
 
 ## Steps
+
+1. **Close Meshroom,** and open a terminal in its folder. With the Windows installer, this folder is
+   `$env:LOCALAPPDATA\Programs\Meshroom`.
+
+2. **Tell Meshroom where to find mrRoto.** You only do this once:
+
+    === "Windows (PowerShell)"
+
+        ```powershell
+        .\meshroom_plugins.exe registry add https://raw.githubusercontent.com/Alxiice/mrRoto/HEAD/mrRoto.json
+        ```
+
+    === "Linux"
+
+        ```bash
+        ./meshroom_plugins registry add https://raw.githubusercontent.com/Alxiice/mrRoto/HEAD/mrRoto.json
+        ```
+
+3. **Install mrRoto,** with its libraries:
+
+    === "Windows (PowerShell)"
+
+        ```powershell
+        .\meshroom_plugins.exe install mrRoto
+        ```
+
+    === "Linux"
+
+        ```bash
+        ./meshroom_plugins install mrRoto
+        ```
+
+4. **Start Meshroom.**
+
+mrRoto is now in the `plugins/mrRoto` folder of Meshroom.
+
+## Check that it works
+
+In the **Graph Editor** of Meshroom, right-click and search for `Roto`. If the node is there, mrRoto
+is installed.
+
+If not, see [Troubleshooting](../troubleshooting.md#the-roto-node-is-not-in-meshroom).
+
+[Fix your first mask](firstMask.md){ .md-button .md-button--primary }
+
+## Update mrRoto
+
+Close Meshroom, and open a terminal in its folder. Remove mrRoto, then install it again:
+
+=== "Windows (PowerShell)"
+
+    ```powershell
+    .\meshroom_plugins.exe remove mrRoto
+    .\meshroom_plugins.exe install mrRoto
+    ```
+
+=== "Linux"
+
+    ```bash
+    ./meshroom_plugins remove mrRoto
+    ./meshroom_plugins install mrRoto
+    ```
+
+The `update` command of Meshroom 2026.1 does not find the plugins that are already installed.
+
+## Install from the sources
+
+Do this instead to change the code of mrRoto. You also need:
+
+- [Git](https://git-scm.com/), to download mrRoto.
+- [uv](https://docs.astral.sh/uv/getting-started/installation/), to install its libraries.
 
 1. **Download mrRoto.** Open a terminal in the folder where you keep your plugins, then run:
 
@@ -54,12 +123,3 @@
 
     mrRoto works with Python 3.10, 3.11 and 3.12. Use the same version as your Meshroom. It is 3.11
     for the Windows installer, as in the commands above.
-
-## Check that it works
-
-In the **Graph Editor** of Meshroom, right-click and search for `Roto`. If the node is there, mrRoto
-is installed.
-
-If not, see [Troubleshooting](../troubleshooting.md#the-roto-node-is-not-in-meshroom).
-
-[Fix your first mask](firstMask.md){ .md-button .md-button--primary }
