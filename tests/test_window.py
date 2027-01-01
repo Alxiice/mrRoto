@@ -445,6 +445,19 @@ def testMissingFilesAreNamed(editor):
     assert editor.colors() == [(22, 24, 26)] * 2
 
 
+def testProblemsOfAnUnusedMaskAreHidden(editor):
+    Path(editor.session.masksFolder, "image.1002.exr").unlink()
+    Path(editor.session.masksFolder, "image.1003.exr").write_text("not an image")
+    message, shapes = editor.find("message"), editor.backend.shapes
+    for frame, problem in ((1002, "No mask"), (1003, "Cannot read")):
+        editor.backend.showFrame(frame)
+        assert problem in message.property("text")
+        shapes.setUseIncomingMask(False)
+        assert not message.property("visible")
+        shapes.undo()
+        assert problem in message.property("text")
+
+
 def testWithoutAFolderTheMaskStartsBlack(editor):
     editor.session.masksFolder = ""
     editor.backend.showFrame(1002)

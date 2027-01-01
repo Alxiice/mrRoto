@@ -72,8 +72,9 @@ class Backend(QObject):
         session.refused.connect(lambda reason: self._setSaveStatus(f"Not saved: {reason}"))
         session.blocked.connect(self._setBlockReason)
         self._frame: int  # The current frame.
-        self._message: str  # Its problems.
-        self.showFrame(views[0].frame)  # Sets both.
+        self._imageProblem: str  # Why its image cannot be read, or an empty text.
+        self._maskProblem: str
+        self.showFrame(views[0].frame)  # Sets all three.
 
     @Slot(int)
     def showFrame(self, frame: int) -> None:
@@ -81,24 +82,23 @@ class Backend(QObject):
         view = self._views[frame]
         folder = self._session.masksFolder
         maskPath = findMask(folder, view) if folder else None
-        problems: list[str] = []
+        self._imageProblem = self._maskProblem = ""
         if folder and not maskPath:
-            problems.append("No mask for this image: it starts black.")
+            self._maskProblem = "No mask for this image: it starts black."
         image: np.ndarray | None = None
         incoming = np.zeros((view.height, view.width), np.float32)
         try:
             image = readImage(view)
         except (OSError, ValueError) as error:
-            problems.append(str(error))
+            self._imageProblem = str(error)
         try:
             if maskPath:
                 incoming = readMask(maskPath, view)
         except (OSError, ValueError) as error:
-            problems.append(str(error))
+            self._maskProblem = str(error)
         self.imageProvider.image = image
         self.imageProvider.incoming = incoming
         self._frame = frame
-        self._message = "\n".join(problems)
         self._drawMask()
         self.frameChanged.emit()
 
@@ -136,6 +136,11 @@ class Backend(QObject):
         self._maskVersion += 1
         self.maskChanged.emit()
 
+    def _describeProblems(self) -> str:
+        """Return the problems of the current frame. Those of an unused mask are left out."""
+        maskProblem = self._maskProblem if self._shapes.data.useIncomingMask else ""
+        return "\n".join(filter(None, (maskProblem, self._imageProblem)))
+
     def _onShapesChanged(self) -> None:
         self._drawMask()
         self._showIfSaved()
@@ -171,7 +176,7 @@ class Backend(QObject):
     frames = Property(list, lambda self: list(self._views), constant=True)
     imageSize = Property(QSize, lambda self: self._imageSize, constant=True)
     frame = Property(int, lambda self: self._frame, notify=frameChanged)
-    message = Property(str, lambda self: self._message, notify=frameChanged)
+    message = Property(str, _describeProblems, notify=maskChanged)
     hasImage = Property(bool, lambda self: self.imageProvider.image is not None,
                         notify=frameChanged)
     maskVersion = Property(int, lambda self: self._maskVersion, notify=maskChanged)
