@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 112 112">
+  <title>mrRoto, for 32 pixels or less</title>
+  <rect width="112" height="112" rx="25" fill="#17154a"/>
+  <g transform="translate(8 8)">
+    <!-- The shape, and the piece cut from it -->
+    <path d="M83.31 41A36 36 0 1 0 41 83.31A35 35 0 0 1 83.31 41z" fill="#7d8bff"/>
+    <path d="M45.76 83.93A32 32 0 0 1 83.93 45.76A36 36 0 0 1 45.76 83.93z" fill="#ff7a93"/>
+    <!-- The selected point and its control points, with a gap around them -->
+    <g transform="translate(50.3 50.3) rotate(-45)">
+      <path d="M-25 0H25" stroke="#17154a" stroke-width="11"/>
+      <circle cx="-25" r="9.5" fill="#17154a"/>
+      <circle cx="25" r="9.5" fill="#17154a"/>
+      <path d="M-25 0H25" stroke="#fff" stroke-width="6"/>
+      <circle cx="-25" r="7" fill="#fff"/>
+      <circle cx="25" r="7" fill="#fff"/>
+      <rect x="-10" y="-10" width="20" height="20" fill="#17154a"/>
+      <rect x="-7.5" y="-7.5" width="15" height="15" fill="#fff"/>
+    </g>
+  </g>
+</svg>
