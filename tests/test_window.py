@@ -2,6 +2,7 @@
 import json
 from dataclasses import replace
 from pathlib import Path
+from threading import Event
 from typing import Any
 
 import numpy as np
@@ -11,12 +12,14 @@ from PySide6.QtCore import (QEvent, QObject, QPoint, QPointF, QRectF, QSettings,
 from PySide6.QtGui import QColor, QGuiApplication, QMouseEvent
 from PySide6.QtTest import QTest
 
+from rotoLib.editor import frameCache
 from rotoLib.editor.backend import Backend
 from rotoLib.editor.display import imageToScreen
 from rotoLib.editor.session import Session
 from rotoLib.editor.window import openWindow
 from rotoLib.sequence import View, writeMask
 from rotoLib.shapes import RotoData, fromJson
+from test_frameCache import waitFor
 from test_rasterizer import makeBox
 
 FRAMES = (1001, 1002, 1003, 1008, 1011)
@@ -35,6 +38,10 @@ class Editor:
         self.window.requestActivate()  # Keys need the active window.
         assert QTest.qWaitForWindowActive(self.window)
         self.content = self.find("content")
+
+    def waitForImages(self):
+        """Wait until the threads have read the images that they can."""
+        waitFor(lambda: not self.backend._cache._jobs)
 
     def find(self, name):
         """Return the QML item that has this object name."""
@@ -107,7 +114,9 @@ def editor(app, tmp_path):
     QSettings.setPath(QSettings.IniFormat, QSettings.UserScope, str(tmp_path))
     warnings = []
     qInstallMessageHandler(lambda kind, context, message: warnings.append(message))
-    yield Editor(Session(path), views)
+    editor = Editor(Session(path), views)
+    yield editor
+    editor.waitForImages()  # Its threads must not work during the next test.
     qInstallMessageHandler(None)
     # Errors in QML are only warnings, with the name of the file.
     assert [warning for warning in warnings if ".qml" in warning] == []
@@ -168,11 +177,45 @@ def testPixelUnderTheCursor(editor):
     assert swatch.getRgb() == (137, 188, 255, 255)
     # The cursor does not move, but another pixel is under it.
     editor.press(Qt.Key_Right)
+    editor.waitForImages()
     assert readPixel(editor) == ["10", "20"] + ["0.133"] * 3
     editor.press(Qt.Key_2)
     assert readPixel(editor)[2:] == ["1.000"] * 3
     editor.press(Qt.Key_Plus)
     assert readPixel(editor)[:2] == ["14", "21"]
+
+
+def testSmallCopyIsShownBeforeTheFullImage(editor, monkeypatch):
+    editor.waitForImages()
+    canRead, readImage = Event(), frameCache.readImage
+    monkeypatch.setattr(frameCache, "readImage",
+                        lambda view: readImage(view) if canRead.wait(5) else None)
+    # Not the place of another test: the mouse must move.
+    QTest.mouseMove(editor.window, editor.toWindow(editor.content, 12.5, 20.5))
+    editor.press(Qt.Key_4)
+    label = editor.find("quality")
+    assert label.property("text") == "Full size"
+    editor.press(Qt.Key_Right)
+    assert label.property("text") == "Half size"
+    assert editor.colors() == [(102, 102, 102)] * 2
+    assert readPixel(editor) == ["12", "20"] + ["--"] * 3  # Only the full image has the values.
+    canRead.set()
+    editor.waitForImages()
+    assert label.property("text") == "Full size"
+    assert editor.colors() == [(102, 102, 102)] * 2
+    assert readPixel(editor)[2:] == ["0.133"] * 3
+    editor.press(Qt.Key_2)
+    assert not label.property("visible")
+
+
+def testImageThatDisappearsKeepsItsSmallCopy(editor):
+    editor.waitForImages()
+    editor.views[1].path.unlink()
+    editor.backend.showFrame(1002)
+    editor.waitForImages()
+    assert "image.1002.png" in editor.find("message").property("text")
+    assert editor.find("quality").property("text") == "Half size"
+    assert editor.colors()[1] == (102, 102, 102)
 
 
 def testSwatchHasTheColorOfTheImage(editor):
@@ -437,6 +480,7 @@ def testHandleOfTheCurrentFrame(editor):
 
 def testMissingFilesAreNamed(editor):
     view = editor.views[1]
+    editor.waitForImages()  # A file cannot be deleted while it is read.
     view.path.unlink()
     Path(editor.session.masksFolder, f"image.{view.frame}.exr").unlink()
     editor.backend.reloadMasks()

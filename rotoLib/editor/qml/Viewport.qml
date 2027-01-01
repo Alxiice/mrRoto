@@ -38,9 +38,9 @@ Rectangle {
     readonly property bool hovered: hover.hovered
         && cursor.x >= 0 && cursor.x < content.width
         && cursor.y >= 0 && cursor.y < content.height
-    /// Its three linear values, or an empty list.
+    /// Its three linear values, or an empty list. The small copy of an image does not have them.
     /// Reading the version of the mask updates the values when the mask changes.
-    readonly property var pixel: hovered && (matte ? backend.maskVersion > 0 : backend.hasImage)
+    readonly property var pixel: hovered && (matte ? backend.maskVersion > 0 : backend.isFullImage)
         ? backend.getPixelAt(cursor.x, cursor.y, mode) : []
 
     /// True when a click would close the shape being drawn, on its first point.
@@ -86,9 +86,10 @@ Rectangle {
         transformOrigin: Item.TopLeft
 
         Layer {
+            id: plate
             visible: root.backend.hasImage && !root.matte
             source: visible
-                ? `image://roto/plate/${root.backend.frame}/${root.gain}/${root.gamma}` : ""
+                ? `image://roto/plate/${root.backend.imageVersion}/${root.gain}/${root.gamma}` : ""
         }
 
         Layer {
@@ -154,9 +155,11 @@ Rectangle {
     }
 
     component Layer: Image {
+        anchors.fill: parent  // A small copy is enlarged to the size of the image.
         cache: false
         mipmap: true
-        smooth: content.scale < 1  // Pixels stay sharp when they are enlarged.
+        // Pixels stay sharp when they are enlarged.
+        smooth: content.scale * content.width < implicitWidth
     }
 
     ToolArea {
@@ -217,6 +220,17 @@ Rectangle {
                 }
             }
         }
+    }
+
+    Label {
+        objectName: "quality"
+        anchors.left: parent.left
+        anchors.bottom: parent.bottom
+        anchors.margins: 10
+        text: root.backend.isFullImage ? "Full size" : "Half size"
+        visible: plate.visible
+        padding: 4
+        background: MessageBackground {}
     }
 
     component MessageBackground: Rectangle {
