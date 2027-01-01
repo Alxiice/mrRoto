@@ -6,6 +6,7 @@ The messages between them are described in rotoLib/editor/session.py.
 # Qt always has an application here, and a node that can be saved is in the scene.
 # pyright: reportOptionalMemberAccess=false
 import json
+import shutil
 import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -75,7 +76,14 @@ class Editor(QProcess):
         # Windows would use another encoding, and break the accents of the errors.
         environment.insert("PYTHONIOENCODING", "utf-8")
         self.setProcessEnvironment(environment)
-        self.start("python", ["-m", "rotoLib.editor", str(self.sessionPath)])
+        self.start(self._findPython(), ["-m", "rotoLib.editor", str(self.sessionPath)])
+
+    def _findPython(self) -> str:
+        """Return the Python of the plugin, or only its name if Qt must find it or report it."""
+        if sys.platform == "win32":
+            return "python"
+        # Here, Qt would look for it in the PATH of Meshroom, not in the one of the plugin.
+        return shutil.which("python", path=self.processEnvironment().value("PATH")) or "python"
 
     def findNode(self):
         """Return the node, or None if it is no longer in the scene.

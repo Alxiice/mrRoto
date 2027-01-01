@@ -1,5 +1,6 @@
 """Tests of the Meshroom side of the editor, with a fake scene and without starting a process."""
 import json
+import sys
 from types import SimpleNamespace
 
 import pytest
@@ -29,6 +30,22 @@ def editor(app, monkeypatch):
     editor.write = editor.sent.append
     yield editor
     editor.folder.cleanup()
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="Qt finds Python itself on Windows.")
+def testEditorStartsWithThePythonOfThePlugin(editor, tmp_path):
+    python = tmp_path / "python"
+    python.touch(mode=0o755)
+    provider = SimpleNamespace(runtimeEnv={"PATH": str(tmp_path)})
+    editor.node.nodeDesc = SimpleNamespace(provider=provider)
+    editor.node.label = "Roto"
+    editor.graph.filepath = "/scene.mg"
+    programs = []
+    editor.start = lambda program, arguments: programs.append(program)
+    editor.launch()
+    python.unlink()
+    editor.launch()  # Qt reports that it is missing.
+    assert programs == [str(python), "python"]
 
 
 def testSavePutsTheShapesInTheNodeWithoutBlocking(editor):
