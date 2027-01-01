@@ -68,10 +68,10 @@ You only placed the sail on two frames. mrRoto moves it on the frames between th
 
 1. Go to the first frame.
 2. Press ++r++, then drag a rectangle over the lighthouse.
-3. Click **Subtract**, in the settings on the right.
+3. Click **Settings** on the right to open them, then click **Subtract**.
 4. Go to the last frame, and drag the rectangle back over the lighthouse.
 
-![Drawing a rectangle over the lighthouse, clicking Subtract, then moving it at the last frame](../images/lighthouse.gif)
+![Drawing a rectangle over the lighthouse, opening the settings, clicking Subtract, then moving it at the last frame](../images/lighthouse.gif)
 
 The camera moves at a constant speed, so the rectangle follows the lighthouse with only two keys.
 

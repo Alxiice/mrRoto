@@ -1,12 +1,13 @@
 # Combine shapes
 
-The list on the right shows your shapes, with the **Incoming mask** at the bottom.
+The list on the right shows your shapes, with the **Incoming mask** at the bottom. Click **Settings**
+below it to open the settings of the selected shape, and again to close them.
 
 ![The list of the shapes, and the settings of the selected one](../images/shapePanel.png){ width="320" }
 
 ## Add or subtract
 
-Select a shape, then choose its **Operation**:
+Select a shape, then choose its **Operation** in the settings:
 
 - **Add** keeps what is inside the shape.
 - **Subtract** removes what is inside the shape.
@@ -23,6 +24,15 @@ Drag a shape in the list to move it.
 Here, **Lantern** subtracts. Above **Lighthouse**, it removes the lantern. Below it, **Lighthouse**
 adds the lantern again.
 
+## Rename a shape
+
+Double-click it in the list, type the name, then press ++enter++. ++esc++ keeps the old name.
+
+## Duplicate a shape
+
+Select it, then press ++ctrl+d++. The copy has the same settings and keys. It is just above the first
+one, in the list and on the image.
+
 ## Choose the frames
 
 By default, a shape is on **All frames**. To use it on some of them only:
@@ -30,7 +40,7 @@ By default, a shape is on **All frames**. To use it on some of them only:
 1. Go to the first frame, and press ++i++.
 2. Go to the last frame, and press ++o++.
 
-You can also type the numbers in **Frames**. The list shows them next to the name of the shape.
+You can also type the numbers in **Frames**, in the settings. The list shows them next to the name of the shape.
 
 ## Turn a shape off
 
@@ -45,7 +55,3 @@ Uncheck **Incoming mask** to ignore the original masks, and only use your shapes
     1. Draw a rectangle larger than the image, and set it to **Subtract**.
     2. Set its frames with ++i++ and ++o++.
     3. Draw the right shape above it, and give it the same frames.
-
-## Make room in the list
-
-Click **Settings** to hide the settings of the shape. Click it again to show them.

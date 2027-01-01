@@ -52,7 +52,9 @@
 | Select several points | ++shift++ + click |
 | Move a control point alone | ++alt++ + drag |
 | Add a point | Double-click the outline |
+| Rename a shape | Double-click it in the list, type its name then ++enter++ |
 | Open the menu of a point | Right-click it |
+| Duplicate the shape | ++ctrl+d++ |
 | Delete the selected points, or the shape | ++del++ |
 | Start the shape at this frame | ++i++ |
 | End the shape at this frame | ++o++ |
