@@ -7,6 +7,7 @@ import QtQuick.Controls
  * List of the shapes. The first one is at the bottom, as the next ones are applied over it.
  * Drag a shape to change its order: a copy of its row follows the mouse, and the other rows make
  * room where it will go. The shapes only change when it is dropped.
+ * Double-click a shape to rename it.
  */
 
 ListView {
@@ -27,6 +28,9 @@ ListView {
         const row = Math.floor(-(contentY + copy.y + rowHeight / 2) / rowHeight)
         return Math.max(0, Math.min(row, shapeCount - 1))
     }
+
+    /// True while a box shows the name of the selected shape.
+    property bool renaming: false
 
     /// Return how far a row moves to make room for the dragged shape.
     function getShift(index) {
@@ -62,8 +66,11 @@ ListView {
         height: root.rowHeight
         shape: root.shapes.items[index]
         selected: root.shapes.selected === index
+        renaming: root.renaming && selected
         opacity: index === root.grabbed ? 0 : 1  // Its copy is shown instead.
         onToggled: checked => root.shapes.setEnabled(index, checked)
+        onRenamed: name => root.shapes.rename(name)
+        onRenamingEnded: root.renaming = false
 
         transform: Translate {
             y: root.grabbed < 0 ? 0 : root.getShift(row.index)
@@ -128,6 +135,7 @@ ListView {
             else if (row >= 0)
                 root.shapes.select(row)
         }
+        onDoubleClicked: root.renaming = true  // The first click selected the shape.
         onCanceled: cancel()
         Keys.onEscapePressed: cancel()
         // While a shape is drawn, Esc is also a shortcut. The drag goes first.

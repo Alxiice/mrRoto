@@ -1337,7 +1337,7 @@ def testInterpolationOfTheKeyAtTheFrame(editor):
     shapes.move([], QPointF(10, 0), 1011, False)
     editor.toggleSettings()
     assert not group.property("enabled")
-    assert group.x() == editor.find("nameBox").x()  # In the same column.
+    assert group.x() == editor.find("allFramesBox").x()  # In the same column.
     editor.press(Qt.Key_K)
     modes = []
     for index in range(4):
@@ -1620,10 +1620,9 @@ def testSettingsOfTheSelectedShape(editor):
     def shape():
         return editor.backend.shapes.data.shapes[0]
 
-    editor.enter("nameBox", "arm")
     editor.click(editor.find("subtractButton"), 10, 10)
     editor.click(editor.find("allFramesBox"), 12, 10)
-    assert (shape().name, shape().operation, shape().range) == ("arm", "subtract", (1001, 1011))
+    assert (shape().operation, shape().range) == ("subtract", (1001, 1011))
     editor.enter("firstFrameBox", "1003")
     editor.enter("lastFrameBox", "1008")
     assert shape().range == (1003, 1008)
@@ -1661,31 +1660,88 @@ def testKeysSetTheRangeOfTheSelectedShape(editor):
     assert shapes.data.shapes[0].range == (1003, 1008)
 
 
+def startRenaming(editor, y=16):
+    """Double-click a row of the list. Return the box that opens for its name."""
+    position = editor.toWindow(editor.find("shapeList"), 100, y)
+    QTest.mouseDClick(editor.window, Qt.LeftButton, pos=position)
+    QTest.qWait(1)  # The name is selected.
+    return editor.window.activeFocusItem()
+
+
+def isRenaming(editor):
+    return editor.find("shapeList").property("renaming")
+
+
+def testRenamingAShapeInTheList(editor):
+    _, shapes = openList(editor, 3)
+    assert startRenaming(editor, 48).property("selectedText") == "1"
+    editor.press("a")
+    editor.press(Qt.Key_Return)
+    assert (getNames(editor), shapes.selected) == ("0 a 2", 1)
+    assert not isRenaming(editor)
+    after = shapes.data
+    startRenaming(editor, 48)
+    editor.press("b")
+    editor.press(Qt.Key_Escape)
+    assert not isRenaming(editor) and shapes.data is after
+    startRenaming(editor, 48)
+    editor.press("b")
+    editor.click(editor.find("shapeList"), 100, 16)  # Another row.
+    assert not isRenaming(editor) and shapes.data is after
+    editor.press(Qt.Key_Delete)  # The keyboard is back to the shortcuts.
+    assert getNames(editor) == "0 a"
+
+
+def testClickingBelowTheListEndsTheRenaming(editor):
+    shapeList, shapes = openList(editor, 2)
+    startRenaming(editor)
+    editor.click(editor.find("emptyArea"), 100, 10)
+    assert (shapes.selected, isRenaming(editor)) == (-1, False)
+    editor.click(shapeList, 100, 48)
+    assert (shapes.selected, isRenaming(editor)) == (0, False)
+
+
+@pytest.mark.parametrize("settingsOpen", (False, True))
+def testRenamingTheLowestVisibleShape(editor, settingsOpen):
+    shapeList, shapes = openList(editor, 40)
+    if settingsOpen:
+        editor.toggleSettings()
+    low = shapeList.height() - 16
+    editor.click(shapeList, 100, low)
+    clicked = shapes.selected
+    editor.window.grabWindow()  # Nothing moves between the two clicks.
+    startRenaming(editor, low)
+    assert (shapes.selected, isRenaming(editor)) == (clicked, True)
+
+
+def testEscCancelsTheNewNameBeforeTheDrawing(editor):
+    _, shapes = openList(editor, 1)
+    editor.press(Qt.Key_B)
+    drawPoints(editor, (10, 10), (40, 10))
+    startRenaming(editor)
+    editor.press(Qt.Key_Escape)
+    assert not isRenaming(editor) and shapes.drawing
+
+
 def testKeysInTheNameBoxDoNotChangeTheShapes(editor):
-    editor.setShapes(makeBox(0, 0, 10, 10))
-    editor.backend.shapes.select(0)
-    editor.toggleSettings()
-    editor.click(editor.find("nameBox"), 10, 10)
-    QTest.qWait(1)
+    openList(editor, 1)
+    startRenaming(editor)
     for key in (Qt.Key_Delete, Qt.Key_Space, Qt.Key_F, Qt.Key_2, Qt.Key_I, Qt.Key_O):
         editor.press(key)
     editor.press(Qt.Key_Z, Qt.ControlModifier)
     assert [(shape.name, shape.range) for shape in editor.backend.shapes.data.shapes] \
-        == [("box", None)]
+        == [("0", None)]
     assert editor.colors()[1] == (101, 101, 101)  # Still in Overlay.
 
 
 def testSavingShowsTheNameThatIsSaved(editor):
-    editor.setShapes(makeBox(0, 0, 10, 10))
-    editor.backend.shapes.select(0)
-    editor.toggleSettings()
-    editor.click(editor.find("nameBox"), 10, 10)
-    QTest.qWait(1)
+    openList(editor, 1)
+    box = startRenaming(editor)
     editor.press("a")
-    assert editor.find("nameBox").property("text") == "a"
+    assert box.property("text") == "a"
     editor.press(Qt.Key_S, Qt.ControlModifier)  # Without Enter, the name is not applied.
-    assert [shape.name for shape in fromJson(editor.savedText()).shapes] == ["box"]
-    assert editor.find("nameBox").property("text") == "box"
+    assert [shape.name for shape in fromJson(editor.savedText()).shapes] == ["0"]
+    assert (getShownNames(editor), isRenaming(editor)) == ("0", False)
 
 
 def testChangesAreUnsavedUntilMeshroomHasThem(editor):

@@ -148,7 +148,8 @@ Pane {
                     TapHandler {
                         onPressedChanged: {
                             if (pressed) {
-                                root.forceActiveFocus()  // The panel does not get this click.
+                                // Not the panel: it would give the focus back to its text box.
+                                parent.forceActiveFocus()
                                 root.shapes.select(-1)
                             }
                         }
@@ -195,17 +196,6 @@ Pane {
                 opacity: enabled ? 1 : 0.4
                 x: 8
                 width: parent.width - 16
-
-                Label {
-                    text: "Name"
-                }
-
-                TextBox {
-                    objectName: "nameBox"
-                    shown: root.shape?.name ?? ""
-                    onSubmitted: typed => root.shapes.rename(typed)
-                    Layout.fillWidth: true
-                }
 
                 Label {
                     text: "Operation"
@@ -264,12 +254,12 @@ Pane {
                     leftPadding: 0
                     onToggled: root.shapes.setAllFrames(checked)
                     Layout.column: 1
-                    Layout.row: 3
+                    Layout.row: 2
                 }
 
                 Label {
                     text: "Key"
-                    Layout.row: 4
+                    Layout.row: 3
                 }
 
                 InterpolationButtons {
@@ -277,7 +267,7 @@ Pane {
                     key: root.key
                     onChosen: mode => root.shapes.setInterpolation(root.frame, mode)
                     Layout.column: 1
-                    Layout.row: 4
+                    Layout.row: 3
                 }
             }
         }
