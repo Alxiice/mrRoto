@@ -22,6 +22,7 @@ Rectangle {
 
     /// The selected shape while it changes, or null: its outline as an SVG path, and its points.
     readonly property var preview: toolArea.preview ?? keyPreview
+    readonly property bool editing: toolArea.editing
     /// Only the Select tool uses the points.
     readonly property bool pointsVisible: outlinesVisible && tool === "Select"
     readonly property real zoom: content.scale

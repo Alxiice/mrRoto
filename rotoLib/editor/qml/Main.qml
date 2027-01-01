@@ -146,6 +146,7 @@ ApplicationWindow {
             id: frameBar
             backend: root.backend
             curvesVisible: toolPanel.curvesVisible
+            viewEditing: view.editing
             spareHeight: root.height - root.smallestHeight
             width: parent.width
         }

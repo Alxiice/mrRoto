@@ -23,6 +23,8 @@ MouseArea {
     /// True between the first point of a bezier shape and its end. The button can be up.
     readonly property bool drawing: drawnCount > 0
     readonly property int drawnCount: shapes.drawing.points?.length ?? 0
+    /// True while the left button is used on the shapes, or a bezier shape is drawn.
+    readonly property bool editing: action !== "" || drawing
 
     /// What the left button does while it is down: "draw" a box, "curve" a new point, "click", then
     /// "move" if the mouse goes further, or nothing.

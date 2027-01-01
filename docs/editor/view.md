@@ -38,6 +38,8 @@ Press ++space++. The playback shows 24 images per second. If the computer is too
 images, so the speed is always right. The outlines are hidden meanwhile. If some frame numbers are
 missing, the playback goes straight to the next image.
 
+The playback stops when you edit a shape.
+
 It uses the small copies of the images, with masks of the same size. A line under the timeline says
 what is ready:
 

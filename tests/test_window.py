@@ -369,16 +369,56 @@ def testPlaybackShowsTheSmallCopies(editor):
     assert provider.image.shape == (24, 32, 3) and provider.mask.shape == (24, 32)
     editor.press(Qt.Key_4)
     assert label.property("text") == "Half size"
-    # A change of the shapes shows at once.
-    editor.press(Qt.Key_2)
-    editor.setShapes()
-    assert editor.colors() == [(255,) * 3, (0,) * 3]
     editor.press(Qt.Key_Space)
     editor.waitForImages()
     assert provider.image.shape == (48, 64, 3) and provider.mask.shape == (48, 64)
+    editor.press(Qt.Key_2)
     assert readPixel(editor)[2:] == ["1.000"] * 3
     editor.press(Qt.Key_4)
     assert label.property("text") == "Full size"
+
+
+def testEditingStopsThePlayback(editor):
+    _, shapes = openKeys(editor)
+    editor.waitForImages()
+    provider = editor.backend.imageProvider
+
+    def isPlaying():
+        return editor.backend._cache._isPlaying
+
+    def play():
+        editor.backend.showFrame(1001)
+        editor.press(Qt.Key_Space)
+        assert isPlaying()
+
+    def checkEditing():
+        """Check that the playback has stopped, and that it cannot start."""
+        editor.press(Qt.Key_Space)
+        assert not isPlaying() and provider.mask.shape == (48, 64)
+
+    play()
+    editor.drag((15, 15), (15, 20))
+    checkEditing()
+    editor.release(15, 20)
+    play()
+    last = pressTimeline(editor, 1006, 1005)
+    checkEditing()
+    QTest.mouseRelease(editor.window, Qt.LeftButton, pos=last)
+    play()
+    shapes.undo()
+    assert not isPlaying()
+    graph = openCurves(editor)
+    play()
+    _, last = pressGraph(editor, graph, (1011, 35), (1010, 36))
+    checkEditing()
+    QTest.mouseRelease(editor.window, Qt.LeftButton, pos=last)
+    play()
+    editor.press(Qt.Key_B)
+    assert isPlaying()  # Choosing a tool changes nothing.
+    drawPoints(editor, (5, 5))
+    checkEditing()  # Also between two clicks.
+    editor.press(Qt.Key_Escape)
+    play()
 
 
 def testUnreadableImageDoesNotStopThePlayback(editor):

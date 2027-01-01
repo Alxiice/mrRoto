@@ -14,6 +14,7 @@ Bar {
     required property var backend
 
     required property bool curvesVisible  // Instead of the timeline.
+    required property bool viewEditing  // True while the mouse edits the shapes in the view.
     /// Height that the window has above its smallest height with the timeline.
     required property int spareHeight
 
@@ -21,6 +22,10 @@ Bar {
 
     property bool playing: false
     onPlayingChanged: backend.setPlaying(playing)
+    /// True while the mouse edits the shapes, or their keys. The editor cannot play meanwhile.
+    readonly property bool editing: viewEditing
+        || ((curvesLoader.item as CurvePanel)?.grabbing ?? timeline.grabbing)
+    onEditingChanged: if (editing) playing = false
     property var visibleCurves: [true, true]
     property int curvesHeight: 220  // The one that the user chose.
     readonly property int smallestCurvesHeight: 150
@@ -56,6 +61,15 @@ Bar {
                                              && backend.frames.includes(key))
         if (keys.length > 0)
             choose(direction > 0 ? keys[0] : keys[keys.length - 1])
+    }
+
+    Connections {
+        target: root.backend.shapes
+
+        /// The buttons and the shortcuts that change the shapes also stop the playback.
+        function onDataChanged() {
+            root.playing = false
+        }
     }
 
     // The timeline and the curves share it, so both show the same frames.
@@ -141,6 +155,7 @@ Bar {
                         icon.source: root.playing ? "icons/pause.svg" : "icons/play.svg"
                         description: root.playing ? "Stop" : "Play"
                         shortcut: "Space"
+                        enabled: !root.editing
                         onClicked: root.playing = !root.playing
                     }
 
