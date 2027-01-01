@@ -6,10 +6,12 @@ from PySide6.QtGui import QColor, QImage, QPainter, QPainterPath
 from rotoLib.shapes import RotoData
 
 
-def drawMask(data: RotoData, frame: int, incoming: np.ndarray) -> np.ndarray:
+def drawMask(data: RotoData, frame: int, incoming: np.ndarray,
+             scale: tuple[float, float] = (1, 1)) -> np.ndarray:
     """Return the mask of a frame, with only 0 and 1: the incoming mask, changed by the shapes.
 
     AliceVision keeps every pixel above 0, so a soft edge would make the mask larger.
+    The scale is the width and the height of the incoming mask, divided by those of the image.
     """
     if not data.useIncomingMask:
         incoming = np.zeros_like(incoming)
@@ -23,6 +25,7 @@ def drawMask(data: RotoData, frame: int, incoming: np.ndarray) -> np.ndarray:
     pixels[:] = np.clip(incoming, 0, 1) * 255 + 0.5
     painter = QPainter(image)
     painter.setRenderHint(QPainter.Antialiasing)
+    painter.scale(*scale)
     for shape in shapes:
         # White over the mask adds the shape, and black removes it.
         color = Qt.white if shape.operation == "add" else Qt.black
