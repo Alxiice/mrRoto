@@ -1,12 +1,13 @@
 """Tests of the images and masks of a sequence."""
 import json
+import sys
 from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
 import pytest
 
-from rotoLib.sequence import (NO_FRAME, View, checkSequence, findMask, loadViews, openImage,
+from rotoLib.sequence import (NO_FRAME, View, checkSequence, findMasks, loadViews, openImage,
                               readMask, writeMask)
 
 EXAMPLE = Path(__file__).parents[1] / "examples" / "sailboat"
@@ -59,13 +60,21 @@ def testSequenceNeedsOneImagePerFrameAndOneSize():
 
 
 def testMaskIsFoundByViewIdThenByImageName(tmp_path):
-    assert findMask(tmp_path, VIEW) is None
-    byName = tmp_path / "a.0009.png"
-    byName.touch()
-    assert findMask(tmp_path, VIEW) == byName
-    byViewId = tmp_path / "501.exr"
-    byViewId.touch()
-    assert findMask(tmp_path, VIEW) == byViewId
+    (tmp_path / "501.exr").mkdir()  # A folder is not a mask.
+    views = [VIEW, replace(VIEW, viewId=502, frame=10, path=Path("/shot/a.0010.png"))]
+    assert findMasks(tmp_path, views) == {}
+    # Each of these files goes before the previous ones.
+    for name in ("a.0009.jpg", "a.0009.png", "501.jpg", "501.png"):
+        (tmp_path / name).touch()
+        assert findMasks(tmp_path, views) == {9: tmp_path / name}
+    (tmp_path / "a.0010.exr").touch()
+    assert findMasks(tmp_path, views) == {9: tmp_path / "501.png", 10: tmp_path / "a.0010.exr"}
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="The case matters on the other systems")
+def testCaseOfTheNamesDoesNotMatterOnWindows(tmp_path):
+    (tmp_path / "A.0009.PNG").touch()
+    assert findMasks(tmp_path, [VIEW]) == {9: tmp_path / "A.0009.PNG"}
 
 
 def testWrittenMaskIsReadBack(tmp_path):

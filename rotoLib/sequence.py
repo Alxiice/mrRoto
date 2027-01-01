@@ -1,4 +1,5 @@
 """Images of a sequence, and their masks."""
+import os
 from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
@@ -68,14 +69,24 @@ def checkSequence(views: list[View]) -> None:
         raise ValueError(f"The images have different sizes: {names}.")
 
 
-def findMask(folder: str | Path, view: View) -> Path | None:
-    """Return the mask file of a view, or None. The names are tried in AliceVision's order."""
-    for name in (str(view.viewId), view.path.stem):
-        for extension in MASK_EXTENSIONS:
-            path = Path(folder, name + extension)
-            if path.is_file():
-                return path
-    return None
+def findMasks(folder: str | Path, views: list[View]) -> dict[int, Path]:
+    """Return the mask file of each view that has one, by frame.
+
+    The folder is listed once, as looking for each possible name is slow for a long sequence.
+    """
+    with os.scandir(folder) as entries:
+        # Windows ignores the case of the names, and so does normcase there.
+        files = {os.path.normcase(entry.name): Path(entry.path)
+                 for entry in entries if entry.is_file()}
+    masks: dict[int, Path] = {}
+    for view in views:
+        # In the order of AliceVision.
+        names = [os.path.normcase(name + extension)
+                 for name in (str(view.viewId), view.path.stem) for extension in MASK_EXTENSIONS]
+        path = next((files[name] for name in names if name in files), None)
+        if path:
+            masks[view.frame] = path
+    return masks
 
 
 def openImage(path: str | Path, view: View) -> "oiio.ImageBuf":

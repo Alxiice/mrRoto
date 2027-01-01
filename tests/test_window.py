@@ -439,6 +439,7 @@ def testMissingFilesAreNamed(editor):
     view = editor.views[1]
     view.path.unlink()
     Path(editor.session.masksFolder, f"image.{view.frame}.exr").unlink()
+    editor.backend.reloadMasks()
     editor.backend.showFrame(view.frame)
     message = editor.find("message").property("text")
     assert "No mask" in message and view.path.name in message
@@ -448,6 +449,7 @@ def testMissingFilesAreNamed(editor):
 def testProblemsOfAnUnusedMaskAreHidden(editor):
     Path(editor.session.masksFolder, "image.1002.exr").unlink()
     Path(editor.session.masksFolder, "image.1003.exr").write_text("not an image")
+    editor.backend.reloadMasks()
     message, shapes = editor.find("message"), editor.backend.shapes
     for frame, problem in ((1002, "No mask"), (1003, "Cannot read")):
         editor.backend.showFrame(frame)
@@ -458,9 +460,22 @@ def testProblemsOfAnUnusedMaskAreHidden(editor):
         assert problem in message.property("text")
 
 
+def testMasksAreOnlyLookedForOnDemand(editor):
+    for path in Path(editor.session.masksFolder).iterdir():
+        path.unlink()
+    editor.press(Qt.Key_2)
+    editor.backend.showFrame(1002)
+    message = editor.find("message")
+    assert "Cannot read" in message.property("text")
+    writeMask(Path(editor.session.masksFolder, "1002.exr"), np.ones((48, 64), np.float32))
+    editor.backend.reloadMasks()
+    assert not message.property("visible")
+    assert editor.colors() == [(255, 255, 255)] * 2
+
+
 def testWithoutAFolderTheMaskStartsBlack(editor):
     editor.session.masksFolder = ""
-    editor.backend.showFrame(1002)
+    editor.backend.reloadMasks()
     assert not editor.find("message").property("visible")
     editor.press(Qt.Key_2)
     assert editor.colors() == [(0, 0, 0)] * 2

@@ -12,7 +12,7 @@ from rotoLib.editor.display import (imageToScreen, maskToMatte, maskToTint, outl
 from rotoLib.editor.session import Session
 from rotoLib.editor.shapeEditor import ShapeEditor
 from rotoLib.rasterizer import drawMask
-from rotoLib.sequence import View, findMask, readMask
+from rotoLib.sequence import View, findMasks, readMask
 from rotoLib.shapes import RotoData
 
 
@@ -57,6 +57,7 @@ class Backend(QObject):
         self.imageProvider: ImageProvider = ImageProvider()
         self._session: Session = session
         self._views: dict[int, View] = {view.frame: view for view in views}
+        self._maskPaths: dict[int, Path] = self._findMasks()  # By frame.
         self._imageSize: QSize = QSize(views[0].width, views[0].height)
         self._maskVersion: int = 0
         self._saveStatus: str = ""
@@ -80,10 +81,9 @@ class Backend(QObject):
     def showFrame(self, frame: int) -> None:
         """Read and show the image and the mask of a frame."""
         view = self._views[frame]
-        folder = self._session.masksFolder
-        maskPath = findMask(folder, view) if folder else None
+        maskPath = self._maskPaths.get(frame)
         self._imageProblem = self._maskProblem = ""
-        if folder and not maskPath:
+        if self._session.masksFolder and not maskPath:
             self._maskProblem = "No mask for this image: it starts black."
         image: np.ndarray | None = None
         incoming = np.zeros((view.height, view.width), np.float32)
@@ -101,6 +101,12 @@ class Backend(QObject):
         self._frame = frame
         self._drawMask()
         self.frameChanged.emit()
+
+    @Slot()
+    def reloadMasks(self) -> None:
+        """Look for the incoming masks again, and show the one of the current frame."""
+        self._maskPaths = self._findMasks()
+        self.showFrame(self._frame)
 
     @Slot(int)
     def moveFrame(self, offset: int) -> None:
@@ -128,6 +134,15 @@ class Backend(QObject):
             self._session.save()
         except OSError as error:
             self._setSaveStatus(f"Not saved: {error.strerror}")
+
+    def _findMasks(self) -> dict[int, Path]:
+        """Return the incoming mask of each frame that has one."""
+        if not self._session.masksFolder:
+            return {}
+        try:
+            return findMasks(self._session.masksFolder, list(self._views.values()))
+        except OSError:  # The node that makes the folder is not computed yet.
+            return {}
 
     def _drawMask(self) -> None:
         """Correct the incoming mask of the current frame with the shapes."""
