@@ -32,26 +32,47 @@ The mouse wheel also zooms in the timeline, and the middle button moves it.
 
 A red line under the frame numbers marks the images without an incoming mask. They start black.
 
-## Full size or half size
+## Play
+
+Press ++space++. The playback shows 24 images per second. If the computer is too slow, it skips some
+images, so the speed is always right. The outlines are hidden meanwhile. If some frame numbers are
+missing, the playback goes straight to the next image.
+
+It uses the small copies of the images, with masks of the same size. A line under the timeline says
+what is ready:
+
+| Color | Meaning |
+|---|---|
+| Green | The frame is ready |
+| Orange | The mask is being drawn again, after a change of the shapes |
+| No color | The image is not read yet |
+
+??? question "How do I make the playback faster, or sharper?"
+
+    Click **Half**, in the top bar, and choose another size. The images are then read again. At quarter
+    size, more images fit in the memory. At full size, large images may be skipped.
+
+??? question "Why is a long sequence never all green?"
+
+    The copies take up to 4 GB of memory. In 4K, this is about 350 images at half size, and 1400 at
+    quarter size. The editor keeps those around the current frame.
+
+## Full image or small copy
 
 When the editor opens, it makes a small copy of each image, from the current frame outwards. You can
-work meanwhile.
+work meanwhile. The copies have the size chosen for the playback: half size, unless you change it.
 
 On a new frame, the small copy shows at once. The full image replaces it a moment later. The label at
 the bottom left of the image says which one you see.
 
 ??? info "What is different in the small copy?"
 
-    It has half of the width and of the height, and loses what is brighter than white. With a **Gain**
-    below 1, a bright sky can change a little when the full image arrives.
+    At half size, it has half of the width and of the height. At any size, even full, it loses what is
+    brighter than white. With a **Gain** below 1, a bright sky can look darker in the playback.
 
 ??? question "I rendered the images again. Why do I see the old ones?"
 
     The editor keeps them in memory. Close it, and open it again.
-
-??? question "Why is the playback slow?"
-
-    The editor reads each image at full size. Large images play slower than 24 images per second.
 
 ## See dark or bright areas
 
@@ -62,7 +83,7 @@ They only change the display. The images and the masks stay the same.
 ## Read a pixel
 
 Move the mouse over the image. The top bar shows the position of the pixel and its color. The color
-of the image only shows at full size.
+only shows when the playback is stopped and the full image is read.
 
 ![The top bar, with the modes, the zoom, the brightness and the pixel](../images/topBar.png)
 

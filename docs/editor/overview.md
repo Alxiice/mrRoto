@@ -7,7 +7,7 @@ usable.
 
 | Where | What you find there |
 |---|---|
-| **Top** | Display modes, zoom, brightness, pixel under the mouse, and **Save** |
+| **Top** | Display modes, zoom, brightness, size of the playback, pixel under the mouse, and **Save** |
 | **Left** | Tools, timeline or curves, history, and full screen |
 | **Center** | The image, its mask in red, and the outlines of the shapes |
 | **Right** | The list of the shapes, and the settings of the selected one |
