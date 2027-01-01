@@ -1,13 +1,15 @@
 """Tests of the shapes and their JSON."""
 import json
 from dataclasses import replace
+from math import inf
 
 import numpy as np
 import pytest
 
 from rotoLib.curves import BEZIER, CONSTANT, LINEAR, SMOOTH, Curve, Handle, Key
-from rotoLib.shapes import (RotoData, Shape, bsplineToBezier, findOnOutline, fromJson,
-                            makeEllipse, makeRectangle, moveControlPoint, movePoints, toJson)
+from rotoLib.shapes import (RotoData, Shape, bsplineToBezier, findChangedFrames, findOnOutline,
+                            fromJson, makeEllipse, makeRectangle, moveControlPoint, movePoints,
+                            toJson)
 
 TRIANGLE = np.array([[0.0, 0.0], [90.0, 0.0], [0.0, 60.0]])
 
@@ -307,3 +309,54 @@ def testAverageCurveIsTheAverageOfThePoints(indices):
     for frame in np.linspace(min(average.keys), max(average.keys), 9):
         points = shape.path.getValueAt(frame)[indices or slice(None)]
         assert average.getValueAt(frame) == pytest.approx(points[:, :2].mean(axis=0))
+
+
+def moveKeys(shape, **keys):
+    """Return a copy of a shape with other positions at some frames, such as k10=5."""
+    for name, x in keys.items():
+        frame = int(name[1:])
+        shape = shape.copyAndSetKey(frame, shape.path.getValueAt(frame) + x)
+    return shape
+
+
+def testFramesThatChangeAreThoseAroundTheKeys():
+    square = Shape("a", Curve({frame: Key(makeRectangle(0, 0, 10, 10) + frame, interpolation)
+                               for frame, interpolation in zip(
+                                   range(10, 80, 10),
+                                   (LINEAR, SMOOTH, BEZIER, SMOOTH, LINEAR, SMOOTH, SMOOTH))}))
+    other = Shape("b", Curve({1: Key(makeRectangle(0, 0, 10, 10))}), range=(20, 25))
+    before = RotoData(shapes=[square, other])
+    for changed, expected in (
+            (square, None), (replace(square, name="c"), None),
+            (moveKeys(square, k40=1), (20, 60)), (moveKeys(square, k10=1), (-inf, 30)),
+            (moveKeys(square, k20=1), (10, 40)), (moveKeys(square, k70=1), (50, inf)),
+            (moveKeys(square, k35=1), (20, 50)), (square.copyAndDeleteKey(40), (20, 60)),
+            (square.copyAndMoveKey(40, 45, square.path.keys[40].values), (20, 60)),
+            (square.copyAndSetInterpolation(40, CONSTANT), (20, 60)),
+            (replace(square, range=(5, 8)), (-inf, inf)),
+            (replace(square, operation="subtract"), (-inf, inf))):
+        after = RotoData(shapes=[changed, other])
+        assert findChangedFrames(before, after) == findChangedFrames(after, before) == expected
+        # The frames outside really do not change.
+        first, last = expected or (inf, -inf)
+        for frame in range(1, 90):
+            if not first <= frame <= last and changed.range is None:
+                assert (square.getOutlineAt(frame) == changed.getOutlineAt(frame)).all()
+
+
+def testFramesThatChangeWithTheList():
+    a, b, c = [Shape(name, Curve({1: Key(makeRectangle(0, 0, 10, 10) + index)}), range=frames)
+               for index, (name, frames) in enumerate((("a", (1, 9)), ("b", (20, 25)),
+                                                       ("c", None)))]
+    full = RotoData(shapes=[a, b, c])
+    for shapes, expected in (([a, c], (20, 25)), ([b, c], (1, 9)), ([a, b], (-inf, inf)),
+                             ([b, a, c], (1, 25)), ([a, b, c], None)):
+        after = RotoData(shapes=shapes)
+        assert findChangedFrames(full, after) == findChangedFrames(after, full) == expected
+    assert findChangedFrames(full, replace(full, useIncomingMask=False)) == (-inf, inf)
+    hidden = replace(b, enabled=False)
+    assert findChangedFrames(full, RotoData(shapes=[a, hidden, c])) == (20, 25)
+    renamed = replace(hidden, name="d")
+    assert findChangedFrames(RotoData(shapes=[hidden]), RotoData(shapes=[renamed])) is None
+    moved = b.copyAndSetKey(1, b.path.keys[1].values + 1)
+    assert findChangedFrames(full, RotoData(shapes=[a, moved, c])) == (20, 25)
