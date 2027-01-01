@@ -63,6 +63,7 @@ Bar {
         objectName: "timeView"
         frames: root.backend.frames
         frame: root.backend.frame
+        missingMasks: root.backend.missingMasks
     }
 
     // Dragging the top of the bar resizes the curves.

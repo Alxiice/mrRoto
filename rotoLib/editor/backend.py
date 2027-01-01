@@ -47,6 +47,7 @@ class Backend(QObject):
 
     frameChanged = Signal()
     maskChanged = Signal()
+    missingMasksChanged = Signal()
     outlinesChanged = Signal()
     saveStatusChanged = Signal()
     blockReasonChanged = Signal()
@@ -59,6 +60,7 @@ class Backend(QObject):
         self._views: dict[int, View] = {view.frame: view for view in views}
         self._maskPaths: dict[int, Path] = self._findMasks()  # By frame.
         self._imageSize: QSize = QSize(views[0].width, views[0].height)
+        self._missingFrames: list[int] = []  # Those without an incoming mask, if it is used.
         self._maskVersion: int = 0
         self._saveStatus: str = ""
         self._blockReason: str = ""
@@ -76,6 +78,7 @@ class Backend(QObject):
         self._imageProblem: str  # Why its image cannot be read, or an empty text.
         self._maskProblem: str
         self.showFrame(views[0].frame)  # Sets all three.
+        self._updateMissingFrames()
 
     @Slot(int)
     def showFrame(self, frame: int) -> None:
@@ -106,6 +109,7 @@ class Backend(QObject):
     def reloadMasks(self) -> None:
         """Look for the incoming masks again, and show the one of the current frame."""
         self._maskPaths = self._findMasks()
+        self._updateMissingFrames()
         self.showFrame(self._frame)
 
     @Slot(int)
@@ -144,6 +148,24 @@ class Backend(QObject):
         except OSError:  # The node that makes the folder is not computed yet.
             return {}
 
+    def _updateMissingFrames(self) -> None:
+        """Find the images without an incoming mask. There are none if the node uses no masks."""
+        isUsed = self._session.masksFolder and self._shapes.data.useIncomingMask
+        missing = [frame for frame in self._views if isUsed and frame not in self._maskPaths]
+        if missing != self._missingFrames:
+            self._missingFrames = missing
+            self.missingMasksChanged.emit()
+
+    def _describeMissingMasks(self) -> list[list[int]]:
+        """Return the first and the last frame of each group of images without a mask."""
+        groups: list[list[int]] = []
+        for frame in self._missingFrames:
+            if groups and frame == groups[-1][1] + 1:
+                groups[-1][1] = frame
+            else:
+                groups.append([frame, frame])
+        return groups
+
     def _drawMask(self) -> None:
         """Correct the incoming mask of the current frame with the shapes."""
         self.imageProvider.mask = drawMask(self._shapes.data, self._frame,
@@ -157,6 +179,7 @@ class Backend(QObject):
         return "\n".join(filter(None, (maskProblem, self._imageProblem)))
 
     def _onShapesChanged(self) -> None:
+        self._updateMissingFrames()
         self._drawMask()
         self._showIfSaved()
 
@@ -195,6 +218,7 @@ class Backend(QObject):
     hasImage = Property(bool, lambda self: self.imageProvider.image is not None,
                         notify=frameChanged)
     maskVersion = Property(int, lambda self: self._maskVersion, notify=maskChanged)
+    missingMasks = Property(list, _describeMissingMasks, notify=missingMasksChanged)
     outlines = Property(list, _describeOutlines, notify=outlinesChanged)
     points = Property(list, lambda self: self._shapes.getPointsAt(self._frame),
                       notify=outlinesChanged)

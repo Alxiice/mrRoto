@@ -4,7 +4,8 @@ import QtQuick
 import QtQuick.Controls
 
 /**
- * Numbers of the visible frames, at the top of what belongs to these frames.
+ * Numbers of the visible frames, at the top of what belongs to these frames. A line marks the images
+ * without an incoming mask.
  * Click, or drag the handle of the current frame, to choose a frame. The wheel zooms, and the
  * middle button moves.
  */
@@ -63,6 +64,25 @@ Item {
                 height: 5
                 color: parent.color
             }
+        }
+    }
+
+    Repeater {
+        model: root.view.missingMasks
+
+        Rectangle {
+            required property var modelData
+            // The visible part of the group.
+            readonly property real first: Math.max(modelData[0], root.view.start)
+            readonly property real last: Math.min(modelData[1], root.view.end)
+
+            objectName: "missingMasks"
+            x: root.toX(first) - root.markReach
+            y: root.rulerHeight - height
+            width: (last - first) * root.frameWidth + 2 * root.markReach
+            height: 3
+            color: Colors.missingMask
+            visible: first <= last
         }
     }
 

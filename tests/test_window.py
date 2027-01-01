@@ -1001,6 +1001,48 @@ def testRangeIsCutAtTheEdgesOfTheVisibleFrames(editor):
     assert isBand(3) and not isBand(bar.width() - 3)  # It ends between the two.
 
 
+def removeMasks(editor, *frames):
+    """Delete the incoming masks of these frames, then look for the masks again."""
+    for frame in frames:
+        Path(editor.session.masksFolder, f"image.{frame}.exr").unlink()
+    editor.backend.reloadMasks()
+
+
+def getMarks(editor, name="timeline"):
+    """Return the first and the last frame of each visible mark of the missing masks."""
+    ruler = editor.find(name)
+    reach = ruler.property("markReach")
+    return [(ruler.toFrame(item.x() + reach), ruler.toFrame(item.x() + item.width() - reach))
+            for item in ruler.childItems()
+            if item.objectName() == "missingMasks" and item.isVisible()]
+
+
+def testMissingMasksAreMarked(editor):
+    assert getMarks(editor) == []
+    removeMasks(editor, 1001, 1002, 1008)
+    marks = [pytest.approx((1001, 1002)), pytest.approx((1008, 1008))]
+    assert getMarks(editor) == marks
+    openCurves(editor)
+    assert getMarks(editor, "curveGraph") == marks
+    editor.press(Qt.Key_C)
+    editor.find("timeView").zoomAround(99, 1001)
+    editor.find("timeView").moveTo(1001.5)
+    assert getMarks(editor) == [pytest.approx((1001.5, 1002))]  # Cut like the range.
+
+
+def testMarksFollowTheIncomingMask(editor):
+    removeMasks(editor, 1003)
+    shapes, marks = editor.backend.shapes, [pytest.approx((1003, 1003))]
+    for change in (lambda: shapes.setUseIncomingMask(False), shapes.redo):
+        change()
+        assert getMarks(editor) == []
+        shapes.undo()
+        assert getMarks(editor) == marks
+    editor.session.masksFolder = ""
+    editor.backend.reloadMasks()
+    assert getMarks(editor) == []
+
+
 def openKeys(editor):
     """Show a box in the timeline. It moves by 20 pixels to the right from 1002 to 1006."""
     shapes = editor.backend.shapes
