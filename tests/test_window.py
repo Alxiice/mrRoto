@@ -31,6 +31,7 @@ class Editor:
         self.backend = Backend(session, views)
         self.engine = openWindow(self.backend)
         self.window: Any = self.engine.rootObjects()[0]
+        self.window.setWidth(1600)  # Its first width depends on the fonts of the system.
         self.window.requestActivate()  # Keys need the active window.
         assert QTest.qWaitForWindowActive(self.window)
         self.content = self.find("content")
@@ -131,8 +132,9 @@ def testGainAndGammaChangeTheImage(editor, name, gray):
     slider = editor.find(f"{name}Slider")
     assert slider.property("value") == pytest.approx(2 ** 0.25)
     editor.click(slider, slider.width() / 2, slider.height() / 2)
-    assert editor.colors()[0] == (101, 101, 101)
-    assert editor.find(f"{name}Box").property("text") == "1.00"
+    # The center can be between two pixels, so the value is 1 or the next step of the slider.
+    assert editor.colors()[0][0] == pytest.approx(101, abs=10)
+    assert float(editor.find(f"{name}Box").property("text")) == pytest.approx(1, abs=0.1)
 
 
 @pytest.mark.parametrize("name, typed, value", [
@@ -478,7 +480,8 @@ def testBlockedEditorIgnoresTheUser(editor, capsys):
     editor.press(Qt.Key_Right)
     editor.press(Qt.Key_S, Qt.ControlModifier)
     editor.press(Qt.Key_Escape)
-    QTest.mouseClick(editor.window, Qt.LeftButton, pos=editor.toWindow(editor.find("bar"), 300, 10))
+    position = editor.toWindow(editor.find("bar"), 300, 10)
+    QTest.mouseClick(editor.window, Qt.LeftButton, pos=position)
     assert dialog.property("visible")
     assert editor.backend.frame == 1001
     assert capsys.readouterr().out == ""
@@ -887,8 +890,9 @@ def testKeysOnTheTimeline(editor):
     def diamonds():
         """Return the frames that have a diamond."""
         screen = editor.window.grabWindow()
-        colors = {frame: screen.pixelColor(editor.toWindow(bar, (frame - 1001) * bar.width() / 10
-                                                           + 3, 10)) for frame in range(1001, 1012)}
+        step = bar.width() / 10
+        colors = {frame: screen.pixelColor(editor.toWindow(bar, (frame - 1001) * step + 3, 10))
+                  for frame in range(1001, 1012)}
         return [frame for frame, color in colors.items() if color.blue() - color.red() > 80]
 
     editor.setShapes(makeBox(40, 10, 50, 40))
@@ -1118,6 +1122,7 @@ def testDraggingAShapeInTheList(editor):
     QTest.mouseRelease(editor.window, Qt.LeftButton, pos=last)
     assert (getNames(editor), shapes.selected) == ("3 1 2 0", 3)
     after = shapes.data
+    editor.window.grabWindow()  # Places the items, otherwise another one may get the click.
     last = pressList(editor, 48, 52)  # A click that shakes a little.
     QTest.mouseRelease(editor.window, Qt.LeftButton, pos=last)
     assert shapes.selected == 2

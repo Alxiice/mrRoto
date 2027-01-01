@@ -1,0 +1,89 @@
+# Check the code and run the tests in each pull request, and on main.
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  MESHROOM_VERSION: 2026.1.0
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+      - run: uv venv --python 3.11 venv
+      - run: uv pip install --python venv -r pyproject.toml --group dev
+      - run: uv run --no-project --python venv ruff check
+      - run: uv run --no-project --python venv python -m pyright
+      # With relative paths, qmllint does not find the singletons of the qmldir file.
+      - run: uv run --no-project --python venv pyside6-qmllint -W 0 "$PWD"/rotoLib/editor/qml/*.qml
+
+  tests:
+    runs-on: ubuntu-latest  # The tests run on Windows during the development.
+    outputs:
+      badges: ${{ steps.badges.outputs.badges }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+      - run: uv venv --python 3.11 venv
+      - run: uv pip install --python venv -r pyproject.toml --group dev
+
+      - run: sudo apt-get update && sudo apt-get install -y libegl1 libgl1  # Needed by Qt.
+      - uses: actions/cache@v6
+        id: meshroom
+        with:
+          path: Meshroom-${{ env.MESHROOM_VERSION }}
+          key: Meshroom-${{ env.MESHROOM_VERSION }}-linux
+      - name: Download Meshroom
+        if: steps.meshroom.outputs.cache-hit != 'true'
+        run: |
+          url=https://github.com/alicevision/Meshroom/releases/download/v$MESHROOM_VERSION
+          curl -fsSL "$url/Meshroom-$MESHROOM_VERSION-linux-full.tar.gz" | tar -xz
+
+      - run: uv run --no-project --python venv python -m coverage run -m pytest tests
+        env:
+          MESHROOM_INSTALL_DIR: ${{ github.workspace }}/Meshroom-${{ env.MESHROOM_VERSION }}
+          # Linux only reads this variable when Python starts, so conftest.py cannot set it.
+          LD_LIBRARY_PATH: ${{ github.workspace }}/Meshroom-${{ env.MESHROOM_VERSION }}/aliceVision/lib64
+      - run: uv run --no-project --python venv python -m coverage report
+
+      - name: Collect the values of the badges
+        id: badges
+        run: |
+          python="uv run --no-project --python venv python"
+          coverage=$($python -m coverage report --format=total)
+          qt=$($python -c "import PySide6; print(PySide6.__version__)")
+          printf 'badges={"coverage": "%s%%", "meshroom": "%s", "qt": "%s"}\n' \
+            "$coverage" "$MESHROOM_VERSION" "$qt" >> "$GITHUB_OUTPUT"
+
+  # The badges of the README read these values in the "badges" branch, which only has this file.
+  badges:
+    needs: tests
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - env:
+          BADGES: ${{ needs.tests.outputs.badges }}
+        run: |
+          git switch --orphan badges
+          echo "$BADGES" > badges.json
+          git add badges.json
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Update the values of the badges"
+          git push --force origin badges

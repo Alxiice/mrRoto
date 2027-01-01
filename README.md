@@ -1,5 +1,11 @@
 # ![mrRoto](assets/bannerAnimated.svg)
 
+[![Documentation](https://img.shields.io/github/actions/workflow/status/Alxiice/mrRoto/documentation.yml?branch=main&label=documentation)](https://alxiice.github.io/mrRoto/)
+[![Tests](https://img.shields.io/github/actions/workflow/status/Alxiice/mrRoto/tests.yml?branch=main&label=tests)](https://github.com/Alxiice/mrRoto/actions/workflows/tests.yml)
+[![Coverage](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2FAlxiice%2FmrRoto%2Fbadges%2Fbadges.json&query=%24.coverage&label=coverage&color=7d8bff)](https://github.com/Alxiice/mrRoto/actions/workflows/tests.yml)
+[![Meshroom](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2FAlxiice%2FmrRoto%2Fbadges%2Fbadges.json&query=%24.meshroom&label=Meshroom&color=7d8bff)](https://github.com/alicevision/Meshroom/releases)
+[![Qt](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2FAlxiice%2FmrRoto%2Fbadges%2Fbadges.json&query=%24.qt&label=Qt&color=7d8bff)](https://doc.qt.io/qtforpython-6/)
+
 Draw, animate and correct masks by hand, inside [Meshroom](https://github.com/alicevision/Meshroom).
 
 Automatic masks are rarely perfect: an arm is missing for a few frames, or a lamp post is kept by

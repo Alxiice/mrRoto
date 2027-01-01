@@ -13,7 +13,8 @@ os.environ.setdefault("QT_QUICK_BACKEND", "software")
 if "MESHROOM_INSTALL_DIR" in os.environ:
     meshroomFolder = Path(os.environ["MESHROOM_INSTALL_DIR"])
     os.environ["ALICEVISION_ROOT"] = str(meshroomFolder / "aliceVision")
-    sys.path.insert(0, str(meshroomFolder / "aliceVision" / "lib" / "python"))
+    libFolder = "lib" if sys.platform == "win32" else "lib64"
+    sys.path.insert(0, str(meshroomFolder / "aliceVision" / libFolder / "python"))
     # Last, because it also has incomplete copies of standard modules.
     sys.path.append(str(meshroomFolder / "lib"))
     import pyalicevision  # noqa: F401  OpenImageIO only finds its DLLs after this import.
