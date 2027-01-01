@@ -6,9 +6,8 @@ readme = "README.md"
 requires-python = ">=3.10,<3.13"  # NumPy 1.x has no build for Python 3.13.
 license = "MPL-2.0"
 authors = [{ name = "Alice Sonolet" }]
+# Meshroom also provides Qt and NumPy: see rotoLib/__init__.py.
 dependencies = [
-    "PySide6-Essentials",
-    "numpy<2",  # pyalicevision is built against NumPy 1.x.
     "OpenImageIO",
     # Meshroom runs in this environment to compute the nodes, and needs these.
     "psutil",
@@ -17,7 +16,15 @@ dependencies = [
 ]
 
 [dependency-groups]
-dev = ["coverage", "pyright", "pytest", "ruff"]
+dev = [
+    "coverage",
+    "pyright",
+    "pytest",
+    "ruff",
+    # The installed Meshroom also provides these two, but without QtTest and qmllint.
+    "PySide6-Essentials==6.12.0",  # The version of Meshroom 2026.1.
+    "numpy<2",  # pyalicevision is built against NumPy 1.x.
+]
 docs = ["zensical~=0.1.8"]
 
 [tool.uv]
