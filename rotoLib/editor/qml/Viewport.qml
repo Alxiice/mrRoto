@@ -47,13 +47,14 @@ Rectangle {
         && (backend.shapes.drawing.canClose ?? false)
         && backend.shapes.isOnFirstPoint(position, toolArea.radius)
 
-    /// Point or control point that the left button has grabbed, or would grab here.
-    readonly property var highlightedPoint: {
+    /// What the left button has grabbed, or would grab here. See findGrabbed.
+    readonly property var highlighted: {
         if (toolArea.action !== "")
-            return toolArea.controlPoint
+            return toolArea.grabbed
         // Reading the points and the selected ones here updates the result when they change.
         const exists = backend.points.length > 0 && backend.shapes.selectedPoints
-        return hover.hovered && exists ? toolArea.findControlPoint(position) : []
+        return hover.hovered && exists ? toolArea.findGrabbed(position)
+                                       : { controlPoint: [], edge: {} }
     }
 
     signal drawn()
@@ -127,13 +128,25 @@ Rectangle {
             visible: path !== ""
         }
 
+        // The edge under the mouse. It moves without changing its form.
+        Outline {
+            objectName: "highlightedEdge"
+            x: toolArea.action === "move" ? toolArea.offset.x : 0
+            y: toolArea.action === "move" ? toolArea.offset.y : 0
+            path: root.highlighted.edge.path ?? ""
+            lineColor: "white"
+            selected: true
+            zoom: content.scale
+            visible: root.pointsVisible && path !== ""
+        }
+
         ShapePoints {
             points: root.preview?.points ?? root.backend.points
             selectedPoints: root.backend.shapes.selectedPoints
             color: Colors.shapeColor(root.backend.shapes.items[root.backend.shapes.selected]
                                      ?.operation)
             zoom: content.scale
-            highlighted: root.highlightedPoint
+            highlighted: root.highlighted.controlPoint
             visible: root.pointsVisible
         }
 

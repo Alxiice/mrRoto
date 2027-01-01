@@ -48,8 +48,8 @@
 
 | Action | Control |
 |---|---|
-| Move the shape, or a point | Drag |
-| Select several points | ++shift++ + click |
+| Move the shape, a point or an edge | Drag |
+| Select several points or edges | ++shift++ + click |
 | Move a control point alone | ++alt++ + drag |
 | Add a point | Double-click the outline |
 | Rename a shape | Double-click it in the list, type its name then ++enter++ |

@@ -286,10 +286,10 @@ def testInterpolationIsUndone(shapes):
 
 
 def testOnlyTheSelectedPointsMove(shapes):
-    shapes.selectPoint(0, False)
-    shapes.selectPoint(2, True)
-    shapes.selectPoint(3, True)
-    shapes.selectPoint(3, True)  # Removes it.
+    shapes.selectPoints([0], False)
+    shapes.selectPoints([2], True)
+    shapes.selectPoints([3], True)
+    shapes.selectPoints([3], True)  # Removes it.
     assert shapes.selectedPoints == [0, 2]
     shapes.move([0, 0], QPointF(1, 2), 15, False)
     assert [row[:2] for row in shapes.getPointsAt(15)] == [[1, 2], [9, 0], [10, 11], [0, 9]]
@@ -300,11 +300,28 @@ def testOnlyTheSelectedPointsMove(shapes):
     assert shapes.selectedPoints == []
 
 
+def testSelectingTheTwoPointsOfAnEdge(shapes):
+    def findEdge(x, y):
+        return shapes.findEdge(QPointF(x, y), 1, 15)
+
+    assert findEdge(4, 4) == {}
+    assert findEdge(9.5, 4) == {
+        "points": [1, 2], "path": "M9.000 0.000C9.000 0.000 9.000 9.000 9.000 9.000"}
+    assert findEdge(0, 4)["points"] == [3, 0]  # The last edge goes back to the first point.
+    selected = []
+    for points, extend in (([1, 2], False), ([2, 3], True), ([1, 2], True), ([3, 0], False)):
+        shapes.selectPoints(points, extend)
+        selected.append(shapes.selectedPoints)
+    assert selected == [[1, 2], [1, 2, 3], [3], [0, 3]]
+    shapes.select(-1)
+    assert findEdge(0, 4) == {}
+
+
 def testPointsBelongToTheSelectedShape(shapes):
     for change in (lambda: shapes.select(0), shapes.deleteSelected, shapes.undo,
                    lambda: shapes.addShape("Rectangle", QRectF(0, 0, 1, 1), 15)):
         shapes.select(1)
-        shapes.selectPoint(2, False)
+        shapes.selectPoints([2], False)
         change()
         assert shapes.selectedPoints == []
 
@@ -315,12 +332,12 @@ def testControlPointsUnderThePointer(shapes):
 
     shapes.addShape("Ellipse", QRectF(0, 0, 100, 100), 15)
     assert (find(50, 1), find(77, 0), find(50, 50)) == ([0, 0], [], [])
-    shapes.selectPoint(0, False)  # Its control points are now visible.
+    shapes.selectPoints([0], False)  # Its control points are now visible.
     assert (find(50, 1), find(77, 0), find(23, 0)) == ([0, 0], [0, 4], [0, 2])
     shapes.setLastFrame(14)
     assert find(50, 1) == []
     shapes.select(1)
-    shapes.selectPoint(0, False)  # A corner: its control points cannot be grabbed.
+    shapes.selectPoints([0], False)  # A corner: its control points cannot be grabbed.
     assert find(0, 0) == [0, 0]
     shapes.select(-1)
     assert find(0, 0) == []
@@ -336,15 +353,15 @@ def testMovingAControlPoint(shapes):
 
 
 def testDeletingPoints(shapes):
-    shapes.selectPoint(1, False)
+    shapes.selectPoints([1], False)
     shapes.deleteSelected()
     assert [row[:2] for row in shapes.getPointsAt(15)] == [[0, 0], [9, 9], [0, 9]]
     assert (names(shapes), shapes.selected, shapes.selectedPoints) == ("abc", 1, [])
-    shapes.selectPoint(0, False)
+    shapes.selectPoints([0], False)
     shapes.deleteSelected()  # Two points would remain.
     assert (names(shapes), shapes.selected) == ("ac", -1)
     shapes.undo()
-    shapes.selectPoint(2, False)
+    shapes.selectPoints([2], False)
     shapes.undo()
     assert (len(shapes.getPointsAt(15)), shapes.selectedPoints) == (4, [])
 
@@ -369,12 +386,12 @@ def testControlPointsOfTheSelectedPoints(shapes):
 
     shapes.addShape("Ellipse", QRectF(0, 0, 100, 100), 15)
     ellipse = shapes.getPointsAt(15)
-    shapes.selectPoint(0, False)
+    shapes.selectPoints([0], False)
     assert shapes.describePoints(15) == {"hasCorners": False, "hasSmooth": True}
     shapes.removeControlPoints()
     assert smooth() == [1, 2, 3]
     assert shapes.describePoints(15) == {"hasCorners": True, "hasSmooth": False}
-    shapes.selectPoint(1, True)
+    shapes.selectPoints([1], True)
     assert shapes.describePoints(15) == {"hasCorners": True, "hasSmooth": True}
     shapes.addControlPoints(15)
     assert smooth() == [0, 1, 2, 3]
@@ -475,8 +492,8 @@ def testMovingAKeyChangesItsFrameAndTheSelectedPoints(shapes):
     shapes.move([], QPointF(10, 0), 15, False)
     shape = shapes.data.shapes[1]
     before = shape.path.keys[15].values
-    shapes.selectPoint(0, False)
-    shapes.selectPoint(2, True)
+    shapes.selectPoints([0], False)
+    shapes.selectPoints([2], True)
     preview = shapes.previewKeyMove(15, 17, 1, 5, 16)
     assert shapes.data.shapes[1] is shape
     assert shapes.moveKey(15, 17, 1, 5) == preview["key"] == 17
@@ -550,10 +567,10 @@ def testHandlesChangeTheSelectedPointsByTheSameSlope(bezierShapes):
     shapes = bezierShapes
     shape = shapes.data.shapes[1]
     assert getSlopes(shapes) == [[4] * 4] * 2
-    shapes.selectPoint(1, False)
+    shapes.selectPoints([1], False)
     shapes.moveHandle(14, True, 0, QPointF(0, 2), True, False, 1)  # One point is now different.
     assert getSlopes(shapes) == [[4] * 4, [4, 5, 4, 4]]
-    shapes.selectPoint(2, True)
+    shapes.selectPoints([2], True)
     preview = shapes.previewHandleMove(14, True, 0, QPointF(2, -5), True, False, 1, 16)
     shapes.moveHandle(14, True, 0, QPointF(2, -5), True, False, 1)
     # The average goes from 9 at 2 frames to 4 at 4 frames, so its slope goes from 4.5 to 1.
@@ -750,7 +767,7 @@ def testGoingToAChangeForgetsTheSelectedPoints(shapes):
     rectangle = shapes.historyIndex
     shapes.deleteSelected()
     shapes.addShape("Ellipse", QRectF(0, 0, 9, 9), 10)  # At the same place in the list.
-    shapes.selectPoint(0, False)
+    shapes.selectPoints([0], False)
     shapes.goToChange(rectangle)
     assert shapes.selectedPoints == []
 
@@ -762,9 +779,9 @@ def testCurvesAreThoseOfTheSelectedPoints(shapes):
     shapes.move([], QPointF(10, 20), 15, False)
     assert keyValues() == [[4.5, 14.5], [4.5, 24.5]]
     assert shapes.getAveragePositionAt(8) == pytest.approx([9.5, 14.5])
-    shapes.selectPoint(0, False)
+    shapes.selectPoints([0], False)
     assert keyValues() == [[0, 10], [0, 20]]
-    shapes.selectPoint(1, True)
+    shapes.selectPoints([1], True)
     assert keyValues() == [[4.5, 14.5], [0, 20]]
     assert shapes.getAveragePositionAt(8) == pytest.approx([9.5, 10])
     shapes.select(-1)

@@ -60,16 +60,16 @@ class ShapeEditor(QObject):
             self._selectedPoints = []
             self.selectionChanged.emit()
 
-    @Slot(int, bool)
-    def selectPoint(self, index: int, extend: bool) -> None:
-        """Select only this point of the selected shape.
+    @Slot(list, bool)
+    def selectPoints(self, indices: list[int], extend: bool) -> None:
+        """Select only these points of the selected shape.
 
-        To extend the selection, add the point to the others, or remove it if it is already there.
+        To extend the selection, add them to the others, or remove them if they are all there.
         """
+        points = set(indices)
         if extend:
-            points = set(self._selectedPoints) ^ {index}
-        else:
-            points = {index}
+            selected = set(self._selectedPoints)
+            points = selected - points if points <= selected else selected | points
         self._selectedPoints = sorted(points)
         self.selectionChanged.emit()
 
@@ -106,10 +106,18 @@ class ShapeEditor(QObject):
         """Return True if the selected shape is under a position, even below other shapes."""
         return self._selected in self._findUnder(position, frame)
 
-    @Slot(QPointF, float, int, result=bool)
-    def isOnSelectedOutline(self, position: QPointF, radius: float, frame: int) -> bool:
-        """Return True if the outline of the selected shape passes near a position."""
-        return self._findOnSelectedOutline(position, radius, frame) is not None
+    @Slot(QPointF, float, int, result="QVariantMap")
+    def findEdge(self, position: QPointF, radius: float, frame: int) -> dict[str, Any]:
+        """Return the edge of the selected shape that passes near a position, or nothing.
+
+        It has the indices of the points at its two ends, and its SVG path.
+        """
+        found = self._findOnSelectedOutline(position, radius, frame)
+        if not found:
+            return {}
+        outline = self.data.shapes[self._selected].getOutlineAt(frame)
+        ends = [found[0], (found[0] + 1) % len(outline)]
+        return {"points": ends, "path": outlineToSvg(outline[ends], closed=False)}
 
     @Slot(list, QPointF, int, bool, result="QVariantMap")
     def previewMove(self, controlPoint: list[int], offset: QPointF, frame: int,

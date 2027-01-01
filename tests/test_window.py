@@ -935,6 +935,51 @@ def testDraggingPoints(editor):
     assert corners() == [[15, 5], [35, 5], [30, 40], [10, 40]]
 
 
+def testDraggingAnEdge(editor):
+    shapes, edge = editor.backend.shapes, editor.find("highlightedEdge")
+
+    def corners():
+        return np.round(shapes.getPointsAt(1001))[:, :2].tolist()
+
+    editor.setShapes(makeBox(20, 10, 40, 40))
+    shapes.select(0)
+    QTest.mouseMove(editor.window, editor.toWindow(editor.content, 30, 25))
+    assert not edge.isVisible()
+    QTest.mouseMove(editor.window, editor.toWindow(editor.content, 40, 25))
+    assert edge.isVisible() and edge.property("path").startswith("M40.000 10.000")
+    editor.drag((40, 25), (44, 24), (50, 20))
+    assert shapes.selectedPoints == [1, 2]
+    assert (edge.x(), edge.y()) == pytest.approx((10, -5), abs=0.1)  # It follows the mouse.
+    editor.release(50, 20)
+    assert corners() == [[20, 10], [50, 5], [50, 35], [20, 40]]
+    assert (edge.x(), edge.y()) == (0, 0) and edge.property("path").startswith("M50.0")
+    # Shift adds another edge, and a drag then moves both.
+    editor.drag((20, 25), modifier=Qt.ShiftModifier)
+    editor.release(20, 25)
+    assert shapes.selectedPoints == [0, 1, 2, 3]
+    editor.drag((50, 20), (45, 25))
+    editor.release(45, 25)
+    assert corners() == [[15, 15], [45, 10], [45, 40], [15, 45]]
+    editor.click(editor.content, 45, 25)  # A click selects a single one.
+    assert shapes.selectedPoints == [1, 2]
+    editor.press(Qt.Key_H)
+    assert not edge.isVisible()
+
+
+def testDoubleClickAddsAPointUnderAControlPoint(editor):
+    shapes = editor.backend.shapes
+    editor.setShapes(makeBox(20, 10, 40, 40))
+    shapes.select(0)
+    tangents = np.zeros((4, 4))
+    tangents[0] = (0, 0, 8, 0)  # Exactly on the top edge.
+    points = np.hstack([np.array(shapes.getPointsAt(1001))[:, :2], tangents])
+    shapes._replaceShape(0, shapes.data.shapes[0].copyAndSetKey(1001, points), "Test")
+    position = editor.toWindow(editor.content, 28, 10)
+    QTest.mouseClick(editor.window, Qt.LeftButton, pos=position)
+    QTest.mouseDClick(editor.window, Qt.LeftButton, pos=position)
+    assert len(shapes.getPointsAt(1001)) == 5
+
+
 def testPointUnderTheMouseIsHighlighted(editor):
     shapes, view = editor.backend.shapes, editor.content.parentItem()
 
@@ -943,8 +988,7 @@ def testPointUnderTheMouseIsHighlighted(editor):
 
     def getPoint():
         """Return the highlighted point or control point. See findControlPoint."""
-        point = view.property("highlightedPoint")
-        return point if isinstance(point, list) else point.toVariant()
+        return view.property("highlighted").toVariant()["controlPoint"]
 
     def getHighlighted():
         """Return the indices of the points that are drawn larger."""
@@ -976,7 +1020,7 @@ def testPointUnderTheMouseIsHighlighted(editor):
 def testDraggingAControlPoint(editor):
     shapes = editor.backend.shapes
     shapes.addShape("Ellipse", QRectF(12, 4, 40, 40), 1001)  # The top is at 32, 4.
-    shapes.selectPoint(0, False)
+    shapes.selectPoints([0], False)
     x = 32 + shapes.getPointsAt(1001)[0][4]
     editor.drag((x, 4), (32, 15))
     editor.window.grabWindow()  # Draws the points, to find the errors.
@@ -1012,7 +1056,7 @@ def testMenuOfThePoints(editor):
     editor.click(entries[0], 20, 5)
     QTest.qWait(300)
     assert any(shapes.getPointsAt(1001)[0][2:])
-    shapes.selectPoint(1, True)
+    shapes.selectPoints([1], True)
     entries = rightClick(40, 10)  # A selected point: the others stay selected.
     assert texts(entries) == ["Add control points", "Remove control points", "Delete points"]
     editor.click(entries[1], 20, 5)
@@ -1056,10 +1100,10 @@ def testClickOnTheOutlineKeepsTheSelectedShape(editor):
     shapes = editor.backend.shapes
     editor.setShapes(makeBox(20, 10, 40, 40), makeBox(5, 5, 60, 45))
     shapes.select(0)
-    shapes.selectPoint(2, False)
+    shapes.selectPoints([2], False)
     position = editor.toWindow(editor.content, 20, 25)  # On its outline, below the other shape.
     QTest.mouseClick(editor.window, Qt.LeftButton, pos=position)
-    assert (shapes.selected, shapes.selectedPoints) == (0, [])
+    assert (shapes.selected, shapes.selectedPoints) == (0, [0, 3])  # Those of the edge.
     QTest.mouseDClick(editor.window, Qt.LeftButton, pos=position)
     assert (shapes.selected, [shape.pointCount for shape in shapes.data.shapes]) == (0, [5, 4])
     editor.click(editor.content, 30, 25)  # Away from its outline, the top one is selected at once.
@@ -1077,7 +1121,7 @@ def testHiddenPointsAreNotSelected(editor):
 
     def isKeptAfter(*keys):
         """Select a point, press some keys, and return True if it is still selected."""
-        shapes.selectPoint(1, False)
+        shapes.selectPoints([1], False)
         for key in keys:
             editor.press(key)
         QTest.qWait(1)
@@ -2009,9 +2053,9 @@ def testCurvesSayWhatTheyShow(editor):
 
     assert texts() == ["box: whole shape", "15.0 px", "15.0 px"]
     editor.backend.showFrame(1011)
-    editor.backend.shapes.selectPoint(0, False)
+    editor.backend.shapes.selectPoints([0], False)
     assert texts() == ["box: 1 point", "30.0 px", "10.0 px"]
-    editor.backend.shapes.selectPoint(2, True)
+    editor.backend.shapes.selectPoints([2], True)
     assert texts() == ["box: 2 points", "35.0 px", "15.0 px"]
     editor.backend.shapes.select(-1)
     assert texts() == ["No shape", "", ""]

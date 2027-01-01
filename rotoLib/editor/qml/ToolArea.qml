@@ -27,8 +27,11 @@ MouseArea {
     /// What the left button does while it is down: "draw" a box, "curve" a new point, "click", then
     /// "move" if the mouse goes further, or nothing.
     property string action: ""
-    /// Point or control point under the mouse when the button went down. See findControlPoint.
-    property var controlPoint: []
+    /// What was under the mouse when the button went down. See findGrabbed.
+    property var grabbed: ({ controlPoint: [], edge: {} })
+    /// What a drag moves, for the functions of the shapes. An edge moves like its two points.
+    readonly property var controlPoint: grabbed.edge.points ? [grabbed.edge.points[0], 0]
+                                                            : grabbed.controlPoint
     property bool alone: false  // True to move a control point without the opposite one.
     property point start
     property point end
@@ -66,10 +69,21 @@ MouseArea {
         return pointsVisible ? shapes.findControlPoint(position, radius, frame) : []
     }
 
+    /// Return what the mouse can grab: a point or a control point, or an edge if there is none.
+    /// Without an edge, a drag moves the whole shape. See findControlPoint and findEdge.
+    function findGrabbed(position) {
+        const point = findControlPoint(position)
+        const canBeEdge = pointsVisible && point.length === 0
+        return {
+            controlPoint: point,
+            edge: canBeEdge ? shapes.findEdge(position, radius, frame) : {}
+        }
+    }
+
     /// Select what is under the mouse, which a drag can then move.
     function grab(extend) {
         action = "click"
-        controlPoint = findControlPoint(start)
+        grabbed = findGrabbed(start)
         if (controlPoint.length === 0) {
             // A Shift + click that misses the points must not lose the selected ones.
             if (extend) {
@@ -78,30 +92,21 @@ MouseArea {
             }
             // A drag can move the selected shape below the others. Only a click selects the top
             // one.
-            if (!shapes.isSelectedUnder(start, frame) && !isOnOutline())
+            if (!shapes.isSelectedUnder(start, frame))
                 shapes.selectAt(start, frame)
         } else if (controlPoint[1] === 0) {
-            // A drag moves all the selected points. Only a click selects a single one of them.
-            if (extend || !shapes.selectedPoints.includes(controlPoint[0]))
-                shapes.selectPoint(controlPoint[0], extend)
+            // A drag moves all the selected points. Only a click selects the grabbed ones alone.
+            const points = getGrabbedPoints()
+            if (extend || !points.every(index => shapes.selectedPoints.includes(index)))
+                shapes.selectPoints(points, extend)
             if (extend)
                 action = ""
         }
     }
 
-    /// Return true if the mouse is on the outline of the selected shape, or very close to it.
-    function isOnOutline() {
-        return pointsVisible && shapes.isOnSelectedOutline(start, radius, frame)
-    }
-
-    /// Select the top shape under the mouse, without its points.
-    function selectShape() {
-        // On its outline, the selected shape stays, even below another one. A double-click can
-        // then add a point to it.
-        if (isOnOutline())
-            shapes.select(shapes.selected)
-        else
-            shapes.selectAt(start, frame)
+    /// Return the point that the button grabbed, or the two points of the edge.
+    function getGrabbedPoints() {
+        return grabbed.edge.points ?? [controlPoint[0]]
     }
 
     /// Add a point to the bezier shape, which a drag can then curve, or close the shape.
@@ -126,7 +131,7 @@ MouseArea {
         if (under.length === 0)
             return
         if (!shapes.selectedPoints.includes(under[0]))
-            shapes.selectPoint(under[0], false)
+            shapes.selectPoints([under[0]], false)
         pointMenu.points = shapes.describePoints(frame)
         pointMenu.popup()
     }
@@ -162,9 +167,9 @@ MouseArea {
             return
         if (action === "click") {
             if (controlPoint.length === 0)
-                selectShape()
+                shapes.selectAt(start, frame)
             else if (controlPoint[1] === 0)
-                shapes.selectPoint(controlPoint[0], false)
+                shapes.selectPoints(getGrabbedPoints(), false)
         } else if (action === "move") {
             shapes.move(controlPoint, offset, frame, alone)
         } else if (action === "draw" && box.width >= 1 && box.height >= 1) {
@@ -175,7 +180,8 @@ MouseArea {
         action = ""
     }
     onDoubleClicked: mouse => {
-        if (mouse.button === Qt.LeftButton && pointsVisible && controlPoint.length === 0)
+        // The first click selects the edge, which may show a control point under the mouse.
+        if (mouse.button === Qt.LeftButton && pointsVisible && grabbed.controlPoint[1] !== 0)
             shapes.addPointAt(start, radius, frame)
     }
 
