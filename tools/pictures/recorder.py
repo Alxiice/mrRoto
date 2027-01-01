@@ -15,6 +15,7 @@ from PySide6.QtGui import QColor, QCursor, QFont, QImage, QPainter, QPen, QPolyg
 from PySide6.QtTest import QTest
 
 from rotoLib.editor.backend import Backend
+from rotoLib.editor.savedCopies import SavedCopies
 from rotoLib.editor.session import Session
 from rotoLib.editor.window import openWindow
 from rotoLib.sequence import View
@@ -44,7 +45,8 @@ class Recorder:
             "nodeName": "Roto_1", "nodeLabel": "Roto", "shapes": shapes, "scene": "",
             "sfmData": "", "masksFolder": str(masksFolder or "")}), "utf-8")
         self.session: Session = Session(sessionPath)
-        self.backend: Backend = Backend(self.session, views)
+        copies = SavedCopies(sessionPath.with_name("copies"))
+        self.backend: Backend = Backend(self.session, views, savedCopies=copies)
         self._engine = openWindow(self.backend)
         self.window: Any = self._engine.rootObjects()[0]
         self.window.resize(width, height)
