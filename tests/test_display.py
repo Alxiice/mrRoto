@@ -1,11 +1,12 @@
 """Tests of what the screen shows."""
+from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
 import pytest
 
-from rotoLib.editor.display import (imageToScreen, maskToMatte, maskToTint, outlineToSvg,
-                                    readImage)
+from rotoLib.editor.display import (SRGB_TO_LINEAR, imageToScreen, maskToMatte, maskToTint,
+                                    outlineToSvg, readCopy, readImage)
 from rotoLib.sequence import View
 
 
@@ -60,3 +61,36 @@ def testOutlineAsSvg():
     assert outlineToSvg(outline) == (
         "M10.000 0.000C12.000 1.000 17.000 0.500 20.000 0.500"
         "C20.000 0.500 15.000 30.000 15.000 30.000C15.000 30.000 10.000 0.000 10.000 0.000Z")
+
+
+def testCopyIsHalfAsLargeWithTheSameColors(tmp_path):
+    pixels = np.zeros((5, 7, 3), np.uint8)
+    pixels[:4, :6] = np.arange(6)[:, None] // 2 * 100 + 7  # Each pair of columns has its gray.
+    copy = readCopy(writeImage(tmp_path / "image.png", pixels, "uint8"))
+    assert (copy.shape, copy.dtype) == ((3, 4, 3), np.uint8)
+    pixels = pixels[:4, :6]
+    copy = readCopy(writeImage(tmp_path / "even.png", np.ascontiguousarray(pixels), "uint8"))
+    assert copy[:, :, 0].tolist() == [[7, 107, 207]] * 2
+    linear = np.full((4, 6, 1), 0.25, np.float32)
+    copy = readCopy(writeImage(tmp_path / "image.exr", linear, "half"))
+    assert (copy == 137).all() and copy.shape == (2, 3, 3)
+
+
+def testCopyOfAnImageWithOverscanKeepsItsStoredPixels(tmp_path):
+    oiio = pytest.importorskip("OpenImageIO")
+    pixels = np.random.default_rng(0).uniform(0, 1, (6, 8, 1)).astype(np.float32).repeat(3, 2)
+    view = writeImage(tmp_path / "normal.exr", pixels, "float")
+    image = oiio.ImageBuf(pixels)
+    image.set_origin(-1, -1)
+    image.set_full(0, 6, 0, 4, 0, 1)
+    assert image.write(str(tmp_path / "overscan.exr"), "float")
+    overscan = replace(view, path=tmp_path / "overscan.exr")
+    assert (readImage(overscan) == readImage(view)).all()
+    assert (readCopy(overscan) == readCopy(view)).all()
+
+
+def testCopyGetsTheGainAndTheGamma():
+    copy = np.arange(256, dtype=np.uint8).repeat(3).reshape(16, 16, 3)
+    full = SRGB_TO_LINEAR[copy.astype(np.uint16) * 257]
+    for gain, gamma in ((1, 1), (0, 1), (2, 1), (1, 2.2), (0.3, 0.5)):
+        assert imageToScreen(copy, gain, gamma) == imageToScreen(full, gain, gamma)
