@@ -821,6 +821,22 @@ def testUndoRemovesTheLastPointDrawn(editor):
     assert shapes.data.shapes == []
 
 
+def testUndoReopensAClosedShape(editor):
+    shapes, toolPanel = editor.backend.shapes, editor.find("toolPanel")
+    editor.press(Qt.Key_B)
+    drawPoints(editor, (10, 10), (40, 10), (40, 40), (10, 10))
+    assert toolPanel.property("tool") == "Select"
+    editor.press(Qt.Key_Z, Qt.ControlModifier)
+    assert (len(shapes.drawing["points"]), shapes.data.shapes) == (3, [])
+    assert toolPanel.property("tool") == "Bezier"
+    editor.press(Qt.Key_Z, Qt.ControlModifier | Qt.ShiftModifier)
+    assert (shapes.drawing, len(shapes.data.shapes)) == ({}, 1)
+    assert toolPanel.property("tool") == "Select"
+    editor.press(Qt.Key_Z, Qt.ControlModifier)
+    drawPoints(editor, (10, 40), (10, 10))  # One more point, then closed.
+    assert [shape.pointCount for shape in shapes.data.shapes] == [4]
+
+
 def testUndoStopsTheDragOfAPoint(editor):
     shapes = editor.backend.shapes
     editor.press(Qt.Key_B)

@@ -128,6 +128,14 @@ ApplicationWindow {
         }
     }
 
+    Connections {
+        target: root.backend.shapes
+
+        function onToolNeeded(tool) {
+            toolPanel.tool = tool
+        }
+    }
+
     Shortcut {
         sequence: "H"
         onActivated: root.outlinesHidden = !root.outlinesHidden

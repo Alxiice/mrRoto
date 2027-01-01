@@ -26,7 +26,7 @@ The **New Shape** button opens the same list.
 While you draw:
 
 - ++enter++ closes the shape.
-- ++ctrl+z++ removes the last point.
+- ++ctrl+z++ removes the last point. Just after closing the shape, it opens it again.
 - ++esc++ cancels the shape.
 
 ## Draw a rectangle or an ellipse

@@ -410,6 +410,57 @@ def testDrawingABezierShape(shapes):
     assert shapes.data is before
 
 
+def testUndoReopensABezierShape(shapes):
+    before, points = shapes.data, [(0, 0), (50, 0), (50, 50)]
+    for x, y in points:
+        shapes.drawPoint(QPointF(x, y), 1)
+    shapes.curveDrawnPoint(QPointF(5, 6))
+    drawn = shapes.drawing
+    shapes.closeDrawing(15)
+    closed = shapes.data
+    shapes.move([], QPointF(1, 1), 15, False)
+    shapes.undo()
+    assert (shapes.data, shapes.drawing) == (closed, {})
+    shapes.undo()
+    assert (shapes.data, shapes.drawing) == (before, drawn)
+    assert shapes.canRedo
+    shapes.redo()  # Closes it again.
+    assert (shapes.data, shapes.drawing, shapes.selected) == (closed, {}, 3)
+    shapes.undo()
+    shapes.undo()
+    assert len(shapes.drawing["points"]) == 2
+    assert not shapes.canRedo  # It is no longer the shape that was closed.
+    shapes.drawPoint(QPointF(60, 60), 1)
+    shapes.closeDrawing(15)
+    assert [row[:2] for row in shapes.getPointsAt(15)] == [[0, 0], [50, 0], [60, 60]]
+    assert (names(shapes), shapes.canRedo) == ("abcBezier 1", False)
+
+
+def testUndoOnlyReopensBezierShapes(shapes):
+    shapes.addShape("Ellipse", QRectF(0, 0, 9, 9), 15)
+    shapes.rename("Bezier 1: draw")
+    for _ in range(2):
+        shapes.undo()
+        assert shapes.drawing == {}
+
+
+def testUndoReopensAShapeOfTheHistoryOnTheDisk(shapes, tmp_path):
+    def openEditor(data):
+        return ShapeEditor(data, [10, 15, 20], tmp_path / "history.txt")
+
+    first = openEditor(shapes.data)
+    for x, y in ((0, 0), (50, 0), (50, 50)):
+        first.drawPoint(QPointF(x, y), 1)
+    first.closeDrawing(15)
+    data = first.data
+    del first  # Frees the file.
+    second = openEditor(data)
+    second.undo()
+    assert second.data == shapes.data
+    assert second.closeDrawing(15)
+    assert second.data == data
+
+
 def testNoRedoWhileDrawing(shapes):
     shapes.deleteSelected()
     shapes.undo()

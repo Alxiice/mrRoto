@@ -41,7 +41,7 @@
 | Place a corner | Click |
 | Place a curve | Drag |
 | Close the shape | Click the first point, or ++enter++ |
-| Remove the last point | ++ctrl+z++ |
+| Open the shape again, then remove the last point | ++ctrl+z++ |
 | Cancel | ++esc++ |
 
 ## Edit

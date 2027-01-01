@@ -37,6 +37,7 @@ class ShapeEditor(QObject):
     selectionChanged = Signal()
     drawingChanged = Signal()
     historyChanged = Signal()  # What undo and redo can do.
+    toolNeeded = Signal(str)   # Undo and redo need this tool.
 
     def __init__(self, data: RotoData, frames: list[int], historyPath: Path | None = None) -> None:
         super().__init__()
@@ -361,14 +362,25 @@ class ShapeEditor(QObject):
 
     @Slot()
     def undo(self) -> None:
-        """Undo the last change, or the last point of the shape being drawn."""
+        """Undo the last change, or the last point of the shape being drawn.
+
+        If this change closed a bezier shape, the shape is open again, with all its points.
+        """
         if self._drawn:
             self._setDrawn(self._drawn[:-1])
-        else:
-            self._moveInHistory(self._history.undo)
+            return
+        reopened = self._getClosedDrawing(self._history.index)
+        self._moveInHistory(self._history.undo)
+        if reopened:
+            self.toolNeeded.emit("Bezier")  # First, as a change of tool cancels the drawing.
+            self._setDrawn(reopened)
 
     @Slot()
     def redo(self) -> None:
+        """Redo the last change that was undone. This closes again a shape that undo reopened."""
+        if self._drawn:
+            self._setDrawn([])
+            self.toolNeeded.emit("Select")
         self._moveInHistory(self._history.redo)
 
     @Slot(int)
@@ -383,6 +395,20 @@ class ShapeEditor(QObject):
         self._drawn = points
         self.drawingChanged.emit()
         self.historyChanged.emit()
+
+    def _getClosedDrawing(self, index: int) -> list[list[float]]:
+        """Return the points of the bezier shape closed by a change of the history, if any."""
+        state = self._history.getState(index)
+        # The history on the disk only has names. No other change can have this one.
+        if not re.fullmatch(r"Bezier \d+: draw", state.name):
+            return []
+        key, = state.data.shapes[-1].path.keys.values()
+        return key.values.tolist()
+
+    def _canRedo(self) -> bool:
+        """Return True if there is a change to redo, and no drawing that redo would lose."""
+        return self._history.canRedo and (
+            not self._drawn or self._drawn == self._getClosedDrawing(self._history.index + 1))
 
     def _addShape(self, tool: str, points: np.ndarray, frame: int) -> None:
         """Add a shape with a key at this frame, and select it."""
@@ -609,8 +635,7 @@ class ShapeEditor(QObject):
     useIncomingMask = Property(bool, lambda self: self.data.useIncomingMask, notify=dataChanged)
     canUndo = Property(bool, lambda self: bool(self._drawn) or self._history.canUndo,
                        notify=historyChanged)
-    canRedo = Property(bool, lambda self: not self._drawn and self._history.canRedo,
-                       notify=historyChanged)
+    canRedo = Property(bool, _canRedo, notify=historyChanged)
     historyNames = Property(list, lambda self: self._history.names, notify=historyChanged)
     historyIndex = Property(int, lambda self: self._history.index, notify=historyChanged)
     historyProblem = Property(str, lambda self: self._history.problem, notify=historyChanged)
