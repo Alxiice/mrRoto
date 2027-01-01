@@ -17,7 +17,7 @@ dependencies = [
 ]
 
 [dependency-groups]
-dev = ["pyright", "pytest", "ruff"]
+dev = ["coverage", "pyright", "pytest", "ruff"]
 docs = ["zensical~=0.1.8"]
 
 [tool.uv]
@@ -28,6 +28,9 @@ exclude-dependencies = ["OpenImageIO"]
 
 [tool.meshroom]
 requirements = "AliceVision with its Python bindings (pyalicevision)."
+
+[tool.coverage.run]
+source = ["meshroom/mrRoto", "rotoLib"]
 
 [tool.ruff]
 line-length = 99
