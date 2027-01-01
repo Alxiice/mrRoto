@@ -8,14 +8,14 @@
 
 Draw, animate and correct masks by hand, inside [Meshroom](https://github.com/alicevision/Meshroom).
 
-Automatic masks are rarely perfect: an arm is missing for a few frames, or a lamp post is kept by
+Automatic masks are rarely perfect: a sail is missing for a few frames, or a lighthouse is kept by
 mistake. mrRoto lets you fix these frames with animated shapes, or draw a mask from scratch. The
 result is a folder of masks that the other nodes read like any other.
 
 **Status:** in development. The editor draws bezier shapes, rectangles and ellipses, and animates
 them with keys.
 
-![Drawing the missing arm of a statue, then removing a lamp post](docs/images/home.gif)
+![Drawing the missing sail of a boat, then removing a lighthouse](docs/images/home.gif)
 
 ## Documentation
 
