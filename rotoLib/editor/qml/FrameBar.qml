@@ -20,6 +20,7 @@ Bar {
     focusPolicy: Qt.ClickFocus  // Takes the keyboard back from the text boxes.
 
     property bool playing: false
+    onPlayingChanged: backend.setPlaying(playing)
     property var visibleCurves: [true, true]
     property int curvesHeight: 220  // The one that the user chose.
     readonly property int smallestCurvesHeight: 150
@@ -39,14 +40,14 @@ Bar {
 
     /// Show a frame that the user has chosen, which stops the playback.
     function choose(frame) {
+        backend.showFrame(frame)  // First, as it is faster during the playback.
         playing = false
-        backend.showFrame(frame)
     }
 
     /// Go to another image, which stops the playback.
     function move(offset) {
+        backend.moveFrame(offset)  // First, as in choose.
         playing = false
-        backend.moveFrame(offset)
     }
 
     /// Go to the next key (1) or the previous one (-1). A key without an image is skipped.

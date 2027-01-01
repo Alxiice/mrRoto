@@ -51,6 +51,7 @@ class FrameCache(QObject):
         self._maskPaths: dict[int, Path] = maskPaths
         self._data: RotoData = data
         self._frame: int = next(iter(views))  # The current frame.
+        self._isPlaying: bool = False
         self._divider: int = 2  # The copies are at half size.
         self._images: dict[int, np.ndarray] = {}  # The last one used is at the end.
         self._copies: dict[int, Copy] = {}
@@ -63,18 +64,28 @@ class FrameCache(QObject):
         self._jobDone.connect(self._onJobDone)
 
     def goTo(self, frame: int) -> None:
-        """Change the current frame, and make sure that it has an image that can be shown.
+        """Change the current frame, and make sure that it has something to show.
 
-        Without its copy, the full image is read at once. Otherwise, a thread reads it.
+        What is missing is made at once: the copy and its mask during the playback, or the full
+        image if there is no copy. Otherwise, a thread reads the full image.
         """
         self._frame = frame
         for kind in (IMAGE, COPY):
             self._problems.pop((frame, kind), None)  # The file may be there now.
-        if frame in self._images:
+        if self._isPlaying:
+            if frame not in self._copies:
+                self._doNow(COPY)
+            if frame in self._copies and frame not in self._masks:
+                self._doNow(MASK)
+        elif frame in self._images:
             self._images[frame] = self._images.pop(frame)
         elif frame not in self._copies:
             self._doNow(IMAGE)
         self._startJobs()
+
+    def setPlaying(self, isPlaying: bool) -> None:
+        """Start or stop the playback, which only shows the copies."""
+        self._isPlaying = isPlaying
 
     def setData(self, data: RotoData) -> None:
         """Draw the masks again with other shapes, only where they change."""
@@ -86,7 +97,10 @@ class FrameCache(QObject):
             self._masks = {frame: mask for frame, mask in self._masks.items()
                            if not first <= frame <= last}
             self.copiesChanged.emit()
-            self._startJobs()
+            if self._isPlaying:
+                self.goTo(self._frame)  # The playback needs the new mask at once.
+            else:
+                self._startJobs()
 
     def reload(self, maskPaths: dict[int, Path]) -> None:
         """Forget what was read, as the files have changed, and use other incoming masks."""
@@ -105,6 +119,12 @@ class FrameCache(QObject):
             return self._images[self._frame]
         copy = self._copies.get(self._frame)
         return copy.image if copy else None
+
+    def getPlayed(self) -> tuple[Copy, np.ndarray] | None:
+        """Return the copy to show during the playback and its mask, if the image can be read."""
+        if not self._isPlaying or self._frame not in self._masks:
+            return None
+        return self._copies[self._frame], self._masks[self._frame]
 
     def getProblem(self) -> str:
         """Return why the image of the current frame cannot be read, or an empty text."""
@@ -138,7 +158,7 @@ class FrameCache(QObject):
 
     def _listMissing(self) -> Iterator[Job]:
         """Give what is not in the memory, with the most useful first."""
-        if self._frame not in self._images:
+        if not self._isPlaying and self._frame not in self._images:
             yield self._frame, IMAGE
         for frame in self._findUsefulFrames():
             if frame not in self._copies:
@@ -147,8 +167,16 @@ class FrameCache(QObject):
                 yield frame, MASK
 
     def _findUsefulFrames(self) -> list[int]:
-        """Return the frames whose copies fit in the memory, from the current one outwards."""
-        frames = sorted(self._views, key=lambda frame: abs(frame - self._frame))
+        """Return the frames whose copies fit in the memory, with the most useful first.
+
+        They go from the current frame outwards, or follow it during the playback, which loops.
+        """
+        frames = list(self._views)
+        if self._isPlaying:
+            index = frames.index(self._frame)
+            frames = frames[index:] + frames[:index]
+        else:
+            frames.sort(key=lambda frame: abs(frame - self._frame))
         view = self._views[self._frame]
         # For each pixel, 3 bytes of image, and one for each of the two masks.
         size = view.width * view.height * 5 // self._divider ** 2
@@ -217,7 +245,7 @@ def _readCopies(view: View, maskPath: Path | None, divider: int) -> Copy:
         if maskPath:
             incoming = readMaskCopy(maskPath, view, divider)
     except (OSError, ValueError):
-        pass  # The mask starts black, and the editor already says why.
+        pass  # The mask starts black, and the editor says why when the playback stops.
     return Copy(image, incoming)
 
 

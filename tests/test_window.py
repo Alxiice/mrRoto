@@ -13,12 +13,12 @@ from PySide6.QtCore import (QEvent, QObject, QPoint, QPointF, QRectF, QSettings,
 from PySide6.QtGui import QColor, QGuiApplication, QMouseEvent
 from PySide6.QtTest import QTest
 
-from rotoLib.editor import frameCache
+from rotoLib.editor import backend, frameCache
 from rotoLib.editor.backend import Backend
 from rotoLib.editor.display import imageToScreen
 from rotoLib.editor.session import Session
 from rotoLib.editor.window import openWindow
-from rotoLib.sequence import View, writeMask
+from rotoLib.sequence import View, readMask, writeMask
 from rotoLib.shapes import RotoData, fromJson
 from test_frameCache import waitFor
 from test_rasterizer import makeBox
@@ -348,6 +348,44 @@ def testPlaybackLoopsAtTheRealSpeed(editor, delay):
     assert len(shown) == count
 
 
+def testPlaybackShowsTheSmallCopies(editor):
+    editor.setShapes(makeBox(32, 0, 64, 48))
+    editor.waitForImages()
+    QTest.mouseMove(editor.window, editor.toWindow(editor.content, 14.5, 20.5))
+    provider, label = editor.backend.imageProvider, editor.find("quality")
+    editor.press(Qt.Key_Space)
+    for key, colors in ((Qt.Key_2, [(255,) * 3] * 2), (Qt.Key_3, [(255,) * 3, (0,) * 3])):
+        editor.press(key)
+        assert editor.colors() == colors
+        assert readPixel(editor) == ["14", "20"] + ["--"] * 3
+    assert provider.image.shape == (24, 32, 3) and provider.mask.shape == (24, 32)
+    editor.press(Qt.Key_4)
+    assert label.property("text") == "Half size"
+    # A change of the shapes shows at once.
+    editor.press(Qt.Key_2)
+    editor.setShapes()
+    assert editor.colors() == [(255,) * 3, (0,) * 3]
+    editor.press(Qt.Key_Space)
+    editor.waitForImages()
+    assert provider.image.shape == (48, 64, 3) and provider.mask.shape == (48, 64)
+    assert readPixel(editor)[2:] == ["1.000"] * 3
+    editor.press(Qt.Key_4)
+    assert label.property("text") == "Full size"
+
+
+def testUnreadableImageDoesNotStopThePlayback(editor):
+    editor.waitForImages()
+    editor.views[1].path.write_text("not an image")
+    editor.backend.reloadMasks()
+    editor.backend.setPlaying(True)
+    editor.backend.showFrame(1002)
+    assert "image.1002.png" in editor.find("message").property("text")
+    editor.press(Qt.Key_2)
+    assert editor.colors() == [(255,) * 3, (0,) * 3]
+    editor.backend.showFrame(1003)
+    assert not editor.find("message").property("visible")
+
+
 def testChoosingAFrameStopsThePlayback(editor):
     editor.press(Qt.Key_Space)
     editor.press(Qt.Key_Right)
@@ -357,6 +395,20 @@ def testChoosingAFrameStopsThePlayback(editor):
     QTest.mouseClick(editor.window, Qt.LeftButton, pos=editor.toWindow(editor.find("bar"), 1, 10))
     QTest.qWait(150)
     assert editor.backend.frame == 1001
+
+
+def testLeavingThePlaybackOnlyReadsTheChosenFrame(editor, monkeypatch):
+    """Reading the full mask of the frame that is left would take time for nothing."""
+    paths = []
+    monkeypatch.setattr(backend, "readMask",
+                        lambda path, view: paths.append(path.stem) or readMask(path, view))
+    for leave in (lambda: editor.press(Qt.Key_Right),
+                  lambda: editor.click(editor.find("bar"), 1, 10)):
+        editor.press(Qt.Key_Space)
+        editor.waitForImages()
+        paths.clear()
+        leave()
+        assert paths == [f"image.{editor.backend.frame}"]
 
 
 @pytest.mark.parametrize("typed, frame", [

@@ -26,7 +26,7 @@ class ImageProvider(QQuickImageProvider):
 
     def __init__(self) -> None:
         super().__init__(QQuickImageProvider.Image)
-        # At full size, or its small copy. None if it cannot be read.
+        # At full size, or its small copy. None if it cannot be read. The masks can be small too.
         self.image: np.ndarray | None = None
         # The backend sets both masks before the window opens.
         self.incoming: np.ndarray  # The incoming mask, black if there is none.
@@ -91,23 +91,13 @@ class Backend(QObject):
     def showFrame(self, frame: int) -> None:
         """Show the image and the mask of a frame.
 
-        If the image has a small copy, show it until the full image is read.
+        If the image has a small copy, show it until the full image is read. The playback only
+        shows the small copies and their masks.
         """
-        view = self._views[frame]
-        maskPath = self._maskPaths.get(frame)
-        self._maskProblem = ""
-        if self._session.masksFolder and not maskPath:
-            self._maskProblem = "No mask for this image: it starts black."
-        incoming = np.zeros((view.height, view.width), np.float32)
-        try:
-            if maskPath:
-                incoming = readMask(maskPath, view)
-        except (OSError, ValueError) as error:
-            self._maskProblem = str(error)
-        self.imageProvider.incoming = incoming
         self._frame = frame
         self._cache.goTo(frame)
         self._showImage()
+        self._readIncoming()
         self._drawMask()
         self.frameChanged.emit()
 
@@ -117,6 +107,12 @@ class Backend(QObject):
         self._maskPaths = self._findMasks()
         self._updateMissingFrames()
         self._cache.reload(self._maskPaths)
+        self.showFrame(self._frame)
+
+    @Slot(bool)
+    def setPlaying(self, isPlaying: bool) -> None:
+        """Start or stop the playback, which calls showFrame for each frame."""
+        self._cache.setPlaying(isPlaying)
         self.showFrame(self._frame)
 
     @Slot(int)
@@ -179,7 +175,8 @@ class Backend(QObject):
 
     def _showImage(self) -> None:
         """Show the best image that is ready for the current frame."""
-        self.imageProvider.image = self._cache.getImage()
+        played = self._cache.getPlayed()
+        self.imageProvider.image = played[0].image if played else self._cache.getImage()
         self._imageVersion += 1
         self.imageChanged.emit()
 
@@ -192,10 +189,28 @@ class Backend(QObject):
         image = self.imageProvider.image
         return image is not None and image.shape[1] == self._imageSize.width()
 
+    def _readIncoming(self) -> None:
+        """Read the incoming mask of the current frame, which is black if there is none."""
+        view, maskPath = self._views[self._frame], self._maskPaths.get(self._frame)
+        self._maskProblem = ""
+        if self._session.masksFolder and not maskPath:
+            self._maskProblem = "No mask for this image: it starts black."
+        played = self._cache.getPlayed()
+        if played:
+            self.imageProvider.incoming = played[0].incoming
+            return
+        self.imageProvider.incoming = np.zeros((view.height, view.width), np.float32)
+        try:
+            if maskPath:
+                self.imageProvider.incoming = readMask(maskPath, view)
+        except (OSError, ValueError) as error:
+            self._maskProblem = str(error)
+
     def _drawMask(self) -> None:
         """Correct the incoming mask of the current frame with the shapes."""
-        self.imageProvider.mask = drawMask(self._shapes.data, self._frame,
-                                           self.imageProvider.incoming)
+        played = self._cache.getPlayed()
+        self.imageProvider.mask = played[1] if played else drawMask(
+            self._shapes.data, self._frame, self.imageProvider.incoming)
         self._maskVersion += 1
         self.maskChanged.emit()
 
@@ -250,6 +265,8 @@ class Backend(QObject):
                         notify=imageChanged)
     isFullImage = Property(bool, _isFullImage, notify=imageChanged)
     imageVersion = Property(int, lambda self: self._imageVersion, notify=imageChanged)
+    isFullMask = Property(bool, lambda self: self.imageProvider.mask.dtype != np.uint8,
+                          notify=maskChanged)
     maskVersion = Property(int, lambda self: self._maskVersion, notify=maskChanged)
     missingMasks = Property(list, _describeMissingMasks, notify=missingMasksChanged)
     hasNoMasks = Property(bool, _hasNoMasks, notify=missingMasksChanged)

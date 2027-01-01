@@ -100,6 +100,27 @@ def testMemoryIsLimited(reads, tmp_path, monkeypatch):
         waitForJobs(cache)  # It does not drop copies to make them again.
         assert cache.findReadyFrames() == set(cache._copies) == kept
     assert list(cache._images) == [9, 5]
+    cache.setPlaying(True)
+    cache.goTo(9)
+    waitForJobs(cache)
+    assert cache.findReadyFrames() == {1, 9, 10}  # Those that come next, as the playback loops.
+
+
+def testPlaybackOnlyNeedsTheCopies(reads, tmp_path):
+    cache = makeCache(tmp_path)
+    cache.setPlaying(True)
+    cache.goTo(9)
+    assert reads[:2] == [(9, "copy"), (9, "mask")]  # At once.
+    copy, mask = cache.getPlayed() or pytest.fail()
+    assert mask.shape == copy.incoming.shape == copy.image.shape[:2]
+    waitForJobs(cache)
+    assert getFrames(reads, "copy") == [9, 10, 1, 2, 3, 4, 5, 6, 7, 8]
+    assert getFrames(reads, "full") == []
+    cache.setPlaying(False)
+    cache.goTo(9)
+    assert cache.getPlayed() is None
+    waitForJobs(cache)
+    assert getFrames(reads, "full") == [9]
 
 
 def testOnlyTheMasksThatChangeAreDrawnAgain(reads, tmp_path):
