@@ -9,6 +9,7 @@ import numpy as np
 from PySide6.QtCore import QObject, Signal
 
 from rotoLib.editor.display import readCopy, readImage, readMaskCopy
+from rotoLib.editor.savedCopies import SavedCopies
 from rotoLib.rasterizer import drawMask
 from rotoLib.sequence import View
 from rotoLib.shapes import RotoData, findChangedFrames
@@ -44,12 +45,14 @@ class FrameCache(QObject):
     copiesChanged = Signal()
     _jobDone = Signal(int, int, str, object)
 
-    def __init__(self, views: dict[int, View], maskPaths: dict[int, Path],
-                 data: RotoData) -> None:
+    def __init__(self, views: dict[int, View], maskPaths: dict[int, Path], data: RotoData,
+                 savedCopies: SavedCopies | None = None) -> None:
+        """Start without any image. With savedCopies, the copies are also on the disk."""
         super().__init__()
         self._views: dict[int, View] = views  # By frame, like all the others.
         self._maskPaths: dict[int, Path] = maskPaths
         self._data: RotoData = data
+        self._savedCopies: SavedCopies | None = savedCopies
         self._frame: int = next(iter(views))  # The current frame.
         self._isPlaying: bool = False
         self._divider: int = 2  # The copies are at half size.
@@ -190,18 +193,25 @@ class FrameCache(QObject):
         size = view.width * view.height * 5 // self._divider ** 2
         return frames[:max(1, COPY_MEMORY // max(1, size))]
 
-    def _prepare(self, frame: int, kind: str) -> Callable[[], Any]:
-        """Return the function that does a job. A thread can run it: it does not use the cache."""
+    def _prepare(self, frame: int, kind: str,
+                 threads: ThreadPoolExecutor | None = None) -> Callable[[], Any]:
+        """Return the function that does a job. A thread can run it: it does not use the cache.
+
+        See readOrSave for the threads.
+        """
         view = self._views[frame]
         if kind == IMAGE:
             return partial(readImage, view)
         if kind == COPY:
-            return partial(_readCopies, view, self._maskPaths.get(frame), self._divider)
+            return partial(_readCopies, view, self._maskPaths.get(frame), self._divider,
+                           self._savedCopies, threads)
         return partial(_drawCopyMask, self._data, view, self._copies[frame].incoming)
 
     def _doNow(self, kind: str) -> None:
         """Do a job of the current frame in the main thread."""
-        self._keepResult((self._frame, kind), _run(self._prepare(self._frame, kind)))
+        # Saving a copy here would take longer than a frame of the playback, so a thread does it.
+        function = self._prepare(self._frame, kind, self._threads)
+        self._keepResult((self._frame, kind), _run(function))
 
     def _runJob(self, version: int, job: Job, function: Callable[[], Any]) -> None:
         """Do a job in a thread."""
@@ -245,9 +255,13 @@ def _run(function: Callable[[], Any]) -> Any:
         return str(error)
 
 
-def _readCopies(view: View, maskPath: Path | None, divider: int) -> Copy:
-    """Return the small copies of an image and of its incoming mask."""
-    image = readCopy(view, divider)
+def _readCopies(view: View, maskPath: Path | None, divider: int,
+                savedCopies: SavedCopies | None, threads: ThreadPoolExecutor | None) -> Copy:
+    """Return the small copies of an image and of its incoming mask. See readOrSave."""
+    if savedCopies:
+        image = savedCopies.readOrSave(view, divider, threads)
+    else:
+        image = readCopy(view, divider)
     incoming = np.zeros(image.shape[:2], np.uint8)
     try:
         if maskPath:

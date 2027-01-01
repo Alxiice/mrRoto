@@ -1,14 +1,15 @@
 """Tests of the images kept in memory."""
 from pathlib import Path
-from threading import Event
+from threading import Event, current_thread, main_thread
 from time import sleep
 
 import numpy as np
 import pytest
 from PySide6.QtCore import QCoreApplication
 
-from rotoLib.editor import frameCache
+from rotoLib.editor import frameCache, savedCopies
 from rotoLib.editor.frameCache import FrameCache
+from rotoLib.editor.savedCopies import SavedCopies
 from rotoLib.rasterizer import drawMask
 from rotoLib.sequence import View, writeMask
 from rotoLib.shapes import RotoData
@@ -239,6 +240,26 @@ def testCopiesAreMadeAgainAtAnotherSize(app, tmp_path):
         third = 8 // divider
         assert copy.incoming[0].tolist() == [255] * third + [0] * third * 2
         assert mask[0].tolist() == [255] * third + [0] * third + [255] * third
+
+
+def testCopiesAreSavedForTheNextTime(reads, tmp_path, monkeypatch):
+    oiio = pytest.importorskip("OpenImageIO")
+    path = tmp_path / "image.png"
+    assert oiio.ImageBuf(np.full((16, 24, 3), 90, np.uint8)).write(str(path))
+    savers, toJpg = [], savedCopies._toJpg
+    monkeypatch.setattr(savedCopies, "_toJpg",
+                        lambda copy: savers.append(current_thread()) or toJpg(copy))
+    for _ in range(2):
+        cache = FrameCache({1: View(1, 1, path, 24, 16)}, {}, RotoData(),
+                           SavedCopies(tmp_path / "copies"))
+        cache.setPlaying(True)
+        cache.goTo(1)
+        played = cache.getPlayed()
+        assert played and played[0].image.shape == (8, 12, 3)
+        cache._threads.shutdown()  # Waits until the copy is saved.
+        # The next time, the image itself is not read.
+        monkeypatch.setattr(savedCopies, "readCopy", lambda view, divider: pytest.fail())
+    assert len(savers) == 1 and savers[0] is not main_thread()  # The playback does not wait.
 
 
 def testUnreadableImageIsReadAgainOnlyWhenItIsShown(app, tmp_path, monkeypatch):

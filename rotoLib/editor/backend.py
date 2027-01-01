@@ -9,6 +9,7 @@ from PySide6.QtQuick import QQuickImageProvider
 
 from rotoLib.editor.display import imageToScreen, maskToMatte, maskToTint, outlineToSvg
 from rotoLib.editor.frameCache import FrameCache
+from rotoLib.editor.savedCopies import SavedCopies
 from rotoLib.editor.session import Session
 from rotoLib.editor.shapeEditor import ShapeEditor
 from rotoLib.rasterizer import drawMask
@@ -62,7 +63,7 @@ class Backend(QObject):
     blockReasonChanged = Signal()
 
     def __init__(self, session: Session, views: list[View],
-                 historyPath: Path | None = None) -> None:
+                 historyPath: Path | None = None, savedCopies: SavedCopies | None = None) -> None:
         super().__init__()
         self.imageProvider: ImageProvider = ImageProvider()
         self._session: Session = session
@@ -75,7 +76,8 @@ class Backend(QObject):
         self._saveStatus: str = ""
         self._blockReason: str = ""
         self._shapes: ShapeEditor = ShapeEditor(session.data, list(self._views), historyPath)
-        self._cache: FrameCache = FrameCache(self._views, self._maskPaths, self._shapes.data)
+        self._cache: FrameCache = FrameCache(self._views, self._maskPaths, self._shapes.data,
+                                             savedCopies)
         self._playbackSize: str = "Half"
         self._savedData: RotoData = self._shapes.data  # What the node has.
         self._sentData: RotoData = self._shapes.data   # What the last save sent.
