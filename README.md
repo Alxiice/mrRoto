@@ -13,7 +13,7 @@ mistake. mrRoto lets you fix these frames with animated shapes, or draw a mask f
 result is a folder of masks that the other nodes read like any other.
 
 **Status:** in development. The editor draws bezier shapes, rectangles and ellipses, and animates
-them with keys.
+them with keys. Its timeline shows the range of each shape, and the images without a mask.
 
 ![Drawing the missing sail of a boat, then removing a lighthouse](docs/images/home.gif)
 

@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import QtQuick.Controls
+import QtQuick.Layouts
 
 /**
  * View of the image, its mask and the shapes, with zoom and pan.
@@ -171,19 +172,55 @@ Rectangle {
         onPositionChanged: mouse => root.mouse = Qt.point(mouse.x, mouse.y)
     }
 
-    Label {
-        objectName: "message"
-        text: [root.backend.shapes.historyProblem, root.backend.message].filter(Boolean).join("\n")
-        visible: text !== ""
-        padding: 8
-        width: Math.min(implicitWidth, root.width - 20)
+    Column {
         x: 10
         y: 10
-        wrapMode: Text.Wrap
-        color: "white"
-        background: Rectangle {
-            color: "#d216181a"
+        spacing: 6
+
+        Label {
+            objectName: "message"
+            text: [root.backend.shapes.historyProblem, root.backend.message]
+                .filter(Boolean).join("\n")
+            visible: text !== ""
+            padding: 8
+            width: Math.min(implicitWidth, root.width - 20)
+            wrapMode: Text.Wrap
+            color: "white"
+            background: MessageBackground {}
         }
+
+        // It keeps the clicks beside the button, which would change the shapes.
+        Pane {
+            objectName: "noMasksMessage"
+            visible: root.backend.hasNoMasks
+            padding: 8
+            width: Math.min(implicitWidth, root.width - 20)
+            background: MessageBackground {}
+
+            RowLayout {
+                anchors.fill: parent
+                spacing: 12
+
+                Label {
+                    text: "No incoming masks found. Compute them in Meshroom or check their names, "
+                        + "then reload them."
+                    wrapMode: Text.Wrap
+                    color: "white"
+                    Layout.fillWidth: true
+                }
+
+                BarButton {
+                    objectName: "reloadButton"
+                    text: "Reload Masks"
+                    description: "Look for the incoming masks again"
+                    onClicked: root.backend.reloadMasks()
+                }
+            }
+        }
+    }
+
+    component MessageBackground: Rectangle {
+        color: "#d216181a"
     }
 
     HoverHandler {

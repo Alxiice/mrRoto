@@ -9,6 +9,8 @@ QtObject {
 
     required property var frames  // Those that have an image.
     required property int frame
+    /// First and last frame of each group of images without an incoming mask.
+    property var missingMasks: []
 
     readonly property int firstFrame: frames[0]
     readonly property int lastFrame: frames[frames.length - 1]

@@ -439,15 +439,43 @@ def testMissingFilesAreNamed(editor):
     view = editor.views[1]
     view.path.unlink()
     Path(editor.session.masksFolder, f"image.{view.frame}.exr").unlink()
+    editor.backend.reloadMasks()
     editor.backend.showFrame(view.frame)
     message = editor.find("message").property("text")
     assert "No mask" in message and view.path.name in message
     assert editor.colors() == [(22, 24, 26)] * 2
 
 
+def testProblemsOfAnUnusedMaskAreHidden(editor):
+    Path(editor.session.masksFolder, "image.1002.exr").unlink()
+    Path(editor.session.masksFolder, "image.1003.exr").write_text("not an image")
+    editor.backend.reloadMasks()
+    message, shapes = editor.find("message"), editor.backend.shapes
+    for frame, problem in ((1002, "No mask"), (1003, "Cannot read")):
+        editor.backend.showFrame(frame)
+        assert problem in message.property("text")
+        shapes.setUseIncomingMask(False)
+        assert not message.property("visible")
+        shapes.undo()
+        assert problem in message.property("text")
+
+
+def testMasksAreOnlyLookedForOnDemand(editor):
+    for path in Path(editor.session.masksFolder).iterdir():
+        path.unlink()
+    editor.press(Qt.Key_2)
+    editor.backend.showFrame(1002)
+    message = editor.find("message")
+    assert "Cannot read" in message.property("text")
+    writeMask(Path(editor.session.masksFolder, "1002.exr"), np.ones((48, 64), np.float32))
+    editor.backend.reloadMasks()
+    assert not message.property("visible")
+    assert editor.colors() == [(255, 255, 255)] * 2
+
+
 def testWithoutAFolderTheMaskStartsBlack(editor):
     editor.session.masksFolder = ""
-    editor.backend.showFrame(1002)
+    editor.backend.reloadMasks()
     assert not editor.find("message").property("visible")
     editor.press(Qt.Key_2)
     assert editor.colors() == [(0, 0, 0)] * 2
@@ -912,6 +940,161 @@ def testKeysOnTheTimeline(editor):
     shapes.select(-1)
     assert diamonds() == []
     assert not editor.find("keyButton").property("enabled")
+
+
+def getBand(editor):
+    """Return the frames at the two ends of the range on the timeline, or None without a shape."""
+    timeline, band = editor.find("timeline"), editor.find("rangeBand")
+    if not band.isVisible():
+        return None
+    reach = timeline.property("markReach")
+    left = band.mapToItem(timeline, QPointF(reach, 0)).x()
+    right = band.mapToItem(timeline, QPointF(band.width() - reach, 0)).x()
+    return timeline.toFrame(left), timeline.toFrame(right)
+
+
+def testRangeOfTheSelectedShapeOnTheTimeline(editor):
+    shapes = editor.backend.shapes
+    editor.setShapes(makeBox(0, 0, 10, 10), makeBox(0, 0, 10, 10, range=(1002, 1002)))
+    assert getBand(editor) is None  # No shape is selected.
+    shapes.select(0)
+    assert getBand(editor) == pytest.approx((1001, 1011))  # All the frames.
+    editor.backend.showFrame(1003)
+    editor.press(Qt.Key_I)
+    assert getBand(editor) == pytest.approx((1003, 1011))
+    editor.backend.showFrame(1008)
+    editor.press(Qt.Key_O)
+    assert getBand(editor) == pytest.approx((1003, 1008))
+    editor.window.grabWindow()  # Places the settings.
+    editor.enter("lastFrameBox", "1006")
+    assert getBand(editor) == pytest.approx((1003, 1006))
+    shapes.undo()
+    shapes.undo()
+    assert getBand(editor) == pytest.approx((1003, 1011))
+    shapes.redo()
+    assert getBand(editor) == pytest.approx((1003, 1008))
+    shapes.select(1)
+    assert getBand(editor) == pytest.approx((1002, 1002))
+    assert editor.find("rangeBand").width() >= 6  # A single frame can be seen.
+    shapes.deleteSelected()
+    assert getBand(editor) is None
+
+
+def testRangeIsCutAtTheEdgesOfTheVisibleFrames(editor):
+    bar = editor.find("bar")
+    editor.setShapes(makeBox(0, 0, 10, 10, range=(1003, 1009)))
+    editor.backend.shapes.select(0)
+    editor.backend.shapes.toggleKey(1008)
+    editor.find("timeView").zoomAround(99, 1006)
+    start, end = getVisibleFrames(editor)
+    assert 1003 < start and end < 1009
+    assert getBand(editor) == pytest.approx((1003, 1009))
+
+    def isBand(x):
+        """Return True if this position, from the left of the bar, has the color of the range."""
+        color = editor.window.grabWindow().pixelColor(editor.toWindow(bar, x, 3))
+        return color.blue() > 60
+
+    assert isBand(3) and isBand(bar.width() - 3)
+    assert not isBand(-4) and not isBand(bar.width() + 4)
+    editor.find("timeView").moveTo(1007)
+    assert isBand(3) and not isBand(bar.width() - 3)  # It ends between the two.
+
+
+def removeMasks(editor, *frames):
+    """Delete the incoming masks of these frames, then look for the masks again."""
+    for frame in frames:
+        Path(editor.session.masksFolder, f"image.{frame}.exr").unlink()
+    editor.backend.reloadMasks()
+
+
+def getMarks(editor, name="timeline"):
+    """Return the first and the last frame of each visible mark of the missing masks."""
+    ruler = editor.find(name)
+    reach = ruler.property("markReach")
+    return [(ruler.toFrame(item.x() + reach), ruler.toFrame(item.x() + item.width() - reach))
+            for item in ruler.childItems()
+            if item.objectName() == "missingMasks" and item.isVisible()]
+
+
+def testMissingMasksAreMarked(editor):
+    assert getMarks(editor) == []
+    removeMasks(editor, 1001, 1002, 1008)
+    marks = [pytest.approx((1001, 1002)), pytest.approx((1008, 1008))]
+    assert getMarks(editor) == marks
+    openCurves(editor)
+    assert getMarks(editor, "curveGraph") == marks
+    editor.press(Qt.Key_C)
+    editor.find("timeView").zoomAround(99, 1001)
+    editor.find("timeView").moveTo(1001.5)
+    assert getMarks(editor) == [pytest.approx((1001.5, 1002))]  # Cut like the range.
+
+
+def testMarksFollowTheIncomingMask(editor):
+    removeMasks(editor, 1003)
+    shapes, marks = editor.backend.shapes, [pytest.approx((1003, 1003))]
+    for change in (lambda: shapes.setUseIncomingMask(False), shapes.redo):
+        change()
+        assert getMarks(editor) == []
+        shapes.undo()
+        assert getMarks(editor) == marks
+    editor.session.masksFolder = ""
+    editor.backend.reloadMasks()
+    assert getMarks(editor) == []
+
+
+def testReloadMasksOnceTheyAreComputed(editor):
+    message, panel = editor.find("message"), editor.find("noMasksMessage")
+    button, folder = editor.find("reloadButton"), Path(editor.session.masksFolder)
+    editor.setShapes(makeBox(0, 0, 10, 10))
+    editor.backend.shapes.select(0)
+    editor.press(Qt.Key_2)
+    editor.backend.showFrame(1003)
+    assert not panel.isVisible()
+    removeMasks(editor, *FRAMES)
+    assert panel.isVisible()
+    assert not message.property("visible")  # The panel already says it.
+    folder.rmdir()
+    editor.window.grabWindow()  # Places the button.
+    editor.click(button, 10, 10)
+    assert panel.isVisible()
+    folder.mkdir()
+    for frame in (1002, 1003):
+        writeMask(folder / f"{frame}.exr", np.ones((48, 64), np.float32))
+    assert panel.isVisible() and editor.colors() == [(0, 0, 0)] * 2
+    state = (editor.backend.shapes.data, editor.backend.shapes.historyNames,
+             editor.backend.saveStatus)
+    editor.click(button, 10, 10)
+    assert not panel.isVisible() and not message.property("visible")
+    assert editor.backend.frame == 1003 and editor.colors() == [(255, 255, 255)] * 2
+    assert getMarks(editor) == [pytest.approx((1001, 1001)), pytest.approx((1008, 1008)),
+                                pytest.approx((1011, 1011))]
+    assert (editor.backend.shapes.data, editor.backend.shapes.historyNames,
+            editor.backend.saveStatus) == state
+    assert editor.backend.shapes.selected == 0
+    editor.press(Qt.Key_Right)  # The shortcuts still work.
+    assert "No mask" in message.property("text")
+
+
+def testMessageOfTheMissingMasksKeepsTheClicks(editor):
+    removeMasks(editor, *FRAMES)
+    editor.setShapes(makeBox(0, 0, 10, 10))
+    editor.backend.shapes.select(0)
+    editor.window.grabWindow()  # Places the message.
+    editor.click(editor.find("noMasksMessage"), 4, 4)
+    assert editor.backend.shapes.selected == 0
+
+
+def testNoMessageWithoutIncomingMasks(editor):
+    removeMasks(editor, *FRAMES)
+    panel = editor.find("noMasksMessage")
+    editor.backend.shapes.setUseIncomingMask(False)
+    assert not panel.isVisible() and not editor.find("message").property("visible")
+    editor.backend.shapes.undo()
+    assert panel.isVisible()
+    editor.session.masksFolder = ""
+    editor.backend.reloadMasks()
+    assert not panel.isVisible() and not editor.find("message").property("visible")
 
 
 def openKeys(editor):

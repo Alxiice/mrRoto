@@ -58,7 +58,7 @@ The masks only have black and white pixels. A gray pixel becomes white from 50%.
         desc.PushButtonParam(
             name="editShapes",
             label="\ue3c9 Edit Shapes",  # The pen of Material Icons, a font of Meshroom.
-            description="Open the editor. The input and the masks must be computed.",
+            description="Open the editor. The SfMData must be computed.",
         ),
         RotoShapesParam(
             name="shapes",
@@ -94,7 +94,7 @@ The masks only have black and white pixels. A gray pixel becomes white from 50%.
         """Write the masks of one block of images."""
         import numpy as np
         from rotoLib.rasterizer import drawMask
-        from rotoLib.sequence import checkSequence, findMask, loadViews, readMask, writeMask
+        from rotoLib.sequence import checkSequence, findMasks, loadViews, readMask, writeMask
         from rotoLib.shapes import fromJson
 
         node = chunk.node
@@ -105,8 +105,10 @@ The masks only have black and white pixels. A gray pixel becomes white from 50%.
 
         views = loadViews(node.input.value)
         checkSequence(views)
-        for view in views[chunk.range.start:chunk.range.end]:
-            maskPath = findMask(masksFolder, view) if masksFolder else None
+        views = views[chunk.range.start:chunk.range.end]
+        maskPaths = findMasks(masksFolder, views) if masksFolder else {}
+        for view in views:
+            maskPath = maskPaths.get(view.frame)
             if maskPath:
                 mask = readMask(maskPath, view)
             else:

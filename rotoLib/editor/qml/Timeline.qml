@@ -3,7 +3,8 @@ pragma ComponentBehavior: Bound
 import QtQuick
 
 /**
- * Timeline of the visible frames, with a diamond on each key of the selected shape.
+ * Timeline of the visible frames, with the range of the selected shape and a diamond on each of its
+ * keys.
  * Drag a key to change its frame. A click goes to its frame.
  */
 
@@ -26,6 +27,24 @@ FrameRuler {
         height: 20
         radius: 4
         color: palette.base
+
+        // It cuts the range at the edges of the visible frames.
+        Item {
+            anchors.fill: parent
+            clip: true
+
+            Rectangle {
+                readonly property var shape: root.shapes.items[root.shapes.selected] ?? null
+
+                objectName: "rangeBand"
+                x: root.toX(shape?.firstFrame ?? 0) - bar.x - root.markReach
+                width: root.toX(shape?.lastFrame ?? 0) - bar.x + root.markReach - x
+                height: parent.height
+                color: Colors.shapeColor(shape?.operation)
+                opacity: 0.28  // The keys stay easy to see.
+                visible: shape !== null
+            }
+        }
 
         Repeater {
             // With a number, the diamonds are not created again when the keys change.

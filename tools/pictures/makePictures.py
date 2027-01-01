@@ -474,6 +474,12 @@ def pngBlocked(studio: Studio) -> None:
     editor.takeScreenshot(IMAGES / "blocked.png")
 
 
+def pngReload(studio: Studio) -> None:
+    """The editor, before the incoming masks are computed."""
+    editor = Recorder(studio.views, studio.masksFolder / "notComputed", 1280, 700)
+    editor.takeScreenshot(IMAGES / "reload.png")
+
+
 def main() -> None:
     app = QGuiApplication(sys.argv[:1])
     app.setFont(QFont("Segoe UI", 9))

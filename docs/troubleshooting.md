@@ -38,10 +38,24 @@ The node was deleted, or its inputs changed. The shapes may no longer fit the im
     They stay in the [history](editor/save.md#get-your-work-back), but only for the same project file
     and the same SfMData.
 
+### "No incoming masks found"
+
+The folder has no mask for any image.
+
+![The message, with its button](images/reload.png)
+
+1. In Meshroom, compute the node that is connected to **Masks Folder**. You can draw meanwhile.
+2. Click **Reload Masks**. Your shapes do not change.
+
+If the message stays, check the names of the masks. See [how the node finds a mask](node.md#inputs).
+
 ### "No mask for this image: it starts black"
 
-The folder has no mask for this image. Check its name. See
+The folder has masks for other images, but not for this one. Check its name. See
 [how the node finds a mask](node.md#inputs).
+
+The timeline marks these images with a red line. If their masks arrive later, close the editor and
+open it again.
 
 ### "Not saved: the node is computing"
 

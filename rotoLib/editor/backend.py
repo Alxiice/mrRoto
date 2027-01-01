@@ -12,7 +12,7 @@ from rotoLib.editor.display import (imageToScreen, maskToMatte, maskToTint, outl
 from rotoLib.editor.session import Session
 from rotoLib.editor.shapeEditor import ShapeEditor
 from rotoLib.rasterizer import drawMask
-from rotoLib.sequence import View, findMask, readMask
+from rotoLib.sequence import View, findMasks, readMask
 from rotoLib.shapes import RotoData
 
 
@@ -47,6 +47,7 @@ class Backend(QObject):
 
     frameChanged = Signal()
     maskChanged = Signal()
+    missingMasksChanged = Signal()
     outlinesChanged = Signal()
     saveStatusChanged = Signal()
     blockReasonChanged = Signal()
@@ -57,7 +58,9 @@ class Backend(QObject):
         self.imageProvider: ImageProvider = ImageProvider()
         self._session: Session = session
         self._views: dict[int, View] = {view.frame: view for view in views}
+        self._maskPaths: dict[int, Path] = self._findMasks()  # By frame.
         self._imageSize: QSize = QSize(views[0].width, views[0].height)
+        self._missingFrames: list[int] = []  # Those without an incoming mask, if it is used.
         self._maskVersion: int = 0
         self._saveStatus: str = ""
         self._blockReason: str = ""
@@ -72,35 +75,42 @@ class Backend(QObject):
         session.refused.connect(lambda reason: self._setSaveStatus(f"Not saved: {reason}"))
         session.blocked.connect(self._setBlockReason)
         self._frame: int  # The current frame.
-        self._message: str  # Its problems.
-        self.showFrame(views[0].frame)  # Sets both.
+        self._imageProblem: str  # Why its image cannot be read, or an empty text.
+        self._maskProblem: str
+        self.showFrame(views[0].frame)  # Sets all three.
+        self._updateMissingFrames()
 
     @Slot(int)
     def showFrame(self, frame: int) -> None:
         """Read and show the image and the mask of a frame."""
         view = self._views[frame]
-        folder = self._session.masksFolder
-        maskPath = findMask(folder, view) if folder else None
-        problems: list[str] = []
-        if folder and not maskPath:
-            problems.append("No mask for this image: it starts black.")
+        maskPath = self._maskPaths.get(frame)
+        self._imageProblem = self._maskProblem = ""
+        if self._session.masksFolder and not maskPath:
+            self._maskProblem = "No mask for this image: it starts black."
         image: np.ndarray | None = None
         incoming = np.zeros((view.height, view.width), np.float32)
         try:
             image = readImage(view)
         except (OSError, ValueError) as error:
-            problems.append(str(error))
+            self._imageProblem = str(error)
         try:
             if maskPath:
                 incoming = readMask(maskPath, view)
         except (OSError, ValueError) as error:
-            problems.append(str(error))
+            self._maskProblem = str(error)
         self.imageProvider.image = image
         self.imageProvider.incoming = incoming
         self._frame = frame
-        self._message = "\n".join(problems)
         self._drawMask()
         self.frameChanged.emit()
+
+    @Slot()
+    def reloadMasks(self) -> None:
+        """Look for the incoming masks again, and show the one of the current frame."""
+        self._maskPaths = self._findMasks()
+        self._updateMissingFrames()
+        self.showFrame(self._frame)
 
     @Slot(int)
     def moveFrame(self, offset: int) -> None:
@@ -129,6 +139,37 @@ class Backend(QObject):
         except OSError as error:
             self._setSaveStatus(f"Not saved: {error.strerror}")
 
+    def _findMasks(self) -> dict[int, Path]:
+        """Return the incoming mask of each frame that has one."""
+        if not self._session.masksFolder:
+            return {}
+        try:
+            return findMasks(self._session.masksFolder, list(self._views.values()))
+        except OSError:  # The node that makes the folder is not computed yet.
+            return {}
+
+    def _updateMissingFrames(self) -> None:
+        """Find the images without an incoming mask. There are none if the node uses no masks."""
+        isUsed = self._session.masksFolder and self._shapes.data.useIncomingMask
+        missing = [frame for frame in self._views if isUsed and frame not in self._maskPaths]
+        if missing != self._missingFrames:
+            self._missingFrames = missing
+            self.missingMasksChanged.emit()
+
+    def _hasNoMasks(self) -> bool:
+        """Return True if masks are expected, but no image has one."""
+        return len(self._missingFrames) == len(self._views)
+
+    def _describeMissingMasks(self) -> list[list[int]]:
+        """Return the first and the last frame of each group of images without a mask."""
+        groups: list[list[int]] = []
+        for frame in self._missingFrames:
+            if groups and frame == groups[-1][1] + 1:
+                groups[-1][1] = frame
+            else:
+                groups.append([frame, frame])
+        return groups
+
     def _drawMask(self) -> None:
         """Correct the incoming mask of the current frame with the shapes."""
         self.imageProvider.mask = drawMask(self._shapes.data, self._frame,
@@ -136,7 +177,17 @@ class Backend(QObject):
         self._maskVersion += 1
         self.maskChanged.emit()
 
+    def _describeProblems(self) -> str:
+        """Return the problems of the current frame. Those of an unused mask are left out.
+
+        Without any mask, another message already says it for all the images.
+        """
+        isMaskShown = self._shapes.data.useIncomingMask and not self._hasNoMasks()
+        maskProblem = self._maskProblem if isMaskShown else ""
+        return "\n".join(filter(None, (maskProblem, self._imageProblem)))
+
     def _onShapesChanged(self) -> None:
+        self._updateMissingFrames()
         self._drawMask()
         self._showIfSaved()
 
@@ -171,10 +222,12 @@ class Backend(QObject):
     frames = Property(list, lambda self: list(self._views), constant=True)
     imageSize = Property(QSize, lambda self: self._imageSize, constant=True)
     frame = Property(int, lambda self: self._frame, notify=frameChanged)
-    message = Property(str, lambda self: self._message, notify=frameChanged)
+    message = Property(str, _describeProblems, notify=maskChanged)
     hasImage = Property(bool, lambda self: self.imageProvider.image is not None,
                         notify=frameChanged)
     maskVersion = Property(int, lambda self: self._maskVersion, notify=maskChanged)
+    missingMasks = Property(list, _describeMissingMasks, notify=missingMasksChanged)
+    hasNoMasks = Property(bool, _hasNoMasks, notify=missingMasksChanged)
     outlines = Property(list, _describeOutlines, notify=outlinesChanged)
     points = Property(list, lambda self: self._shapes.getPointsAt(self._frame),
                       notify=outlinesChanged)
