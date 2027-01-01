@@ -29,10 +29,11 @@ Rectangle {
 
     readonly property bool matte: mode === "Matte" || mode === "Incoming"  // Without the image.
     property point mouse  // Position of the mouse in the view.
-    /// Pixel under the cursor. It is computed here because a zoom also changes it.
-    readonly property point cursor: Qt.point(
-        Math.floor((mouse.x - content.x) / content.scale),
-        Math.floor((mouse.y - content.y) / content.scale))
+    /// Its position in the image. It is computed here because a zoom also changes it.
+    readonly property point position: Qt.point((mouse.x - content.x) / content.scale,
+                                               (mouse.y - content.y) / content.scale)
+    /// Pixel under the cursor.
+    readonly property point cursor: Qt.point(Math.floor(position.x), Math.floor(position.y))
     readonly property bool hovered: hover.hovered
         && cursor.x >= 0 && cursor.x < content.width
         && cursor.y >= 0 && cursor.y < content.height
@@ -40,6 +41,11 @@ Rectangle {
     /// Reading the version of the mask updates the values when the mask changes.
     readonly property var pixel: hovered && (matte ? backend.maskVersion > 0 : backend.hasImage)
         ? backend.getPixelAt(cursor.x, cursor.y, mode) : []
+
+    /// True when a click would close the shape being drawn, on its first point.
+    readonly property bool closing: hover.hovered && toolArea.action === ""
+        && (backend.shapes.drawing.canClose ?? false)
+        && backend.shapes.isOnFirstPoint(position, toolArea.radius)
 
     signal drawn()
 
@@ -118,6 +124,23 @@ Rectangle {
                                      ?.operation)
             zoom: content.scale
             visible: root.pointsVisible
+        }
+
+        // Ring around the first point, when a click would close the shape there.
+        Rectangle {
+            readonly property var firstPoint: root.backend.shapes.drawing.points?.[0] ?? [0, 0]
+
+            objectName: "closingRing"
+            x: firstPoint[0] - width / 2
+            y: firstPoint[1] - height / 2
+            width: 17  // Just around the square of the point.
+            height: 17
+            radius: width / 2
+            scale: 1 / content.scale
+            color: "#8016181a"  // The ring stays visible on a white image.
+            border.color: "white"
+            border.width: 2
+            visible: root.closing
         }
 
         // The shape being drawn. The control points are those of its last point.

@@ -353,9 +353,11 @@ def testDrawingABezierShape(shapes):
     shapes.curveDrawnPoint(QPointF(5, 6))
     assert not shapes.closeDrawing(15)  # Too small.
     assert shapes.drawing == {"path": "M0.000 0.000C0.000 0.000 45.000 -6.000 50.000 0.000",
-                              "points": [[0, 0, 0, 0, 0, 0], [50, 0, -5, -6, 5, 6]]}
+                              "points": [[0, 0, 0, 0, 0, 0], [50, 0, -5, -6, 5, 6]],
+                              "canClose": False}
     assert shapes.data is before
     draw(50, 50)
+    assert shapes.drawing["canClose"]
     assert shapes.closeDrawing(15)
     assert (shapes.drawing, shapes.selected) == ({}, 3)
     assert [row[:2] for row in shapes.getPointsAt(15)] == [[0, 0], [50, 0], [50, 50]]
