@@ -109,8 +109,11 @@ def testProxiesAreSmallCopiesOfTheMasks(node, size, divider):
 
 
 def testProxiesFollowTheSettingsOfTheMasks(node):
+    proxies = next(output for output in Roto.outputs if output.name == "proxies")
+    assert proxies.value(node) == "{nodeCacheFolder}/proxy/<FILESTEM>.jpg"
     node.createMaskProxies.value = node.maskInvert.value = True
     node.keepFilename.value = False
+    assert proxies.value(node) == "{nodeCacheFolder}/proxy/<VIEW_ID>.jpg"
     Roto.processChunk(None, SimpleNamespace(node=node, range=SimpleNamespace(start=0, end=1)))
     path, = Path(node.proxyFolder.value).iterdir()
     assert path.name == f"{loadViews(node.input.value)[0].viewId}.jpg"

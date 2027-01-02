@@ -61,6 +61,7 @@ An open editor follows these settings: it always shows the masks that the node w
 | **Masks Folder** | The folder of the new masks. Connect it to the next nodes |
 | **Masks** | The mask of each image, for the viewer of Meshroom |
 | **Proxy Folder** | The folder of the small copies, if you create them |
+| **Proxies** | The small copy of each mask, for the viewer of Meshroom |
 
 The masks have the same sizes as the images. By default, they also have their names and
 their format.

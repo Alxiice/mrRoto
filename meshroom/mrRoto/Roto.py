@@ -162,6 +162,16 @@ By default, the masks only have black and white pixels. A gray pixel becomes whi
             value="{nodeCacheFolder}/proxy",
             enabled=lambda node: node.createMaskProxies.value,
         ),
+        desc.File(
+            name="proxies",
+            label="Proxies",
+            description="Small copy of the mask of each image.",
+            semantic="image",
+            value=lambda node: "{nodeCacheFolder}/proxy/"
+                               + ("<FILESTEM>" if node.keepFilename.value else "<VIEW_ID>")
+                               + ".jpg",
+            enabled=lambda node: node.createMaskProxies.value,
+        ),
     ]
 
     def onEditShapesClicked(self, node) -> None:
