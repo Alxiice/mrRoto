@@ -14,7 +14,8 @@ is in the **Masks/Operations** category.
 | **Edit Shapes** | This button opens the editor. The masks can be computed later |
 | **Shapes** | Your shapes, as text. Only the editor changes them. It is an advanced attribute, so it is hidden by default |
 
-The next attributes choose [how the masks are written](#settings-of-the-masks).
+The next attributes choose [how the masks are written](#settings-of-the-masks), and can write small
+copies of them. See [Mask proxies](#mask-proxies).
 
 The paths can have environment variables, like `${ASSETS}/masks`.
 
@@ -59,9 +60,26 @@ An open editor follows these settings: it always shows the masks that the node w
 |---|---|
 | **Masks Folder** | The folder of the new masks. Connect it to the next nodes |
 | **Masks** | The mask of each image, for the viewer of Meshroom |
+| **Proxy Folder** | The folder of the small copies, if you create them |
+| **Proxies** | The small copy of each mask, for the viewer of Meshroom |
 
 The masks have the same sizes as the images. By default, they also have their names and
 their format.
+
+## Mask proxies
+
+Small JPG copies of the masks, to look at them quickly or to send them for a review. They have the
+names of the masks.
+
+| Attribute | What it does |
+|---|---|
+| **Create Mask Proxies** | Writes the copies, in the **Proxy Folder** |
+| **Proxy Size** | `half` or `quarter` of the size of the masks |
+| **Proxy Quality** | Quality of the JPG, from 1 to 100 |
+
+!!! warning "Do not connect the proxies to the next nodes"
+
+    They do not have the size of the images, and the JPG format changes the black pixels a little.
 
 ## Use the masks in the next nodes
 

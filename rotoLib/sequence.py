@@ -119,6 +119,25 @@ def getMaskExtension(views: list[View]) -> str:
     return extension if extension in MASK_EXTENSIONS else ".jpg"
 
 
+def resize(image: "oiio.ImageBuf", divider: int) -> "oiio.ImageBuf":
+    """Return an image with its size divided by 1, 2 or 4."""
+    import OpenImageIO as oiio
+    spec = image.spec()
+    # Without the crop or the overscan, as the masks follow the stored pixels.
+    image.set_origin(0, 0)
+    image.set_full(0, spec.width, 0, spec.height, 0, 1)
+    # Each pixel becomes the average of four, once or twice.
+    while divider > 1:
+        divider //= 2
+        spec = image.spec()
+        half = oiio.ImageBuf(oiio.ImageSpec((spec.width + 1) // 2, (spec.height + 1) // 2,
+                                            spec.nchannels, spec.format))
+        if not oiio.ImageBufAlgo.resample(half, image):
+            raise OSError(f"Cannot resize '{image.name}': {half.geterror()}")
+        image = half
+    return image
+
+
 def writeMask(path: str | Path, mask: np.ndarray) -> None:
     """Write a mask with one channel: a lossless EXR, or a PNG or a JPG with 8 bits."""
     import OpenImageIO as oiio
@@ -129,3 +148,13 @@ def writeMask(path: str | Path, mask: np.ndarray) -> None:
     image.specmod()["compression"] = "zip" if isExr else "jpeg:100"
     if not image.write(str(path), oiio.HALF if isExr else oiio.UINT8):
         raise OSError(f"Cannot write the mask '{path}': {image.geterror()}")
+
+
+def writeProxy(path: str | Path, mask: np.ndarray, divider: int, quality: int) -> None:
+    """Write a small JPG copy of a mask. See resize. The quality goes from 1 to 100."""
+    import OpenImageIO as oiio
+    pixels = np.ascontiguousarray(mask[:, :, np.newaxis], dtype=np.float32)
+    image = resize(oiio.ImageBuf(pixels), divider)
+    image.specmod()["compression"] = f"jpeg:{quality}"
+    if not image.write(str(path), oiio.UINT8):
+        raise OSError(f"Cannot write the proxy '{path}': {image.geterror()}")

@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING
 import numpy as np
 from PySide6.QtGui import QImage, qRgba
 
-from rotoLib.sequence import View, openImage
+from rotoLib.sequence import View, openImage, resize
 
 if TYPE_CHECKING:  # Only for the type hints. The functions that use it import it.
     import OpenImageIO as oiio
@@ -41,7 +41,7 @@ def readCopy(view: View, divider: int = 2) -> np.ndarray:
     """
     import OpenImageIO as oiio
     image, isLinear = _openColors(view)
-    copy = _resize(image, divider)
+    copy = resize(image, divider)
     if isLinear:
         return _toSrgb(copy.get_pixels(oiio.FLOAT))  # pyright: ignore[reportArgumentType]
     return copy.get_pixels(oiio.UINT8)  # pyright: ignore[reportReturnType]
@@ -51,27 +51,8 @@ def readMaskCopy(path: str | Path, view: View, divider: int = 2) -> np.ndarray:
     """Return a small copy of the mask of a view, with values from 0 to 255. See readCopy."""
     import OpenImageIO as oiio
     mask = oiio.ImageBufAlgo.channels(openImage(path, view), (0,))
-    pixels = _resize(mask, divider).get_pixels(oiio.UINT8)
+    pixels = resize(mask, divider).get_pixels(oiio.UINT8)
     return pixels[:, :, 0]  # pyright: ignore[reportOptionalSubscript]
-
-
-def _resize(image: "oiio.ImageBuf", divider: int) -> "oiio.ImageBuf":
-    """Return an image with its size divided by 1, 2 or 4."""
-    import OpenImageIO as oiio
-    spec = image.spec()
-    # Without the crop or the overscan, as the masks follow the stored pixels.
-    image.set_origin(0, 0)
-    image.set_full(0, spec.width, 0, spec.height, 0, 1)
-    # Each pixel becomes the average of four, once or twice.
-    while divider > 1:
-        divider //= 2
-        spec = image.spec()
-        half = oiio.ImageBuf(oiio.ImageSpec((spec.width + 1) // 2, (spec.height + 1) // 2,
-                                            spec.nchannels, spec.format))
-        if not oiio.ImageBufAlgo.resample(half, image):
-            raise OSError(f"Cannot resize '{image.name}': {half.geterror()}")
-        image = half
-    return image
 
 
 def _openColors(view: View) -> "tuple[oiio.ImageBuf, bool]":
