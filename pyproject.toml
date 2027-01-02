@@ -13,6 +13,7 @@ dependencies = [
     "psutil",
     "packaging",
     "pyseq",
+    "opencv-python-headless<4.12",  # For the feather. The next ones need NumPy 2.
 ]
 
 [dependency-groups]
@@ -33,6 +34,11 @@ docs = ["zensical~=0.1.8"]
 package = false
 # Provided by AliceVision. Meshroom refuses a second copy.
 exclude-dependencies = ["OpenImageIO"]
+
+[[tool.uv.dependency-metadata]]
+# Without its NumPy, which would be a second copy too.
+name = "opencv-python-headless"
+requires-dist = []
 
 [tool.uv.dependency-groups]
 # Zensical needs Python 3.11. Without this, Meshroom cannot install the plugin.

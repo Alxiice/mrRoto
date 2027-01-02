@@ -32,6 +32,7 @@ class Shape:
     operation: str = "add"
     enabled: bool = True
     range: tuple[int, int] | None = None  # First and last frames, or None for all the frames.
+    # Width of the soft edge, in pixels. It is half inside the outline, and half outside.
     feather: Curve = field(default_factory=lambda: Curve({0: Key(np.zeros((1, 1)))}))
 
     @property
@@ -47,6 +48,10 @@ class Shape:
         """Return the bezier points of the outline at a frame, whatever the kind of the shape."""
         points = self.path.getValueAt(frame)
         return bsplineToBezier(points) if self.kind == "bspline" else points
+
+    def getFeatherAt(self, frame: float) -> float:
+        """Return the feather at a frame. A smooth curve can go below 0 between two keys."""
+        return max(0.0, self.feather.getValueAt(frame).item())
 
     def getAverageCurve(self, indices: list[int]) -> Curve:
         """Return the curve of averagePosition for these points. It has the same keys."""
@@ -190,18 +195,29 @@ def _findShapeChanges(before: Shape | None, after: Shape | None) -> tuple[float,
     if not active:
         return None
     first, last = min(first for first, _ in active), max(last for _, last in active)
-    if before and after and replace(before, name=after.name, path=after.path) == after:
-        # Only the keys changed. Each one changes the curve up to the second key on each side.
-        frames = sorted(before.path.keys | after.path.keys)
-        changed = [index for index, frame in enumerate(frames)
-                   if before.path.keys.get(frame) != after.path.keys.get(frame)]
-        if not changed:
+    if before and after and replace(before, name=after.name, path=after.path,
+                                    feather=after.feather) == after:
+        # Only the keys changed.
+        changes = [found for found in (_findCurveChanges(before.path, after.path),
+                                       _findCurveChanges(before.feather, after.feather)) if found]
+        if not changes:
             return None
-        if changed[0] > 0:
-            first = max(first, frames[max(changed[0] - 2, 0)])
-        if changed[-1] < len(frames) - 1:
-            last = min(last, frames[min(changed[-1] + 2, len(frames) - 1)])
+        first = max(first, min(start for start, _ in changes))
+        last = min(last, max(end for _, end in changes))
     return (first, last) if first <= last else None
+
+
+def _findCurveChanges(before: Curve, after: Curve) -> tuple[float, float] | None:
+    """Return the first and the last frames where a curve may not have the same value, or None."""
+    frames = sorted(before.keys | after.keys)
+    changed = [index for index, frame in enumerate(frames)
+               if before.keys.get(frame) != after.keys.get(frame)]
+    if not changed:
+        return None
+    # A key changes the curve up to the second key on each side.
+    return (frames[max(changed[0] - 2, 0)] if changed[0] > 0 else -inf,
+            frames[min(changed[-1] + 2, len(frames) - 1)] if changed[-1] < len(frames) - 1
+            else inf)
 
 
 def averagePosition(points: np.ndarray, indices: list[int]) -> np.ndarray:
