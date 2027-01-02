@@ -86,7 +86,12 @@ class Editor:
         """Open or close the settings of the shapes, and wait for the end of the transition."""
         self.window.grabWindow()  # Places the button.
         self.click(self.find("settingsButton"), 10, 10)
-        QTest.qWait(300)  # It lasts 150 ms.
+        settings = self.find("settings")
+        grid, = settings.childItems()
+        isOpen = self.find("shapePanel").property("settingsOpen")
+        # It lasts 150 ms, but much longer on a slow computer.
+        waitFor(lambda: settings.property("shownHeight")
+                == (grid.implicitHeight() + 8 if isOpen else 0))
         self.window.grabWindow()  # Places the settings.
 
     def toWindow(self, item, x, y):
