@@ -40,6 +40,7 @@ FrameRuler {
     }
     /// The shape while a key or a handle is dragged, or null. See previewKeyMove.
     readonly property var preview: mouseArea.preview
+    readonly property bool grabbing: mouseArea.grabbed !== null  // A key or a handle.
 
     /// What the graph shows. See describeCurves.
     readonly property var curves: preview?.curves ?? savedCurves

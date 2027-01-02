@@ -309,7 +309,7 @@ def findOnOutline(editor: Recorder, x: float) -> tuple[float, float]:
     """Return the lowest point of the selected shape at this distance from the left."""
     shapes = editor.backend.shapes
     y = max(point[1] for point in editor.backend.points) + 2
-    while not shapes.isOnSelectedOutline(QPointF(x, y), 1, editor.backend.frame):
+    while not shapes.findEdge(QPointF(x, y), 1, editor.backend.frame):
         y -= 0.5
     return x, y
 

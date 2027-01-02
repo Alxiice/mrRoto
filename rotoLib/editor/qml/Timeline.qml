@@ -18,6 +18,7 @@ FrameRuler {
     required property var updatedFrames
     /// The shape while a key is dragged, or null. See previewKeyMove.
     readonly property var preview: mouseArea.preview
+    readonly property bool grabbing: mouseArea.grabbed !== null  // A key.
 
     implicitHeight: 48
 

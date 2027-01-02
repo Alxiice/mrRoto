@@ -128,6 +128,14 @@ ApplicationWindow {
         }
     }
 
+    Connections {
+        target: root.backend.shapes
+
+        function onToolNeeded(tool) {
+            toolPanel.tool = tool
+        }
+    }
+
     Shortcut {
         sequence: "H"
         onActivated: root.outlinesHidden = !root.outlinesHidden
@@ -138,6 +146,7 @@ ApplicationWindow {
             id: frameBar
             backend: root.backend
             curvesVisible: toolPanel.curvesVisible
+            viewEditing: view.editing
             spareHeight: root.height - root.smallestHeight
             width: parent.width
         }

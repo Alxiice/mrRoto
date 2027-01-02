@@ -63,6 +63,10 @@ class History:
     def canRedo(self) -> bool:
         return self._index < len(self._states) - 1
 
+    def getState(self, index: int) -> State:
+        """Return a state by its position, also one that was undone."""
+        return self._states[index]
+
     def add(self, data: RotoData, name: str) -> None:
         """Add a state after the current one. The states that were undone are lost."""
         kept = self._index + 1

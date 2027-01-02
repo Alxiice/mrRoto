@@ -9,6 +9,7 @@ Item {
 
     required property vector2d tangent  // Position of the end, in pixels of the screen.
     required property color color
+    property bool highlighted: false
 
     visible: tangent.length() > 0
     rotation: Math.atan2(tangent.y, tangent.x) * 180 / Math.PI
@@ -25,9 +26,9 @@ Item {
     Rectangle {
         anchors.verticalCenter: line.verticalCenter
         x: line.width - width / 2
-        width: 9
-        height: 9
-        radius: 4.5
+        width: root.highlighted ? 13 : 9
+        height: width
+        radius: width / 2
         antialiasing: true
         color: "white"
         border.color: "#16181a"

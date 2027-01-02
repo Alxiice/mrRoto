@@ -369,16 +369,56 @@ def testPlaybackShowsTheSmallCopies(editor):
     assert provider.image.shape == (24, 32, 3) and provider.mask.shape == (24, 32)
     editor.press(Qt.Key_4)
     assert label.property("text") == "Half size"
-    # A change of the shapes shows at once.
-    editor.press(Qt.Key_2)
-    editor.setShapes()
-    assert editor.colors() == [(255,) * 3, (0,) * 3]
     editor.press(Qt.Key_Space)
     editor.waitForImages()
     assert provider.image.shape == (48, 64, 3) and provider.mask.shape == (48, 64)
+    editor.press(Qt.Key_2)
     assert readPixel(editor)[2:] == ["1.000"] * 3
     editor.press(Qt.Key_4)
     assert label.property("text") == "Full size"
+
+
+def testEditingStopsThePlayback(editor):
+    _, shapes = openKeys(editor)
+    editor.waitForImages()
+    provider = editor.backend.imageProvider
+
+    def isPlaying():
+        return editor.backend._cache._isPlaying
+
+    def play():
+        editor.backend.showFrame(1001)
+        editor.press(Qt.Key_Space)
+        assert isPlaying()
+
+    def checkEditing():
+        """Check that the playback has stopped, and that it cannot start."""
+        editor.press(Qt.Key_Space)
+        assert not isPlaying() and provider.mask.shape == (48, 64)
+
+    play()
+    editor.drag((15, 15), (15, 20))
+    checkEditing()
+    editor.release(15, 20)
+    play()
+    last = pressTimeline(editor, 1006, 1005)
+    checkEditing()
+    QTest.mouseRelease(editor.window, Qt.LeftButton, pos=last)
+    play()
+    shapes.undo()
+    assert not isPlaying()
+    graph = openCurves(editor)
+    play()
+    _, last = pressGraph(editor, graph, (1011, 35), (1010, 36))
+    checkEditing()
+    QTest.mouseRelease(editor.window, Qt.LeftButton, pos=last)
+    play()
+    editor.press(Qt.Key_B)
+    assert isPlaying()  # Choosing a tool changes nothing.
+    drawPoints(editor, (5, 5))
+    checkEditing()  # Also between two clicks.
+    editor.press(Qt.Key_Escape)
+    play()
 
 
 def testUnreadableImageDoesNotStopThePlayback(editor):
@@ -719,6 +759,14 @@ def testDrawingAnEllipseFromTheMenu(editor):
     assert [shape.name for shape in editor.backend.shapes.data.shapes] == ["Ellipse 1"]
 
 
+def getVisibleItems(parent):
+    """Return the visible items inside an item, at any depth."""
+    items = [parent]
+    for item in items:  # It grows during the loop.
+        items += [child for child in item.childItems() if child.isVisible()]
+    return items
+
+
 def drawPoints(editor, *points):
     """Click on points of the image."""
     for x, y in points:
@@ -821,6 +869,22 @@ def testUndoRemovesTheLastPointDrawn(editor):
     assert shapes.data.shapes == []
 
 
+def testUndoReopensAClosedShape(editor):
+    shapes, toolPanel = editor.backend.shapes, editor.find("toolPanel")
+    editor.press(Qt.Key_B)
+    drawPoints(editor, (10, 10), (40, 10), (40, 40), (10, 10))
+    assert toolPanel.property("tool") == "Select"
+    editor.press(Qt.Key_Z, Qt.ControlModifier)
+    assert (len(shapes.drawing["points"]), shapes.data.shapes) == (3, [])
+    assert toolPanel.property("tool") == "Bezier"
+    editor.press(Qt.Key_Z, Qt.ControlModifier | Qt.ShiftModifier)
+    assert (shapes.drawing, len(shapes.data.shapes)) == ({}, 1)
+    assert toolPanel.property("tool") == "Select"
+    editor.press(Qt.Key_Z, Qt.ControlModifier)
+    drawPoints(editor, (10, 40), (10, 10))  # One more point, then closed.
+    assert [shape.pointCount for shape in shapes.data.shapes] == [4]
+
+
 def testUndoStopsTheDragOfAPoint(editor):
     shapes = editor.backend.shapes
     editor.press(Qt.Key_B)
@@ -887,6 +951,29 @@ def testDraggingAShapeMovesIt(editor):
     assert shapes.data.shapes[0] is before
 
 
+@pytest.mark.parametrize("width", [64, 32])  # The mask is at full size, then at half size.
+def testMaskAndOutlineFollowTheMovedShape(editor, monkeypatch, width):
+    monkeypatch.setattr(backend, "PREVIEW_WIDTH", width)
+    shapes, provider = editor.backend.shapes, editor.backend.imageProvider
+    editor.setShapes(makeBox(40, 10, 50, 40))
+    shapes.select(0)
+    before, mask = shapes.data, provider.mask
+    editor.press(Qt.Key_2)
+    editor.drag((45, 25), (43, 25), (37, 25))
+    assert provider.mask.shape == (48 * width // 64, width)
+    assert provider.mask[24 * width // 64, 33 * width // 64] == 255
+    assert shapes.data is before and not editor.backend.isFullMask
+    outline, = [item for item in getVisibleItems(editor.content)
+                if item.property("selected") and item.property("path")]
+    left = float(outline.property("path")[1:].split()[0])
+    assert left == pytest.approx(32, abs=0.1)
+    editor.window.grabWindow()  # Drawn without errors.
+    editor.press(Qt.Key_Escape)
+    assert (provider.mask == mask).all() and editor.backend.isFullMask
+    assert shapes.data is before
+    editor.release(37, 25)
+
+
 def testDraggingPoints(editor):
     shapes = editor.backend.shapes
 
@@ -919,10 +1006,92 @@ def testDraggingPoints(editor):
     assert corners() == [[15, 5], [35, 5], [30, 40], [10, 40]]
 
 
+def testDraggingAnEdge(editor):
+    shapes, edge = editor.backend.shapes, editor.find("highlightedEdge")
+
+    def corners():
+        return np.round(shapes.getPointsAt(1001))[:, :2].tolist()
+
+    editor.setShapes(makeBox(20, 10, 40, 40))
+    shapes.select(0)
+    QTest.mouseMove(editor.window, editor.toWindow(editor.content, 30, 25))
+    assert not edge.isVisible()
+    QTest.mouseMove(editor.window, editor.toWindow(editor.content, 40, 25))
+    assert edge.isVisible() and edge.property("path").startswith("M40.000 10.000")
+    editor.drag((40, 25), (44, 24), (50, 20))
+    assert shapes.selectedPoints == [1, 2]
+    assert (edge.x(), edge.y()) == pytest.approx((10, -5), abs=0.1)  # It follows the mouse.
+    editor.release(50, 20)
+    assert corners() == [[20, 10], [50, 5], [50, 35], [20, 40]]
+    assert (edge.x(), edge.y()) == (0, 0)
+    left = float(edge.property("path")[1:].split()[0])
+    assert left == pytest.approx(50, abs=0.1)  # The mouse only stops on whole pixels.
+    # Shift adds another edge, and a drag then moves both.
+    editor.drag((20, 25), modifier=Qt.ShiftModifier)
+    editor.release(20, 25)
+    assert shapes.selectedPoints == [0, 1, 2, 3]
+    editor.drag((50, 20), (45, 25))
+    editor.release(45, 25)
+    assert corners() == [[15, 15], [45, 10], [45, 40], [15, 45]]
+    editor.click(editor.content, 45, 25)  # A click selects a single one.
+    assert shapes.selectedPoints == [1, 2]
+    editor.press(Qt.Key_H)
+    assert not edge.isVisible()
+
+
+def testDoubleClickAddsAPointUnderAControlPoint(editor):
+    shapes = editor.backend.shapes
+    editor.setShapes(makeBox(20, 10, 40, 40))
+    shapes.select(0)
+    tangents = np.zeros((4, 4))
+    tangents[0] = (0, 0, 8, 0)  # Exactly on the top edge.
+    points = np.hstack([np.array(shapes.getPointsAt(1001))[:, :2], tangents])
+    shapes._replaceShape(0, shapes.data.shapes[0].copyAndSetKey(1001, points), "Test")
+    position = editor.toWindow(editor.content, 28, 10)
+    QTest.mouseClick(editor.window, Qt.LeftButton, pos=position)
+    QTest.mouseDClick(editor.window, Qt.LeftButton, pos=position)
+    assert len(shapes.getPointsAt(1001)) == 5
+
+
+def testPointUnderTheMouseIsHighlighted(editor):
+    shapes, view = editor.backend.shapes, editor.content.parentItem()
+
+    def moveTo(x, y):
+        QTest.mouseMove(editor.window, editor.toWindow(editor.content, x, y))
+
+    def getPoint():
+        """Return the highlighted point or control point. See findControlPoint."""
+        return view.property("highlighted").toVariant()["controlPoint"]
+
+    def getHighlighted():
+        """Return the indices of the points that are drawn larger."""
+        squares = [item for item in getVisibleItems(editor.content)
+                   if item.objectName() == "shapePoint"]
+        return [index for index, item in enumerate(squares) if item.width() > 9]
+
+    editor.setShapes(makeBox(20, 10, 40, 40))
+    moveTo(40, 10)
+    assert getPoint() == []  # Its shape is not selected.
+    shapes.select(0)
+    assert (getPoint(), getHighlighted()) == ([1, 0], [1])
+    moveTo(30, 25)
+    assert (getPoint(), getHighlighted()) == ([], [])
+    editor.drag((40, 10), (45, 12))
+    assert getHighlighted() == [1]  # Also while it is dragged.
+    editor.release(45, 12)
+    assert getHighlighted() == [1]
+    shapes.addControlPoints(1001)
+    x, y = np.add(shapes.getPointsAt(1001)[1][:2], shapes.getPointsAt(1001)[1][4:])
+    moveTo(x, y)
+    assert (getPoint(), getHighlighted()) == ([1, 4], [])
+    editor.press(Qt.Key_H)  # A hidden point cannot be grabbed.
+    assert getPoint() == []
+
+
 def testDraggingAControlPoint(editor):
     shapes = editor.backend.shapes
     shapes.addShape("Ellipse", QRectF(12, 4, 40, 40), 1001)  # The top is at 32, 4.
-    shapes.selectPoint(0, False)
+    shapes.selectPoints([0], False)
     x = 32 + shapes.getPointsAt(1001)[0][4]
     editor.drag((x, 4), (32, 15))
     editor.window.grabWindow()  # Draws the points, to find the errors.
@@ -958,7 +1127,7 @@ def testMenuOfThePoints(editor):
     editor.click(entries[0], 20, 5)
     QTest.qWait(300)
     assert any(shapes.getPointsAt(1001)[0][2:])
-    shapes.selectPoint(1, True)
+    shapes.selectPoints([1], True)
     entries = rightClick(40, 10)  # A selected point: the others stay selected.
     assert texts(entries) == ["Add control points", "Remove control points", "Delete points"]
     editor.click(entries[1], 20, 5)
@@ -1002,10 +1171,10 @@ def testClickOnTheOutlineKeepsTheSelectedShape(editor):
     shapes = editor.backend.shapes
     editor.setShapes(makeBox(20, 10, 40, 40), makeBox(5, 5, 60, 45))
     shapes.select(0)
-    shapes.selectPoint(2, False)
+    shapes.selectPoints([2], False)
     position = editor.toWindow(editor.content, 20, 25)  # On its outline, below the other shape.
     QTest.mouseClick(editor.window, Qt.LeftButton, pos=position)
-    assert (shapes.selected, shapes.selectedPoints) == (0, [])
+    assert (shapes.selected, shapes.selectedPoints) == (0, [0, 3])  # Those of the edge.
     QTest.mouseDClick(editor.window, Qt.LeftButton, pos=position)
     assert (shapes.selected, [shape.pointCount for shape in shapes.data.shapes]) == (0, [5, 4])
     editor.click(editor.content, 30, 25)  # Away from its outline, the top one is selected at once.
@@ -1023,7 +1192,7 @@ def testHiddenPointsAreNotSelected(editor):
 
     def isKeptAfter(*keys):
         """Select a point, press some keys, and return True if it is still selected."""
-        shapes.selectPoint(1, False)
+        shapes.selectPoints([1], False)
         for key in keys:
             editor.press(key)
         QTest.qWait(1)
@@ -1278,17 +1447,21 @@ def getKeyFrames(shapes):
 
 def testDraggingAKeyInTheTimeline(editor):
     _, shapes = openKeys(editor)
+    shapes.setUseIncomingMask(False)  # It is already white behind the shape.
     editor.backend.showFrame(1003)
-    before, version = shapes.data, editor.backend.maskVersion
+    before, mask = shapes.data, editor.backend.imageProvider.mask
     x = editor.backend.points[0][0]
     last = pressTimeline(editor, 1006, 1005, 1004)
-    # During the drag, only the outline follows.
+    # During the drag, the outline and the mask follow.
     preview = editor.content.parentItem().property("preview")
     assert preview["points"][0][0] > x + 1
-    assert (shapes.data, editor.backend.maskVersion) == (before, version)
+    assert shapes.data is before
+    previewedMask = editor.backend.imageProvider.mask
+    assert (previewedMask != mask * 255).any()
     editor.window.grabWindow()  # Drawn without errors.
     QTest.mouseRelease(editor.window, Qt.LeftButton, pos=last)
     assert getKeyFrames(shapes) == [1, 1002, 1004]
+    assert (previewedMask == editor.backend.imageProvider.mask * 255).all()
     assert editor.backend.points[0][0] == pytest.approx(preview["points"][0][0])
     assert editor.backend.frame == 1003  # The current frame stays.
     assert shapes.historyNames[-1] == "box: move the key at 1006 to 1004"
@@ -1955,9 +2128,9 @@ def testCurvesSayWhatTheyShow(editor):
 
     assert texts() == ["box: whole shape", "15.0 px", "15.0 px"]
     editor.backend.showFrame(1011)
-    editor.backend.shapes.selectPoint(0, False)
+    editor.backend.shapes.selectPoints([0], False)
     assert texts() == ["box: 1 point", "30.0 px", "10.0 px"]
-    editor.backend.shapes.selectPoint(2, True)
+    editor.backend.shapes.selectPoints([2], True)
     assert texts() == ["box: 2 points", "35.0 px", "15.0 px"]
     editor.backend.shapes.select(-1)
     assert texts() == ["No shape", "", ""]
@@ -2077,12 +2250,12 @@ def testDraggingAKeyInTheCurves(editor):
     graph, shapes = openCurves(editor), editor.backend.shapes
     label = editor.find("selectedKeyLabel")
     editor.backend.showFrame(1003)
-    before, version = shapes.data, editor.backend.maskVersion
-    points = editor.backend.points
+    before, points = shapes.data, editor.backend.points
     top = graph.property("topValue")
     first, last = pressGraph(editor, graph, (1011, 35), (1010, 36), (1008, 45))
-    # During the drag, the outline and the curve follow, but not the mask or the scale.
-    assert shapes.data is before and editor.backend.maskVersion == version
+    # During the drag, the shape and the curve follow, but not the scale.
+    assert shapes.data is before
+    version = editor.backend.maskVersion
     preview = editor.content.parentItem().property("preview")
     assert preview["points"][0][0] > points[0][0] + 1
     assert findRow(editor, "curveValue0").property("text") == "23.6 px"
@@ -2290,10 +2463,9 @@ def testDraggingTheHandlesOfABezierKey(editor):
         before.shapes[0].getOutlineAt(1008))
     bezier = shapes.data
     editor.backend.showFrame(1008)
-    version = editor.backend.maskVersion
-
     _, last = pressGraph(editor, graph, findHandle(graph, True), (1008, 26), (1009, 25))
-    assert shapes.data is bezier and editor.backend.maskVersion == version
+    assert shapes.data is bezier
+    version = editor.backend.maskVersion
     preview = editor.content.parentItem().property("preview")
     assert preview["points"][0][0] < editor.backend.points[0][0] - 1
     assert findHandle(graph, True) == pytest.approx([1009, 25], abs=0.2)

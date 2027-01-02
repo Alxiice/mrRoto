@@ -15,6 +15,7 @@ ColumnLayout {
 
     /// The shape while a key is dragged, or null. See previewKeyMove.
     readonly property var preview: graph.preview
+    readonly property bool grabbing: graph.grabbing
     /// Key of the shape at the current frame, or null.
     readonly property var keyHere: shapes.keys.find(key => key.frame === view.frame) ?? null
 

@@ -47,6 +47,10 @@ class ImageProvider(QQuickImageProvider):
 # What divides the size of the images during the playback.
 PLAYBACK_SIZES: dict[str, int] = {"Full": 1, "Half": 2, "Quarter": 4}
 
+# Approximate width of the mask while a shape moves, if the image is larger. A full 4K mask takes
+# 50 ms, which is too slow to follow the mouse, and one of this size 11 ms.
+PREVIEW_WIDTH = 2048
+
 
 class Backend(QObject):
     """Gives the sequence of a session to QML, one frame at a time."""
@@ -95,7 +99,8 @@ class Backend(QObject):
         session.blocked.connect(self._setBlockReason)
         self._frame: int  # The current frame.
         self._maskProblem: str  # Why its mask cannot be read, or an empty text.
-        self.showFrame(views[0].frame)  # Sets both.
+        self._isMaskPreviewed: bool  # True while the mask is the one of previewMask.
+        self.showFrame(views[0].frame)  # Sets them.
         self._updateMissingFrames()
 
     @Slot(int)
@@ -141,6 +146,22 @@ class Backend(QObject):
         index = frames.index(self._frame) + offset
         if 0 <= index < len(frames):
             self.showFrame(frames[index])
+
+    @Slot(list)
+    def previewMask(self, points: list[list[float]]) -> None:
+        """Draw the mask with other points for the selected shape, while the user moves them.
+
+        Without points, draw the real mask again after a preview.
+        """
+        if points:
+            step = max(1, round(self._imageSize.width() / PREVIEW_WIDTH))
+            incoming = self.imageProvider.incoming[::step, ::step]
+            mask = drawMask(self._shapes.copyDataAndSetPoints(points), self._frame, incoming,
+                            (1 / step, 1 / step))
+            self._showMask(mask.astype(np.uint8) * 255)  # The type of the small copies.
+            self._isMaskPreviewed = True
+        elif self._isMaskPreviewed:
+            self._drawMask()
 
     @Slot(int, int, str, result=list)
     def getPixelAt(self, x: int, y: int, mode: str) -> list[float]:
@@ -222,8 +243,12 @@ class Backend(QObject):
     def _drawMask(self) -> None:
         """Correct the incoming mask of the current frame with the shapes."""
         played = self._cache.getPlayed()
-        self.imageProvider.mask = played[1] if played else drawMask(
-            self._shapes.data, self._frame, self.imageProvider.incoming)
+        self._isMaskPreviewed = False
+        self._showMask(played[1] if played else drawMask(
+            self._shapes.data, self._frame, self.imageProvider.incoming))
+
+    def _showMask(self, mask: np.ndarray) -> None:
+        self.imageProvider.mask = mask
         self._maskVersion += 1
         self.maskChanged.emit()
 

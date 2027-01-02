@@ -11,7 +11,10 @@ Press ++q++ for the **Select** tool. Then click a shape, on the image or in the 
 
 - **The whole shape:** drag inside it.
 - **One point:** drag it.
-- **Several points:** ++shift++ + click each one, then drag one of them.
+- **One edge:** drag the line between two points. Both points move.
+- **Several points or edges:** ++shift++ + click each one, then drag one of them.
+
+What you are about to move is highlighted under the mouse. If nothing is, you move the whole shape.
 
 Press ++esc++ during a drag to cancel it.
 

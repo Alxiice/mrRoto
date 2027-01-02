@@ -15,6 +15,8 @@ Item {
     required property var selectedPoints
     required property color color
     required property real zoom
+    /// The point or the control point to draw larger, or nothing. See findControlPoint.
+    property var highlighted: []
 
     Repeater {
         model: root.points.length
@@ -25,6 +27,7 @@ Item {
             required property int index
             readonly property var row: root.points[index] ?? [0, 0]
             readonly property bool selected: root.selectedPoints.includes(index)
+            readonly property bool highlighted: root.highlighted[0] === index
 
             x: row[0]
             y: row[1]
@@ -39,13 +42,18 @@ Item {
                     tangent: Qt.vector2d(shapePoint.row[modelData], shapePoint.row[modelData + 1])
                         .times(root.zoom)
                     color: root.color
+                    highlighted: shapePoint.highlighted && root.highlighted[1] === modelData
                 }
             }
 
             Rectangle {
+                readonly property bool highlighted: shapePoint.highlighted
+                    && root.highlighted[1] === 0
+
+                objectName: "shapePoint"
                 anchors.centerIn: parent
-                width: 9
-                height: 9
+                width: highlighted ? 13 : 9
+                height: width
                 color: shapePoint.selected ? "white" : root.color
                 border.color: "#16181a"
             }

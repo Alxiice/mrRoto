@@ -37,6 +37,7 @@ class ShapeEditor(QObject):
     selectionChanged = Signal()
     drawingChanged = Signal()
     historyChanged = Signal()  # What undo and redo can do.
+    toolNeeded = Signal(str)   # Undo and redo need this tool.
 
     def __init__(self, data: RotoData, frames: list[int], historyPath: Path | None = None) -> None:
         super().__init__()
@@ -51,6 +52,13 @@ class ShapeEditor(QObject):
         """Return the RotoData to show and to save."""
         return self._history.data
 
+    def copyDataAndSetPoints(self, points: list[list[float]]) -> RotoData:
+        """Return a copy of the data, where the selected shape has these points at all frames."""
+        shapes = list(self.data.shapes)
+        path = Curve({0: Key(np.array(points))})
+        shapes[self._selected] = replace(shapes[self._selected], path=path)
+        return replace(self.data, shapes=shapes)
+
     @Slot(int)
     def select(self, index: int) -> None:
         """Select a shape by its position in the list, or none with -1, without its points."""
@@ -59,16 +67,16 @@ class ShapeEditor(QObject):
             self._selectedPoints = []
             self.selectionChanged.emit()
 
-    @Slot(int, bool)
-    def selectPoint(self, index: int, extend: bool) -> None:
-        """Select only this point of the selected shape.
+    @Slot(list, bool)
+    def selectPoints(self, indices: list[int], extend: bool) -> None:
+        """Select only these points of the selected shape.
 
-        To extend the selection, add the point to the others, or remove it if it is already there.
+        To extend the selection, add them to the others, or remove them if they are all there.
         """
+        points = set(indices)
         if extend:
-            points = set(self._selectedPoints) ^ {index}
-        else:
-            points = {index}
+            selected = set(self._selectedPoints)
+            points = selected - points if points <= selected else selected | points
         self._selectedPoints = sorted(points)
         self.selectionChanged.emit()
 
@@ -105,10 +113,18 @@ class ShapeEditor(QObject):
         """Return True if the selected shape is under a position, even below other shapes."""
         return self._selected in self._findUnder(position, frame)
 
-    @Slot(QPointF, float, int, result=bool)
-    def isOnSelectedOutline(self, position: QPointF, radius: float, frame: int) -> bool:
-        """Return True if the outline of the selected shape passes near a position."""
-        return self._findOnSelectedOutline(position, radius, frame) is not None
+    @Slot(QPointF, float, int, result="QVariantMap")
+    def findEdge(self, position: QPointF, radius: float, frame: int) -> dict[str, Any]:
+        """Return the edge of the selected shape that passes near a position, or nothing.
+
+        It has the indices of the points at its two ends, and its SVG path.
+        """
+        found = self._findOnSelectedOutline(position, radius, frame)
+        if not found:
+            return {}
+        outline = self.data.shapes[self._selected].getOutlineAt(frame)
+        ends = [found[0], (found[0] + 1) % len(outline)]
+        return {"points": ends, "path": outlineToSvg(outline[ends], closed=False)}
 
     @Slot(list, QPointF, int, bool, result="QVariantMap")
     def previewMove(self, controlPoint: list[int], offset: QPointF, frame: int,
@@ -361,14 +377,25 @@ class ShapeEditor(QObject):
 
     @Slot()
     def undo(self) -> None:
-        """Undo the last change, or the last point of the shape being drawn."""
+        """Undo the last change, or the last point of the shape being drawn.
+
+        If this change closed a bezier shape, the shape is open again, with all its points.
+        """
         if self._drawn:
             self._setDrawn(self._drawn[:-1])
-        else:
-            self._moveInHistory(self._history.undo)
+            return
+        reopened = self._getClosedDrawing(self._history.index)
+        self._moveInHistory(self._history.undo)
+        if reopened:
+            self.toolNeeded.emit("Bezier")  # First, as a change of tool cancels the drawing.
+            self._setDrawn(reopened)
 
     @Slot()
     def redo(self) -> None:
+        """Redo the last change that was undone. This closes again a shape that undo reopened."""
+        if self._drawn:
+            self._setDrawn([])
+            self.toolNeeded.emit("Select")
         self._moveInHistory(self._history.redo)
 
     @Slot(int)
@@ -383,6 +410,20 @@ class ShapeEditor(QObject):
         self._drawn = points
         self.drawingChanged.emit()
         self.historyChanged.emit()
+
+    def _getClosedDrawing(self, index: int) -> list[list[float]]:
+        """Return the points of the bezier shape closed by a change of the history, if any."""
+        state = self._history.getState(index)
+        # The history on the disk only has names. No other change can have this one.
+        if not re.fullmatch(r"Bezier \d+: draw", state.name):
+            return []
+        key, = state.data.shapes[-1].path.keys.values()
+        return key.values.tolist()
+
+    def _canRedo(self) -> bool:
+        """Return True if there is a change to redo, and no drawing that redo would lose."""
+        return self._history.canRedo and (
+            not self._drawn or self._drawn == self._getClosedDrawing(self._history.index + 1))
 
     def _addShape(self, tool: str, points: np.ndarray, frame: int) -> None:
         """Add a shape with a key at this frame, and select it."""
@@ -609,8 +650,7 @@ class ShapeEditor(QObject):
     useIncomingMask = Property(bool, lambda self: self.data.useIncomingMask, notify=dataChanged)
     canUndo = Property(bool, lambda self: bool(self._drawn) or self._history.canUndo,
                        notify=historyChanged)
-    canRedo = Property(bool, lambda self: not self._drawn and self._history.canRedo,
-                       notify=historyChanged)
+    canRedo = Property(bool, _canRedo, notify=historyChanged)
     historyNames = Property(list, lambda self: self._history.names, notify=historyChanged)
     historyIndex = Property(int, lambda self: self._history.index, notify=historyChanged)
     historyProblem = Property(str, lambda self: self._history.problem, notify=historyChanged)
