@@ -45,7 +45,7 @@ The node reads the masks of an image sequence, corrects them with the shapes of 
 writes them in a new folder that other nodes can use in the same way. Images without a mask start
 black.
 
-The masks only have black and white pixels. A gray pixel becomes white from 50%.
+By default, the masks only have black and white pixels. A gray pixel becomes white from 50%.
 """
 
     size = countViews
@@ -79,6 +79,24 @@ The masks only have black and white pixels. A gray pixel becomes white from 50%.
             value="",
             advanced=True,
         ),
+        desc.ChoiceParam(
+            name="outputType",
+            label="Output Type",
+            description="Values of the masks:\n"
+                        " - binary: only black and white. A gray pixel becomes white from 50%.\n"
+                        " - soft: also the grays of the edges and of the incoming masks.\n"
+                        "AliceVision keeps every pixel that is not black, so a soft mask is "
+                        "larger for its nodes.",
+            value="binary",
+            values=["binary", "soft"],
+            exclusive=True,
+        ),
+        desc.BoolParam(
+            name="maskInvert",
+            label="Invert Masks",
+            description="Exchange black and white in the masks.",
+            value=False,
+        ),
     ]
 
     outputs = [
@@ -105,12 +123,13 @@ The masks only have black and white pixels. A gray pixel becomes white from 50%.
     def processChunk(self, chunk) -> None:
         """Write the masks of one block of images."""
         import numpy as np
-        from rotoLib.rasterizer import drawMask
+        from rotoLib.rasterizer import Output, drawMask
         from rotoLib.sequence import checkSequence, findMasks, loadViews, readMask, writeMask
         from rotoLib.shapes import fromJson
 
         node = chunk.node
         data = fromJson(node.shapes.value)
+        output = Output(node.outputType.value == "soft", node.maskInvert.value)
         # With evalValue, a path can have variables, like ${ASSETS}/masks.
         masksFolder = node.masksFolder.evalValue if data.useIncomingMask else ""
         if masksFolder and not Path(masksFolder).is_dir():
@@ -129,4 +148,4 @@ The masks only have black and white pixels. A gray pixel becomes white from 50%.
                 if masksFolder:
                     logger.warning(f"No mask for '{view.path.name}': it starts black.")
             writeMask(Path(node.output.value, view.path.stem + ".exr"),
-                      drawMask(data, view.frame, mask))
+                      drawMask(data, view.frame, mask, output=output))
