@@ -6,6 +6,7 @@
 |---|---|
 | Select | ++q++ |
 | Draw a bezier shape | ++b++ |
+| Draw a B-spline | ++p++ |
 | Draw a rectangle | ++r++ |
 | Draw an ellipse | ++e++ |
 | Show the curves, or the timeline | ++c++ |

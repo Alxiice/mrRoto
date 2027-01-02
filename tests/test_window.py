@@ -799,7 +799,7 @@ def testDrawingAnEllipseFromTheMenu(editor):
     editor.click(editor.find("newShapeButton"), 10, 10)
     QTest.qWait(300)  # The menu opens with an animation.
     entries = editor.find("newShapeMenu").property("contentItem")
-    editor.click(entries, 20, entries.height() * 5 / 6)  # The last of three.
+    editor.click(entries, 20, entries.height() * 7 / 8)  # The last of four.
     QTest.qWait(300)
     editor.drag((-2, 5), (66, 45))  # It can start outside of the image.
     editor.release(66, 45)
@@ -838,6 +838,32 @@ def testDrawingABezierShape(editor):
     assert points[2, 2:] == pytest.approx([10, -2, -10, 2], abs=0.1)
     assert not points[[0, 1, 3], 2:].any()
     assert editor.find("toolPanel").property("tool") == "Select"
+
+
+def testDrawingABspline(editor):
+    shapes = editor.backend.shapes
+    editor.press(Qt.Key_P)
+    drawPoints(editor, (10, 10), (50, 10))
+    editor.drag((50, 40), (55, 45))  # A drag does not curve the point.
+    editor.release(55, 45)
+    editor.window.grabWindow()  # Drawn without errors.
+    drawPoints(editor, (10, 40), (10, 10))  # Closed on its first point.
+    shape, = shapes.data.shapes
+    assert (shape.name, shape.kind) == ("B-Spline 1", "bspline")
+    assert shape.path.getValueAt(1001) == pytest.approx(
+        np.array([[10, 10], [50, 10], [50, 40], [10, 40]]), abs=0.1)
+    assert editor.find("toolPanel").property("tool") == "Select"
+    before = shape.getOutlineAt(1001)
+    editor.drag((50, 40), (55, 42), (60, 45))  # A point, which is outside the outline.
+    lines = editor.find("pointLines")
+    assert lines.property("path").count("L") == 3 and lines.property("path").endswith("Z")
+    editor.release(60, 45)
+    shape, = shapes.data.shapes
+    assert shape.path.getValueAt(1001)[2] == pytest.approx([60, 45], abs=0.1)
+    assert (shape.getOutlineAt(1001) != before).any()
+    x, y = shape.getOutlineAt(1001)[0, :2]
+    QTest.mouseDClick(editor.window, Qt.LeftButton, pos=editor.toWindow(editor.content, x, y))
+    assert shapes.data.shapes[0].pointCount == 5
 
 
 def testEnterClosesABezierShape(editor):

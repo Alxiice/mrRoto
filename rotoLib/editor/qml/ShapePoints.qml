@@ -10,13 +10,25 @@ import QtQuick
 Item {
     id: root
 
-    /// Rows of x, y, then the two tangents, which are relative to the point.
+    /// Rows of x, y, then the two tangents, which are relative to the point. Those of a B-spline
+    /// have no tangents.
     required property var points
     required property var selectedPoints
     required property color color
     required property real zoom
     /// The point or the control point to draw larger, or nothing. See findControlPoint.
     property var highlighted: []
+    property bool closed: true  // False while the shape is drawn.
+
+    // The outline of a B-spline does not go through its points, so straight lines join them.
+    Outline {
+        objectName: "pointLines"
+        path: root.points[0]?.length === 2
+            ? "M" + root.points.map(row => row.join(" ")).join("L") + (root.closed ? "Z" : "") : ""
+        lineColor: root.color
+        dashed: true
+        zoom: root.zoom
+    }
 
     Repeater {
         model: root.points.length

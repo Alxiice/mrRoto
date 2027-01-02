@@ -20,10 +20,12 @@ MouseArea {
     /// Distance where a point or an outline can still be clicked, in pixels of the image.
     readonly property real radius: 8 / image.scale
 
-    /// True between the first point of a bezier shape and its end. The button can be up.
+    /// True for the tools that draw a shape point by point, and not in a box.
+    readonly property bool drawsPoints: tool === "Bezier" || tool === "B-Spline"
+    /// True between the first point of such a shape and its end. The button can be up.
     readonly property bool drawing: drawnCount > 0
     readonly property int drawnCount: shapes.drawing.points?.length ?? 0
-    /// True while the left button is used on the shapes, or a bezier shape is drawn.
+    /// True while the left button is used on the shapes, or a shape is drawn point by point.
     readonly property bool editing: action !== "" || drawing
 
     /// What the left button does while it is down: "draw" a box, "curve" a new point, "click", then
@@ -109,17 +111,18 @@ MouseArea {
         return grabbed.edge.points ?? [controlPoint[0]]
     }
 
-    /// Add a point to the bezier shape, which a drag can then curve, or close the shape.
+    /// Add a point to the shape, which a drag can then curve on a bezier one, or close the shape.
     function drawPoint() {
         if (shapes.isOnFirstPoint(start, radius)) {
             closeDrawing()
         } else {
-            shapes.drawPoint(start, radius)
-            action = "curve"
+            shapes.drawPoint(start, radius, tool)
+            if (tool === "Bezier")
+                action = "curve"
         }
     }
 
-    /// Close the bezier shape. This does nothing if it has too few points.
+    /// Close the shape being drawn. This does nothing if it has too few points.
     function closeDrawing() {
         if (shapes.closeDrawing(frame))
             drawn()
@@ -145,7 +148,7 @@ MouseArea {
             openMenu(start)
         else if (tool === "Select")
             grab(mouse.modifiers & Qt.ShiftModifier)
-        else if (tool === "Bezier")
+        else if (drawsPoints)
             drawPoint()
         else
             action = "draw"

@@ -12,11 +12,13 @@ Shape {
     required property color lineColor
     required property real zoom
     property bool selected: false
+    property bool dashed: false
 
     preferredRendererType: Shape.CurveRenderer  // Curves stay smooth when they are enlarged.
 
     ShapePath {
         strokeColor: root.lineColor
+        strokeStyle: root.dashed ? ShapePath.DashLine : ShapePath.SolidLine
         strokeWidth: (root.selected ? 2.5 : 1.25) / root.zoom
         fillColor: "transparent"
 

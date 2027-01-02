@@ -281,6 +281,21 @@ def gifBezier(studio: Studio) -> None:
     editor.stopGif()
 
 
+def gifBspline(studio: Studio) -> None:
+    """Draw a balloon with a B-spline."""
+    editor = studio.open(1015, masks=False)
+    center = getBalloonCenter(1015)
+    zoomAt(editor, (center.x(), center.y() + 20), 2.6)
+    editor.startGif(IMAGES / "bspline.gif", getImageRegion(editor))
+    editor.wait(0.5)
+    editor.type(Qt.Key_P, "P")
+    points = [(0, -95), (61, -67), (87, 0), (61, 67), (0, 95), (-61, 67), (-87, 0), (-61, -67)]
+    for x, y in [*points, points[0]]:
+        editor.click(editor.locate((center.x() + x, center.y() + y)))
+    editor.wait(0.8)
+    editor.stopGif()
+
+
 def gifPoints(studio: Studio) -> None:
     """Change an ellipse so that it also covers the basket of the balloon."""
     editor = studio.open(1015, masks=False)
