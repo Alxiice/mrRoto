@@ -20,7 +20,8 @@ Press ++esc++ during a drag to cancel it.
 
 ## Add and delete points
 
-- **Add a point:** double-click the outline. The shape does not change until you move the point.
+- **Add a point:** double-click the outline. The shape does not change until you move the point,
+  except a B-spline, which comes a little closer to its points.
 - **Delete points:** select them, then press ++del++.
 
 ![Adding two points to an ellipse, then moving them to cover the basket of a balloon](../images/points.gif)
@@ -40,6 +41,8 @@ Click a point to show its two control points.
 
 - Drag a control point to change the curve. The opposite one turns with it.
 - Hold ++alt++ to move it alone, and make an angle.
+
+A B-spline has no control points: move its points instead.
 
 ## Turn a corner into a curve
 

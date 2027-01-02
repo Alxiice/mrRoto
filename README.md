@@ -12,8 +12,8 @@ Automatic masks are rarely perfect: a sail is missing for a few frames, or a lig
 mistake. mrRoto lets you fix these frames with animated shapes, or draw a mask from scratch. The
 result is a folder of masks that the other nodes read like any other.
 
-**Status:** in development. The editor draws bezier shapes, rectangles and ellipses, and animates
-them with keys. It plays large images at the real speed, with the corrected masks.
+**Status:** in development. The editor draws bezier shapes, B-splines, rectangles and ellipses, and
+animates them with keys. It plays large images at the real speed, with the corrected masks.
 
 ![Drawing the missing sail of a boat, then removing a lighthouse](docs/images/home.gif)
 
