@@ -43,7 +43,8 @@ class Recorder:
         sessionPath = views[0].path.parent / "session.json"
         sessionPath.write_text(json.dumps({
             "nodeName": "Roto_1", "nodeLabel": "Roto", "shapes": shapes, "scene": "",
-            "sfmData": "", "masksFolder": str(masksFolder or "")}), "utf-8")
+            "sfmData": "", "masksFolder": str(masksFolder or ""),
+            "output": {"isSoft": False, "isInverted": False}}), "utf-8")
         self.session: Session = Session(sessionPath)
         copies = SavedCopies(sessionPath.with_name("copies"))
         self.backend: Backend = Backend(self.session, views, savedCopies=copies)

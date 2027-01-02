@@ -23,7 +23,8 @@ class FakeAttribute:
 
 def makeNode(graph):
     """Return a fake Roto node."""
-    values = {"input": "/a.sfm", "masksFolder": "/masks", "shapes": "old"}
+    values = {"input": "/a.sfm", "masksFolder": "/masks", "shapes": "old",
+              "outputType": "binary", "maskInvert": False}
     attributes = {name: FakeAttribute(value) for name, value in values.items()}
     return SimpleNamespace(graph=graph, locked=False, getName=lambda: "Roto_1", **attributes)
 
@@ -56,6 +57,7 @@ def testVariablesOfThePathsAreReplaced(editor, monkeypatch):
     other.launch()
     session = json.loads(other.sessionPath.read_text("utf-8"))
     assert (session["sfmData"], session["masksFolder"]) == ("/assets/a.sfm", "/assets/masks")
+    assert session["output"] == {"isSoft": False, "isInverted": False}
     other.folder.cleanup()
 
 
@@ -108,6 +110,13 @@ def testChangedInputBlocksUntilItIsBack(editor, name):
     attribute.value = before
     editor._checkNode()
     assert editor.sent == [b"blocked: The inputs of the node have changed.\n", b"unblocked\n"]
+
+
+def testOutputSettingsAreSentWithoutBlocking(editor):
+    editor.node.outputType.value = "soft"
+    editor._checkNode()
+    editor._checkNode()
+    assert editor.sent == [b'output: {"isSoft": true, "isInverted": false}\n']
 
 
 def testDeletedNodeBlocksUntilItIsBack(editor):

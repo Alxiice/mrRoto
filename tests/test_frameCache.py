@@ -10,7 +10,7 @@ from PySide6.QtCore import QCoreApplication
 from rotoLib.editor import frameCache, savedCopies
 from rotoLib.editor.frameCache import FrameCache
 from rotoLib.editor.savedCopies import SavedCopies
-from rotoLib.rasterizer import drawMask
+from rotoLib.rasterizer import Output, drawMask
 from rotoLib.sequence import View, writeMask
 from rotoLib.shapes import RotoData
 from test_rasterizer import makeBox
@@ -43,9 +43,9 @@ def reads(app, monkeypatch):
         reads.append((view.frame, name))
         return np.zeros((2, 2, 3))
 
-    def draw(data, frame, incoming, scale):
+    def draw(data, frame, *args):
         reads.append((frame, "mask"))
-        return drawMask(data, frame, incoming, scale)
+        return drawMask(data, frame, *args)
 
     monkeypatch.setattr(frameCache, "THREAD_COUNT", 1)
     monkeypatch.setattr(frameCache, "readImage", lambda view: read("full", view))
@@ -195,7 +195,7 @@ def testSmallMaskFollowsAnImageOfAnySize():
     """858 rows become 215 at quarter size, which are a little less than 4 rows each."""
     view = View(1, 1, Path("image.png"), 2048, 858)
     data = RotoData(shapes=[makeBox(0, 0, 2048, 805)])
-    mask = frameCache._drawCopyMask(data, view, np.zeros((215, 512), np.uint8))
+    mask = frameCache._drawCopyMask(data, view, np.zeros((215, 512), np.uint8), Output())
     assert (mask[:, 0] > 0).sum() == round(805 * 215 / 858) == 202
 
 
