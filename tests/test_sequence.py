@@ -7,8 +7,8 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from rotoLib.sequence import (NO_FRAME, View, checkSequence, findMasks, loadViews, openImage,
-                              readMask, writeMask)
+from rotoLib.sequence import (NO_FRAME, View, checkSequence, findMasks, getMaskExtension,
+                              loadViews, openImage, readMask, writeMask)
 
 EXAMPLE = Path(__file__).parents[1] / "examples" / "sailboat"
 VIEW = View(viewId=501, frame=9, path=Path("/shot/a.0009.png"), width=64, height=48)
@@ -77,13 +77,21 @@ def testCaseOfTheNamesDoesNotMatterOnWindows(tmp_path):
     assert findMasks(tmp_path, [VIEW]) == {9: tmp_path / "A.0009.PNG"}
 
 
-def testWrittenMaskIsReadBack(tmp_path):
+@pytest.mark.parametrize("name, step", [("mask.exr", 0), ("mask.png", 1 / 255),
+                                        ("mask.jpg", 3 / 255)])
+def testWrittenMaskIsReadBack(tmp_path, name, step):
     pytest.importorskip("OpenImageIO")
     mask = np.zeros((48, 64), np.float32)
     mask[10:20, 30:40] = 1
     mask[20, 30] = 0.5
-    writeMask(tmp_path / "mask.exr", mask)
-    assert (readMask(tmp_path / "mask.exr", VIEW) == mask).all()
+    writeMask(tmp_path / name, mask)
+    assert readMask(tmp_path / name, VIEW) == pytest.approx(mask, abs=step)
+
+
+@pytest.mark.parametrize("image, extension", [
+    ("a.1.exr", ".exr"), ("a.1.png", ".png"), ("a.1.JPG", ".jpg"), ("a.1.tif", ".jpg")])
+def testMaskExtensionIsTheOneOfTheImages(image, extension):
+    assert getMaskExtension([replace(VIEW, path=Path(image))]) == extension
 
 
 def testMaskOfAnotherSizeIsRefused(tmp_path):

@@ -86,7 +86,12 @@ class Editor:
         """Open or close the settings of the shapes, and wait for the end of the transition."""
         self.window.grabWindow()  # Places the button.
         self.click(self.find("settingsButton"), 10, 10)
-        QTest.qWait(300)  # It lasts 150 ms.
+        settings = self.find("settings")
+        grid, = settings.childItems()
+        isOpen = self.find("shapePanel").property("settingsOpen")
+        # It lasts 150 ms, but much longer on a slow computer.
+        waitFor(lambda: settings.property("shownHeight")
+                == (grid.implicitHeight() + 8 if isOpen else 0))
         self.window.grabWindow()  # Places the settings.
 
     def toWindow(self, item, x, y):
@@ -117,7 +122,8 @@ def editor(app, tmp_path):
         views.append(View(viewId=frame, frame=frame, path=path, width=64, height=48))
     path = tmp_path / "session.json"
     path.write_text(json.dumps({"nodeName": "Roto_1", "nodeLabel": "Roto", "shapes": "",
-                                "scene": "", "sfmData": "", "masksFolder": str(masksFolder)}))
+                                "scene": "", "sfmData": "", "masksFolder": str(masksFolder),
+                                "output": {"isSoft": False, "isInverted": False}}))
     # The tests do not read or change the settings of the user.
     QSettings.setDefaultFormat(QSettings.IniFormat)
     QSettings.setPath(QSettings.IniFormat, QSettings.UserScope, str(tmp_path))
@@ -140,6 +146,28 @@ def testModesShowTheMaskAndTheImage(editor):
     assert editor.colors() == [(255, 255, 255), (0, 0, 0)]
     editor.press(Qt.Key_4)
     assert editor.colors() == [gray, gray]
+
+
+def testMaskFollowsTheOutputSettingsOfTheNode(editor):
+    mask = np.zeros((48, 64), np.float32)
+    mask[:, :32] = 0.2
+    for frame in FRAMES:
+        writeMask(Path(editor.session.masksFolder, f"image.{frame}.exr"), mask)
+    editor.backend.reloadMasks()
+    editor.press(Qt.Key_2)
+    white, black = (255, 255, 255), (0, 0, 0)
+    for isSoft, isInverted, left, right in (
+            (False, False, black, black), (False, True, white, white),
+            (True, False, (51, 51, 51), black), (True, True, (204, 204, 204), white)):
+        settings = json.dumps({"isSoft": isSoft, "isInverted": isInverted})
+        editor.session.receive(f"output: {settings}")
+        assert editor.colors() == [left, right]
+        editor.waitForImages()
+        for small in editor.backend._cache._masks.values():  # Those of the playback.
+            assert small[12, [8, 24]].tolist() == [left[0], right[0]]
+    editor.setShapes(makeBox(0, 0, 10, 10))
+    editor.backend.previewMask(editor.backend.points)
+    assert editor.colors() == [(204, 204, 204), white]
 
 
 @pytest.mark.parametrize("name, gray", [("Gain", 140), ("Gamma", 162)])

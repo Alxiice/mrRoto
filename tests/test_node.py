@@ -10,7 +10,7 @@ pytest.importorskip("meshroom.core")
 pytest.importorskip("pyalicevision")
 
 from mrRoto.Roto import Roto, RotoShapesParam, countViews  # noqa: E402
-from rotoLib.sequence import View, readMask, writeMask  # noqa: E402
+from rotoLib.sequence import View, loadViews, readMask, writeMask  # noqa: E402
 from rotoLib.shapes import RotoData, toJson  # noqa: E402
 from test_launcher import FakeAttribute  # noqa: E402
 from test_rasterizer import makeBox  # noqa: E402
@@ -29,7 +29,11 @@ def node(tmp_path):
         writeMask(masksFolder / f"a.{frame}.exr", np.full((48, 64), frame / 4))
     sfmData = writeSfmData(tmp_path / "shot.sfm", [f"a.{frame}.png" for frame in FRAMES])
     values = {"input": sfmData, "masksFolder": masksFolder, "shapes": "", "output": output}
-    return SimpleNamespace(**{name: FakeAttribute(str(value)) for name, value in values.items()})
+    attributes = {name: FakeAttribute(str(value)) for name, value in values.items()}
+    return SimpleNamespace(**attributes, outputType=FakeAttribute("binary"),
+                           maskInvert=FakeAttribute(False),
+                           keepFilename=FakeAttribute(True), extensionOut=FakeAttribute("exr"),
+                           masks=FakeAttribute(None))
 
 
 def compute(node, start, end):
@@ -67,6 +71,24 @@ def testShapesChangeTheMasksOfTheirFrames(node):
                             makeBox(0, 0, 64, 48, range=(4, 9), operation="subtract")])
     node.shapes.value = toJson(data)
     assert compute(node, 0, 4) == {"a.1.exr": 0, "a.2.exr": 1, "a.3.exr": 1, "a.4.exr": 0}
+
+
+def testSoftAndInvertedMasks(node):
+    node.outputType.value = "soft"
+    assert compute(node, 0, 2) == {"a.1.exr": 0.25, "a.2.exr": 0.5}
+    node.maskInvert.value = True
+    assert compute(node, 0, 2) == {"a.1.exr": 0.75, "a.2.exr": 0.5}
+
+
+def testNamesAndFormatOfTheMasks(node):
+    for extension, written in (("exr", "exr"), ("jpg", "jpg"), ("match images", "png")):
+        node.extensionOut.value = extension
+        assert compute(node, 0, 2) == {f"a.1.{written}": 0, f"a.2.{written}": 1}
+        assert node.masks.value == f"{node.output.value}/<FILESTEM>.{written}"
+    node.keepFilename.value = False
+    views = loadViews(node.input.value)
+    assert compute(node, 0, 2) == {f"{views[0].viewId}.png": 0, f"{views[1].viewId}.png": 1}
+    assert node.masks.value == f"{node.output.value}/<VIEW_ID>.png"
 
 
 def testIncomingMaskThatIsTurnedOffIsNotRead(node):

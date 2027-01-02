@@ -3,7 +3,7 @@ import numpy as np
 import pytest
 
 from rotoLib.curves import LINEAR, Curve, Key
-from rotoLib.rasterizer import drawMask
+from rotoLib.rasterizer import Output, drawMask
 from rotoLib.shapes import RotoData, Shape, makeEllipse, makeRectangle
 
 BLACK = np.zeros((48, 66), np.float32)  # Qt adds bytes at the end of the rows of this width.
@@ -14,8 +14,9 @@ def makeBox(left, top, right, bottom, **settings):
     return Shape("box", Curve({1: Key(makeRectangle(left, top, right, bottom))}), **settings)
 
 
-def draw(*shapes, incoming=BLACK, frame=1, useIncomingMask=True):
-    return drawMask(RotoData(useIncomingMask, list(shapes)), frame, incoming)
+def draw(*shapes, incoming=BLACK, frame=1, useIncomingMask=True, **output):
+    return drawMask(RotoData(useIncomingMask, list(shapes)), frame, incoming,
+                    output=Output(**output))
 
 
 def fill(left, top, right, bottom):
@@ -71,6 +72,27 @@ def testMaskIsBinaryWithAndWithoutShapes(shapes):
     incoming = BLACK.copy()
     incoming[0, :6] = (-1, 0.02, 0.499, 0.5, 0.98, 7)
     assert draw(*shapes, incoming=incoming)[0, :6].tolist() == [0, 0, 0, 1, 1, 1]
+
+
+@pytest.mark.parametrize("shapes", [[], [makeBox(60, 0, 66, 48)]])
+def testSoftMaskKeepsTheGrays(shapes):
+    incoming = BLACK.copy()
+    incoming[0, :4] = (-1, 0.2, 0.8, 7)
+    soft = draw(*shapes, incoming=incoming, isSoft=True)
+    assert soft[0, :4].tolist() == pytest.approx([0, 0.2, 0.8, 1], abs=0.01)
+
+
+def testSoftMaskHasSmoothEdges():
+    mask = draw(makeBox(10.25, 0, 30, 48), isSoft=True)
+    assert mask[24, 9:12].tolist() == pytest.approx([0, 0.75, 1], abs=0.05)
+
+
+def testInvertedMask():
+    box = makeBox(10, 5, 30, 20)
+    assert (draw(box, isInverted=True) == 1 - fill(10, 5, 30, 20)).all()
+    assert (draw(isInverted=True) == 1).all()
+    gray = np.full_like(BLACK, 0.2)
+    assert draw(incoming=gray, isSoft=True, isInverted=True) == pytest.approx(1 - gray)
 
 
 def testOnlyActiveShapesAreDrawn():

@@ -7,12 +7,12 @@ from PySide6.QtCore import Property, QLocale, QObject, QSize, Signal, Slot
 from PySide6.QtGui import QImage
 from PySide6.QtQuick import QQuickImageProvider
 
-from rotoLib.editor.display import imageToScreen, maskToMatte, maskToTint, outlineToSvg
+from rotoLib.editor.display import imageToScreen, maskToMatte, maskToTint, outlineToSvg, toBytes
 from rotoLib.editor.frameCache import FrameCache
 from rotoLib.editor.savedCopies import SavedCopies
 from rotoLib.editor.session import Session
 from rotoLib.editor.shapeEditor import ShapeEditor
-from rotoLib.rasterizer import drawMask
+from rotoLib.rasterizer import Output, drawMask
 from rotoLib.sequence import View, findMasks, readMask
 from rotoLib.shapes import RotoData
 
@@ -71,6 +71,7 @@ class Backend(QObject):
         super().__init__()
         self.imageProvider: ImageProvider = ImageProvider()
         self._session: Session = session
+        self._output: Output = session.output
         self._views: dict[int, View] = {view.frame: view for view in views}
         self._maskPaths: dict[int, Path] = self._findMasks()  # By frame.
         self._imageSize: QSize = QSize(views[0].width, views[0].height)
@@ -82,7 +83,7 @@ class Backend(QObject):
         self._shapes: ShapeEditor = ShapeEditor(session.data, list(self._views), historyPath)
         self._savedCopies: SavedCopies | None = savedCopies
         self._cache: FrameCache = FrameCache(self._views, self._maskPaths, self._shapes.data,
-                                             savedCopies)
+                                             savedCopies, session.output)
         self._playbackSize: str = "Half"
         self._savedData: RotoData = self._shapes.data  # What the node has.
         self._sentData: RotoData = self._shapes.data   # What the last save sent.
@@ -97,6 +98,7 @@ class Backend(QObject):
         session.saved.connect(self._onSaved)
         session.refused.connect(lambda reason: self._setSaveStatus(f"Not saved: {reason}"))
         session.blocked.connect(self._setBlockReason)
+        session.outputChanged.connect(self._setOutput)
         self._frame: int  # The current frame.
         self._maskProblem: str  # Why its mask cannot be read, or an empty text.
         self._isMaskPreviewed: bool  # True while the mask is the one of previewMask.
@@ -157,8 +159,8 @@ class Backend(QObject):
             step = max(1, round(self._imageSize.width() / PREVIEW_WIDTH))
             incoming = self.imageProvider.incoming[::step, ::step]
             mask = drawMask(self._shapes.copyDataAndSetPoints(points), self._frame, incoming,
-                            (1 / step, 1 / step))
-            self._showMask(mask.astype(np.uint8) * 255)  # The type of the small copies.
+                            (1 / step, 1 / step), self._output)
+            self._showMask(toBytes(mask))  # The type of the small copies.
             self._isMaskPreviewed = True
         elif self._isMaskPreviewed:
             self._drawMask()
@@ -245,7 +247,7 @@ class Backend(QObject):
         played = self._cache.getPlayed()
         self._isMaskPreviewed = False
         self._showMask(played[1] if played else drawMask(
-            self._shapes.data, self._frame, self.imageProvider.incoming))
+            self._shapes.data, self._frame, self.imageProvider.incoming, output=self._output))
 
     def _showMask(self, mask: np.ndarray) -> None:
         self.imageProvider.mask = mask
@@ -266,6 +268,12 @@ class Backend(QObject):
         self._cache.setData(self._shapes.data)
         self._drawMask()
         self._showIfSaved()
+
+    def _setOutput(self, output: Output) -> None:
+        """Show the masks with other settings of the node."""
+        self._output = output
+        self._cache.setOutput(output)
+        self._drawMask()
 
     def _onSaved(self) -> None:
         # The shapes may have changed since they were sent.

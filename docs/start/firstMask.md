@@ -81,9 +81,10 @@ The camera moves at a constant speed, so the rectangle follows the lighthouse wi
 2. In Meshroom, compute the `Roto` node.
 3. Connect its **Masks Folder** output to the nodes that use the masks.
 
-!!! warning "Set the mask extension to `exr`"
+!!! warning "Check the mask extension"
 
-    mrRoto writes EXR masks. Many nodes look for PNG masks by default, and ignore the others. See
+    mrRoto writes masks in the format of the images by default: PNG here. Many nodes only look for PNG
+    masks by default, so they miss those of JPG or EXR images. See
     [Use the masks in the next nodes](../node.md#use-the-masks-in-the-next-nodes).
 
 !!! success "Well done!"

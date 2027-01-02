@@ -6,6 +6,7 @@ import pytest
 
 from rotoLib.curves import Curve, Key
 from rotoLib.editor.session import Session
+from rotoLib.rasterizer import Output
 from rotoLib.shapes import Shape, fromJson
 
 
@@ -14,7 +15,8 @@ def path(tmp_path):
     """A session file without shapes."""
     path = tmp_path / "session.json"
     path.write_text(json.dumps({"nodeName": "Roto_1", "nodeLabel": "Roto", "shapes": "",
-                                "scene": "", "sfmData": "/shot.sfm", "masksFolder": "/masks"}))
+                                "scene": "", "sfmData": "/shot.sfm", "masksFolder": "/masks",
+                                "output": {"isSoft": False, "isInverted": False}}))
     return path
 
 
@@ -33,6 +35,13 @@ def testSaveWorksAfterAFailedOne(path):
     path.write_text("")  # What a full disk can leave.
     session.save()
     assert json.loads(path.read_text())["masksFolder"] == "/masks"
+
+
+def testOutputSettingsComeFromTheFileThenFromMeshroom(path):
+    session, received = Session(path), []
+    session.outputChanged.connect(received.append)
+    session.receive('output: {"isSoft": true, "isInverted": true}')
+    assert session.output == Output(False, False) and received == [Output(True, True)]
 
 
 def testInvalidShapesAreRefused(path):

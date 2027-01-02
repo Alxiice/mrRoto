@@ -77,7 +77,7 @@ If no other editor is open, delete the `.lock` file that the message names.
 
 ### The next nodes ignore the masks
 
-Set their **Mask Extension** to `exr`. See
+Their **Mask Extension** must be the format of the masks. By default, it is the one of the images. See
 [Use the masks in the next nodes](node.md#use-the-masks-in-the-next-nodes).
 
 ### The viewer says "Missing File"

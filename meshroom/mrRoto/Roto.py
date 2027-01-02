@@ -45,7 +45,7 @@ The node reads the masks of an image sequence, corrects them with the shapes of 
 writes them in a new folder that other nodes can use in the same way. Images without a mask start
 black.
 
-The masks only have black and white pixels. A gray pixel becomes white from 50%.
+By default, the masks only have black and white pixels. A gray pixel becomes white from 50%.
 """
 
     size = countViews
@@ -79,13 +79,47 @@ The masks only have black and white pixels. A gray pixel becomes white from 50%.
             value="",
             advanced=True,
         ),
+        desc.ChoiceParam(
+            name="outputType",
+            label="Output Type",
+            description="Values of the masks:\n"
+                        " - binary: only black and white. A gray pixel becomes white from 50%.\n"
+                        " - soft: also the grays of the edges and of the incoming masks.\n"
+                        "AliceVision keeps every pixel that is not black, so a soft mask is "
+                        "larger for its nodes.",
+            value="binary",
+            values=["binary", "soft"],
+            exclusive=True,
+        ),
+        desc.BoolParam(
+            name="maskInvert",
+            label="Invert Masks",
+            description="Exchange black and white in the masks.",
+            value=False,
+        ),
+        desc.BoolParam(
+            name="keepFilename",
+            label="Keep Filename",
+            description="Name the masks like the images, instead of by view ID.",
+            value=True,
+        ),
+        desc.ChoiceParam(
+            name="extensionOut",
+            label="Mask Extension",
+            description="Format of the masks. The next nodes must look for the same one.\n"
+                        "With 'match images', it is the one of the images if it is exr, jpg or "
+                        "png, and jpg otherwise.",
+            value="match images",
+            values=["match images", "jpg", "png", "exr"],
+            exclusive=True,
+        ),
     ]
 
     outputs = [
         desc.File(
             name="output",
             label="Masks Folder",
-            description="Folder of the masks, named like the images.",
+            description="Folder of the masks.",
             value="{nodeCacheFolder}",
         ),
         desc.File(
@@ -93,7 +127,7 @@ The masks only have black and white pixels. A gray pixel becomes white from 50%.
             label="Masks",
             description="Mask of each image.",
             semantic="image",
-            value="{nodeCacheFolder}/<FILESTEM>.exr",
+            value=None,  # Set by processChunk, as the extension can depend on the images.
         ),
     ]
 
@@ -105,12 +139,14 @@ The masks only have black and white pixels. A gray pixel becomes white from 50%.
     def processChunk(self, chunk) -> None:
         """Write the masks of one block of images."""
         import numpy as np
-        from rotoLib.rasterizer import drawMask
-        from rotoLib.sequence import checkSequence, findMasks, loadViews, readMask, writeMask
+        from rotoLib.rasterizer import Output, drawMask
+        from rotoLib.sequence import (checkSequence, findMasks, getMaskExtension, loadViews,
+                                      readMask, writeMask)
         from rotoLib.shapes import fromJson
 
         node = chunk.node
         data = fromJson(node.shapes.value)
+        output = Output(node.outputType.value == "soft", node.maskInvert.value)
         # With evalValue, a path can have variables, like ${ASSETS}/masks.
         masksFolder = node.masksFolder.evalValue if data.useIncomingMask else ""
         if masksFolder and not Path(masksFolder).is_dir():
@@ -118,6 +154,11 @@ The masks only have black and white pixels. A gray pixel becomes white from 50%.
 
         views = loadViews(node.input.evalValue)
         checkSequence(views)
+        extension = (getMaskExtension(views) if node.extensionOut.value == "match images"
+                     else f".{node.extensionOut.value}")
+        # Meshroom replaces the name for each image of the viewer.
+        name = "<FILESTEM>" if node.keepFilename.value else "<VIEW_ID>"
+        node.masks.value = f"{node.output.value}/{name}{extension}"
         views = views[chunk.range.start:chunk.range.end]
         maskPaths = findMasks(masksFolder, views) if masksFolder else {}
         for view in views:
@@ -128,5 +169,6 @@ The masks only have black and white pixels. A gray pixel becomes white from 50%.
                 mask = np.zeros((view.height, view.width), np.float32)
                 if masksFolder:
                     logger.warning(f"No mask for '{view.path.name}': it starts black.")
-            writeMask(Path(node.output.value, view.path.stem + ".exr"),
-                      drawMask(data, view.frame, mask))
+            name = view.path.stem if node.keepFilename.value else str(view.viewId)
+            writeMask(Path(node.output.value, name + extension),
+                      drawMask(data, view.frame, mask, output=output))

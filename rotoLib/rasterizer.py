@@ -1,24 +1,38 @@
 """Draw the shapes in the mask of an image."""
+from typing import NamedTuple
+
 import numpy as np
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QColor, QImage, QPainter, QPainterPath
 
-from rotoLib.shapes import RotoData
+from rotoLib.shapes import RotoData, Shape
+
+
+class Output(NamedTuple):
+    """The settings of the node that change the values of the masks."""
+    isSoft: bool = False  # Keep the grays, instead of only black and white.
+    isInverted: bool = False
 
 
 def drawMask(data: RotoData, frame: int, incoming: np.ndarray,
-             scale: tuple[float, float] = (1, 1)) -> np.ndarray:
-    """Return the mask of a frame, with only 0 and 1: the incoming mask, changed by the shapes.
+             scale: tuple[float, float] = (1, 1), output: Output = Output()) -> np.ndarray:
+    """Return the mask of a frame, from 0 to 1: the incoming mask, changed by the shapes.
 
-    AliceVision keeps every pixel above 0, so a soft edge would make the mask larger.
     The scale is the width and the height of the incoming mask, divided by those of the image.
     """
     if not data.useIncomingMask:
         incoming = np.zeros_like(incoming)
     shapes = [shape for shape in data.shapes if shape.isActive(frame)]
-    if not shapes:
-        return (incoming >= 0.5).astype(np.float32)
+    mask = _drawShapes(shapes, frame, incoming, scale) if shapes else np.clip(incoming, 0, 1)
+    if not output.isSoft:
+        mask = mask >= 0.5
+    mask = mask.astype(np.float32)
+    return 1 - mask if output.isInverted else mask
 
+
+def _drawShapes(shapes: list[Shape], frame: int, incoming: np.ndarray,
+                scale: tuple[float, float]) -> np.ndarray:
+    """Return the incoming mask with the shapes painted over it, in order."""
     height, width = incoming.shape
     image = QImage(width, height, QImage.Format_Grayscale8)
     pixels = np.frombuffer(image.bits(), np.uint8).reshape(height, -1)[:, :width]
@@ -31,7 +45,7 @@ def drawMask(data: RotoData, frame: int, incoming: np.ndarray,
         color = Qt.white if shape.operation == "add" else Qt.black
         painter.fillPath(toPath(shape.getOutlineAt(frame)), QColor(color))
     painter.end()
-    return (pixels >= 128).astype(np.float32)
+    return pixels / np.float32(255)
 
 
 def toPath(outline: np.ndarray) -> QPainterPath:

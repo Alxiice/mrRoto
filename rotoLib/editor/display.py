@@ -114,12 +114,12 @@ def _toSrgb(pixels: np.ndarray, gain: float = 1, gamma: float = 1) -> np.ndarray
 
 def maskToMatte(mask: np.ndarray) -> QImage:
     """Return a mask as a gray image."""
-    return _toQImage(_toBytes(mask), QImage.Format_Grayscale8)
+    return _toQImage(toBytes(mask), QImage.Format_Grayscale8)
 
 
 def maskToTint(mask: np.ndarray) -> QImage:
     """Return a mask as a transparent red image, to draw over the image it belongs to."""
-    tint = _toQImage(_toBytes(mask), QImage.Format_Indexed8)
+    tint = _toQImage(toBytes(mask), QImage.Format_Indexed8)
     tint.setColorTable(TINT_COLORS)
     return tint.convertToFormat(QImage.Format_ARGB32_Premultiplied)
 
@@ -142,7 +142,7 @@ def _linearToSrgb(values: np.ndarray) -> np.ndarray:
         values <= 0.0031308, values * 12.92, 1.055 * values ** (1 / 2.4) - 0.055)).astype(np.uint8)
 
 
-def _toBytes(mask: np.ndarray) -> np.ndarray:
+def toBytes(mask: np.ndarray) -> np.ndarray:
     """Return the values of a mask from 0 to 255. Those of a small copy already are."""
     if mask.dtype == np.uint8:
         return mask
