@@ -30,6 +30,7 @@ Pane {
             model: [
                 { tool: "Select", shortcut: "Q", description: "Move the shapes and their points" },
                 { tool: "Bezier", shortcut: "B", description: "Draw a shape point by point" },
+                { tool: "B-Spline", shortcut: "P", description: "Draw a smooth shape" },
                 { tool: "Rectangle", shortcut: "R", description: "Draw a rectangle" },
                 { tool: "Ellipse", shortcut: "E", description: "Draw an ellipse" }
             ]

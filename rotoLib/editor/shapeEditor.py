@@ -17,12 +17,16 @@ from rotoLib.editor.curveView import describeCurves
 from rotoLib.editor.display import outlineToSvg
 from rotoLib.editor.history import History
 from rotoLib.rasterizer import toPath
-from rotoLib.shapes import (MIN_POINTS, RotoData, Shape, averagePosition, findOnOutline,
-                            makeEllipse, makeRectangle, moveControlPoint, movePoints)
+from rotoLib.shapes import (MIN_POINTS, POINT_SIZES, RotoData, Shape, averagePosition,
+                            bsplineToBezier, findOnOutline, makeEllipse, makeRectangle,
+                            moveControlPoint, movePoints)
 
 # What draws each tool in a box. The result is an ordinary bezier shape.
 BOX_TOOLS: dict[str, Callable[[float, float, float, float], np.ndarray]] = {
     "Rectangle": makeRectangle, "Ellipse": makeEllipse}
+
+# The kind of the shape that each other tool draws, point by point.
+POINT_TOOLS: dict[str, str] = {"Bezier": "bezier", "B-Spline": "bspline"}
 
 
 # Length of the shortest handle of a key, in frames. Without length, it would have no slope. It is
@@ -45,7 +49,8 @@ class ShapeEditor(QObject):
         self._sequenceRange: tuple[int, int] = (min(frames), max(frames))
         self._selected: int = -1  # No shape.
         self._selectedPoints: list[int] = []  # In the selected shape.
-        self._drawn: list[list[float]] = []  # Bezier points of the shape being drawn.
+        self._drawn: list[list[float]] = []  # Points of the shape being drawn.
+        self._drawingTool: str = "Bezier"  # What draws them, in POINT_TOOLS.
 
     @property
     def data(self) -> RotoData:
@@ -269,19 +274,22 @@ class ShapeEditor(QObject):
         return len(self._drawn) > 1 and dist(position.toTuple(), self._drawn[0][:2]) <= radius
 
     @Slot(QPointF, float)
-    def drawPoint(self, position: QPointF, radius: float) -> None:
-        """Add a corner to the shape being drawn.
+    @Slot(QPointF, float, str)
+    def drawPoint(self, position: QPointF, radius: float, tool: str = "Bezier") -> None:
+        """Add a point to the shape that a tool draws. On a bezier shape, it is a corner.
 
         Nothing is added on the last point, so that it can still be curved.
         """
         if not self._drawn:
             self.select(-1)
+            self._drawingTool = tool
         if not self._drawn or dist(position.toTuple(), self._drawn[-1][:2]) > radius:
-            self._setDrawn([*self._drawn, [*position.toTuple(), 0, 0, 0, 0]])
+            tangents = [0] * (POINT_SIZES[POINT_TOOLS[tool]] - 2)
+            self._setDrawn([*self._drawn, [*position.toTuple(), *tangents]])
 
     @Slot(QPointF)
     def curveDrawnPoint(self, tangent: QPointF) -> None:
-        """Turn the last point of the shape being drawn into a smooth one."""
+        """Turn the last point of the bezier shape being drawn into a smooth one."""
         x, y = tangent.toTuple()
         self._setDrawn([*self._drawn[:-1], [*self._drawn[-1][:2], -x, -y, x, y]])
 
@@ -292,7 +300,7 @@ class ShapeEditor(QObject):
             return False
         points = np.array(self._drawn)
         self._setDrawn([])
-        self._addShape("Bezier", points, frame)
+        self._addShape(self._drawingTool, points, frame)
         return True
 
     @Slot()
@@ -379,16 +387,17 @@ class ShapeEditor(QObject):
     def undo(self) -> None:
         """Undo the last change, or the last point of the shape being drawn.
 
-        If this change closed a bezier shape, the shape is open again, with all its points.
+        If this change closed a shape drawn point by point, it is open again, with all its points.
         """
         if self._drawn:
             self._setDrawn(self._drawn[:-1])
             return
-        reopened = self._getClosedDrawing(self._history.index)
+        tool, points = self._getClosedDrawing(self._history.index)
         self._moveInHistory(self._history.undo)
-        if reopened:
-            self.toolNeeded.emit("Bezier")  # First, as a change of tool cancels the drawing.
-            self._setDrawn(reopened)
+        if points:
+            self.toolNeeded.emit(tool)  # First, as a change of tool cancels the drawing.
+            self._drawingTool = tool
+            self._setDrawn(points)
 
     @Slot()
     def redo(self) -> None:
@@ -411,24 +420,29 @@ class ShapeEditor(QObject):
         self.drawingChanged.emit()
         self.historyChanged.emit()
 
-    def _getClosedDrawing(self, index: int) -> list[list[float]]:
-        """Return the points of the bezier shape closed by a change of the history, if any."""
+    def _getClosedDrawing(self, index: int) -> tuple[str, list[list[float]]]:
+        """Return the tool and the points of the drawing closed by a change of the history.
+
+        They are empty if the change is another one.
+        """
         state = self._history.getState(index)
         # The history on the disk only has names. No other change can have this one.
-        if not re.fullmatch(r"Bezier \d+: draw", state.name):
-            return []
+        found = re.fullmatch(rf"({'|'.join(POINT_TOOLS)}) \d+: draw", state.name)
+        if not found:
+            return "", []
         key, = state.data.shapes[-1].path.keys.values()
-        return key.values.tolist()
+        return found[1], key.values.tolist()
 
     def _canRedo(self) -> bool:
         """Return True if there is a change to redo, and no drawing that redo would lose."""
         return self._history.canRedo and (
-            not self._drawn or self._drawn == self._getClosedDrawing(self._history.index + 1))
+            not self._drawn or self._drawn == self._getClosedDrawing(self._history.index + 1)[1])
 
     def _addShape(self, tool: str, points: np.ndarray, frame: int) -> None:
         """Add a shape with a key at this frame, and select it."""
         self._setSelected(len(self.data.shapes))
-        shape = Shape(self._findName(tool), Curve({frame: Key(points)}))
+        shape = Shape(self._findName(tool), Curve({frame: Key(points)}),
+                      kind=POINT_TOOLS.get(tool, "bezier"))
         self._change(replace(self.data, shapes=[*self.data.shapes, shape]), f"{shape.name}: draw")
 
     def getPointsAt(self, frame: int) -> list[list[float]]:
@@ -617,8 +631,12 @@ class ShapeEditor(QObject):
         """Return the shape being drawn and whether it has enough points to close, or nothing."""
         if not self._drawn:
             return {}
-        return {"path": outlineToSvg(np.array(self._drawn), closed=False), "points": self._drawn,
-                "canClose": len(self._drawn) >= MIN_POINTS}
+        points, canClose = np.array(self._drawn), len(self._drawn) >= MIN_POINTS
+        if self._drawingTool == "Bezier":
+            path = outlineToSvg(points, closed=False)
+        else:  # Its curve is the one of the closed shape, as it has no ends.
+            path = outlineToSvg(bsplineToBezier(points)) if canClose else ""
+        return {"path": path, "points": self._drawn, "canClose": canClose}
 
     def _describeShapes(self) -> list[dict[str, Any]]:
         """Return what the list and the settings show, for each shape."""

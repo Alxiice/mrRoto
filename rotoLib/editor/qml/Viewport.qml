@@ -173,6 +173,7 @@ Rectangle {
         ShapePoints {
             points: root.backend.shapes.drawing.points ?? []
             selectedPoints: [points.length - 1]
+            closed: false
             color: Colors.shapeColor("add")
             zoom: content.scale
         }

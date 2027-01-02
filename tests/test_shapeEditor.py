@@ -453,6 +453,30 @@ def testUndoReopensABezierShape(shapes):
     assert (names(shapes), shapes.canRedo) == ("abcBezier 1", False)
 
 
+def testDrawingABspline(shapes):
+    before, points = shapes.data, [[0, 0], [60, 0], [60, 60], [0, 60]]
+    for x, y in points:
+        shapes.drawPoint(QPointF(x, y), 1, "B-Spline")
+        # The curve starts with three points.
+        assert (shapes.drawing["path"] != "") == (len(shapes.drawing["points"]) >= 3)
+    drawn = shapes.drawing
+    assert drawn["points"] == points
+    assert shapes.closeDrawing(15)
+    closed = shapes.data
+    shape = closed.shapes[-1]
+    assert (shape.name, shape.kind) == ("B-Spline 1", "bspline")
+    assert drawn["path"] == outlineToSvg(shape.getOutlineAt(15))
+    shapes.selectPoints([0, 1], False)
+    assert shapes.describePoints(15) == {"hasCorners": False, "hasSmooth": False}
+    tools = []
+    shapes.toolNeeded.connect(tools.append)
+    shapes.undo()
+    assert (shapes.data, shapes.drawing, tools) == (before, drawn, ["B-Spline"])
+    shapes.redo()
+    assert shapes.data is closed
+    assert fromJson(toJson(closed)).shapes[-1].kind == "bspline"
+
+
 def testUndoOnlyReopensBezierShapes(shapes):
     shapes.addShape("Ellipse", QRectF(0, 0, 9, 9), 15)
     shapes.rename("Bezier 1: draw")

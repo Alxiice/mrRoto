@@ -66,6 +66,12 @@ Pane {
                     }
 
                     MenuItem {
+                        text: "B-Spline"
+                        icon.source: "icons/b-spline.svg"
+                        onTriggered: root.toolChosen("B-Spline")
+                    }
+
+                    MenuItem {
                         text: "Rectangle"
                         icon.source: "icons/rectangle.svg"
                         onTriggered: root.toolChosen("Rectangle")
