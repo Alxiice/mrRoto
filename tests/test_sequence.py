@@ -8,7 +8,7 @@ import numpy as np
 import pytest
 
 from rotoLib.sequence import (NO_FRAME, View, checkSequence, findMasks, getMaskExtension,
-                              loadViews, openImage, readMask, writeMask)
+                              loadViews, openImage, readMask, writeMask, writeProxy)
 
 EXAMPLE = Path(__file__).parents[1] / "examples" / "sailboat"
 VIEW = View(viewId=501, frame=9, path=Path("/shot/a.0009.png"), width=64, height=48)
@@ -92,6 +92,14 @@ def testWrittenMaskIsReadBack(tmp_path, name, step):
     ("a.1.exr", ".exr"), ("a.1.png", ".png"), ("a.1.JPG", ".jpg"), ("a.1.tif", ".jpg")])
 def testMaskExtensionIsTheOneOfTheImages(image, extension):
     assert getMaskExtension([replace(VIEW, path=Path(image))]) == extension
+
+
+def testQualityOfAProxyChangesItsSize(tmp_path):
+    pytest.importorskip("OpenImageIO")
+    mask = np.random.default_rng(1).random((48, 64), np.float32)
+    for quality in (20, 90):
+        writeProxy(tmp_path / f"{quality}.jpg", mask, 2, quality)
+    assert (tmp_path / "90.jpg").stat().st_size > 1.5 * (tmp_path / "20.jpg").stat().st_size
 
 
 def testMaskOfAnotherSizeIsRefused(tmp_path):

@@ -33,7 +33,9 @@ def node(tmp_path):
     return SimpleNamespace(**attributes, outputType=FakeAttribute("binary"),
                            maskInvert=FakeAttribute(False),
                            keepFilename=FakeAttribute(True), extensionOut=FakeAttribute("exr"),
-                           masks=FakeAttribute(None))
+                           masks=FakeAttribute(None), createMaskProxies=FakeAttribute(False),
+                           proxySize=FakeAttribute("quarter"), proxyQuality=FakeAttribute(80),
+                           proxyFolder=FakeAttribute(str(output / "proxy")))
 
 
 def compute(node, start, end):
@@ -89,6 +91,36 @@ def testNamesAndFormatOfTheMasks(node):
     views = loadViews(node.input.value)
     assert compute(node, 0, 2) == {f"{views[0].viewId}.png": 0, f"{views[1].viewId}.png": 1}
     assert node.masks.value == f"{node.output.value}/<VIEW_ID>.png"
+
+
+@pytest.mark.parametrize("size, divider", [("half", 2), ("quarter", 4)])
+def testProxiesAreSmallCopiesOfTheMasks(node, size, divider):
+    node.createMaskProxies.value, node.proxySize.value = True, size
+    node.shapes.value = toJson(RotoData(False, [makeBox(0, 0, 32, 48)]))
+    for start in (0, 2):
+        Roto.processChunk(None, SimpleNamespace(
+            node=node, range=SimpleNamespace(start=start, end=start + 2)))
+    paths = sorted(Path(node.proxyFolder.value).iterdir())
+    assert [path.name for path in paths] == [f"a.{frame}.jpg" for frame in FRAMES]
+    view = View(viewId=0, frame=0, path=paths[0], width=64 // divider, height=48 // divider)
+    row = readMask(paths[0], view)[5]
+    half = 32 // divider
+    assert row == pytest.approx(np.repeat([1, 0], half), abs=0.05)
+
+
+def testProxiesFollowTheSettingsOfTheMasks(node):
+    node.createMaskProxies.value = node.maskInvert.value = True
+    node.keepFilename.value = False
+    Roto.processChunk(None, SimpleNamespace(node=node, range=SimpleNamespace(start=0, end=1)))
+    path, = Path(node.proxyFolder.value).iterdir()
+    assert path.name == f"{loadViews(node.input.value)[0].viewId}.jpg"
+    view = View(viewId=0, frame=0, path=path, width=16, height=12)
+    assert readMask(path, view).min() > 0.95  # The mask is black before the inversion.
+
+
+def testProxiesAreOnlyWrittenOnDemand(node):
+    compute(node, 0, 4)
+    assert not Path(node.proxyFolder.value).exists()
 
 
 def testIncomingMaskThatIsTurnedOffIsNotRead(node):

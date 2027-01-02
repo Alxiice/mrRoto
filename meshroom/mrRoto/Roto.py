@@ -8,6 +8,8 @@ from meshroom.core import desc
 
 logger = logging.getLogger("Roto")
 
+PROXY_DIVIDERS = {"half": 2, "quarter": 4}  # What divides the size of the masks.
+
 
 def countViews(node) -> int:
     """Return the number of images of a node, which Meshroom shares between its blocks.
@@ -113,6 +115,30 @@ By default, the masks only have black and white pixels. A gray pixel becomes whi
             values=["match images", "jpg", "png", "exr"],
             exclusive=True,
         ),
+        desc.BoolParam(
+            name="createMaskProxies",
+            label="Create Mask Proxies",
+            description="Also write small JPG copies of the masks, to view them faster. They are "
+                        "not for the other nodes.",
+            value=False,
+        ),
+        desc.ChoiceParam(
+            name="proxySize",
+            label="Proxy Size",
+            description="Size of the copies, compared with the masks.",
+            value="quarter",
+            values=list(PROXY_DIVIDERS),
+            exclusive=True,
+            enabled=lambda node: node.createMaskProxies.value,
+        ),
+        desc.IntParam(
+            name="proxyQuality",
+            label="Proxy Quality",
+            description="Quality of the JPG files. A smaller one makes smaller files.",
+            value=80,
+            range=(1, 100, 1),
+            enabled=lambda node: node.createMaskProxies.value,
+        ),
     ]
 
     outputs = [
@@ -129,6 +155,13 @@ By default, the masks only have black and white pixels. A gray pixel becomes whi
             semantic="image",
             value=None,  # Set by processChunk, as the extension can depend on the images.
         ),
+        desc.File(
+            name="proxyFolder",
+            label="Proxy Folder",
+            description="Folder of the small copies, named like the masks.",
+            value="{nodeCacheFolder}/proxy",
+            enabled=lambda node: node.createMaskProxies.value,
+        ),
     ]
 
     def onEditShapesClicked(self, node) -> None:
@@ -141,7 +174,7 @@ By default, the masks only have black and white pixels. A gray pixel becomes whi
         import numpy as np
         from rotoLib.rasterizer import Output, drawMask
         from rotoLib.sequence import (checkSequence, findMasks, getMaskExtension, loadViews,
-                                      readMask, writeMask)
+                                      readMask, writeMask, writeProxy)
         from rotoLib.shapes import fromJson
 
         node = chunk.node
@@ -161,6 +194,9 @@ By default, the masks only have black and white pixels. A gray pixel becomes whi
         node.masks.value = f"{node.output.value}/{name}{extension}"
         views = views[chunk.range.start:chunk.range.end]
         maskPaths = findMasks(masksFolder, views) if masksFolder else {}
+        proxyFolder = Path(node.proxyFolder.value)
+        if node.createMaskProxies.value:
+            proxyFolder.mkdir(exist_ok=True)  # Another block may have made it.
         for view in views:
             maskPath = maskPaths.get(view.frame)
             if maskPath:
@@ -170,5 +206,8 @@ By default, the masks only have black and white pixels. A gray pixel becomes whi
                 if masksFolder:
                     logger.warning(f"No mask for '{view.path.name}': it starts black.")
             name = view.path.stem if node.keepFilename.value else str(view.viewId)
-            writeMask(Path(node.output.value, name + extension),
-                      drawMask(data, view.frame, mask, output=output))
+            mask = drawMask(data, view.frame, mask, output=output)
+            writeMask(Path(node.output.value, name + extension), mask)
+            if node.createMaskProxies.value:
+                writeProxy(proxyFolder / f"{name}.jpg", mask,
+                           PROXY_DIVIDERS[node.proxySize.value], node.proxyQuality.value)

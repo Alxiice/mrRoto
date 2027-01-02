@@ -148,3 +148,13 @@ def writeMask(path: str | Path, mask: np.ndarray) -> None:
     image.specmod()["compression"] = "zip" if isExr else "jpeg:100"
     if not image.write(str(path), oiio.HALF if isExr else oiio.UINT8):
         raise OSError(f"Cannot write the mask '{path}': {image.geterror()}")
+
+
+def writeProxy(path: str | Path, mask: np.ndarray, divider: int, quality: int) -> None:
+    """Write a small JPG copy of a mask. See resize. The quality goes from 1 to 100."""
+    import OpenImageIO as oiio
+    pixels = np.ascontiguousarray(mask[:, :, np.newaxis], dtype=np.float32)
+    image = resize(oiio.ImageBuf(pixels), divider)
+    image.specmod()["compression"] = f"jpeg:{quality}"
+    if not image.write(str(path), oiio.UINT8):
+        raise OSError(f"Cannot write the proxy '{path}': {image.geterror()}")
