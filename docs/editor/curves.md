@@ -10,8 +10,9 @@ Press ++c++ to show the curves. Press it again to go back to the timeline.
 
 - **Position X** goes up when the shape moves to the right.
 - **Position Y** goes up when the shape moves **down**, as an image starts at its top.
+- **Feather** is the width of the soft edge. Its curve is hidden at first: check its box to show it.
 
-They follow the whole shape. Select one or more points to follow only these points.
+The positions are those of the whole shape. Select one or more points to follow only these points.
 
 Click the name of a curve to show it alone. Drag the bar above the curves to make them larger.
 
@@ -28,6 +29,8 @@ Click the name of a curve to show it alone. Drag the bar above the curves to mak
 
     With some points selected, a drag changes the value of these points only. But the **frame** of the
     key changes for the whole shape.
+
+    The **feather** has its own keys. They are not on the timeline.
 
 ## Ease with handles
 

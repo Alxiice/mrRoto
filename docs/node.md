@@ -37,7 +37,7 @@ The paths can have environment variables, like `${ASSETS}/masks`.
 
 | Attribute | What it does |
 |---|---|
-| **Output Type** | `binary`: only black and white. A gray pixel becomes white from 50%. `soft`: the edges and the incoming masks keep their grays |
+| **Output Type** | `binary`: only black and white. A gray pixel becomes white from 50%. `soft`: the edges, the [feather](editor/combine.md#soften-the-edge) and the incoming masks keep their grays |
 | **Invert Masks** | Exchanges black and white, after all the shapes |
 | **Keep Filename** | Names the masks like the images. Otherwise, their name is the view ID |
 | **Mask Extension** | `match images`: the format of the images if it is EXR, JPG or PNG, and JPG otherwise. Or always `jpg`, `png` or `exr` |
