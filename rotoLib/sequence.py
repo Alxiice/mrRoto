@@ -119,6 +119,25 @@ def getMaskExtension(views: list[View]) -> str:
     return extension if extension in MASK_EXTENSIONS else ".jpg"
 
 
+def resize(image: "oiio.ImageBuf", divider: int) -> "oiio.ImageBuf":
+    """Return an image with its size divided by 1, 2 or 4."""
+    import OpenImageIO as oiio
+    spec = image.spec()
+    # Without the crop or the overscan, as the masks follow the stored pixels.
+    image.set_origin(0, 0)
+    image.set_full(0, spec.width, 0, spec.height, 0, 1)
+    # Each pixel becomes the average of four, once or twice.
+    while divider > 1:
+        divider //= 2
+        spec = image.spec()
+        half = oiio.ImageBuf(oiio.ImageSpec((spec.width + 1) // 2, (spec.height + 1) // 2,
+                                            spec.nchannels, spec.format))
+        if not oiio.ImageBufAlgo.resample(half, image):
+            raise OSError(f"Cannot resize '{image.name}': {half.geterror()}")
+        image = half
+    return image
+
+
 def writeMask(path: str | Path, mask: np.ndarray) -> None:
     """Write a mask with one channel: a lossless EXR, or a PNG or a JPG with 8 bits."""
     import OpenImageIO as oiio
