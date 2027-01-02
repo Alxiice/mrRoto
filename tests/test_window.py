@@ -1023,7 +1023,9 @@ def testDraggingAnEdge(editor):
     assert (edge.x(), edge.y()) == pytest.approx((10, -5), abs=0.1)  # It follows the mouse.
     editor.release(50, 20)
     assert corners() == [[20, 10], [50, 5], [50, 35], [20, 40]]
-    assert (edge.x(), edge.y()) == (0, 0) and edge.property("path").startswith("M50.0")
+    assert (edge.x(), edge.y()) == (0, 0)
+    left = float(edge.property("path")[1:].split()[0])
+    assert left == pytest.approx(50, abs=0.1)  # The mouse only stops on whole pixels.
     # Shift adds another edge, and a drag then moves both.
     editor.drag((20, 25), modifier=Qt.ShiftModifier)
     editor.release(20, 25)
