@@ -42,7 +42,8 @@ The paths can have environment variables, like `${ASSETS}/masks`.
 | **Keep Filename** | Names the masks like the images. Otherwise, their name is the view ID |
 | **Mask Extension** | `match images`: the format of the images if it is EXR, JPG or PNG, and JPG otherwise. Or always `jpg`, `png` or `exr` |
 
-An open editor follows these settings: it always shows the masks that the node will write.
+The editor ignores these settings: it always shows soft masks, which are not inverted. You can change
+them while it is open.
 
 !!! warning "A soft mask is larger for the nodes of AliceVision"
 

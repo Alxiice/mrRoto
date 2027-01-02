@@ -53,7 +53,7 @@ of the outline: change them in the [curves](curves.md).
 
 !!! warning "Only soft masks have a feather"
 
-    Set the **Output Type** of the node to `soft` to see it. See
+    The editor always shows it, but the node only writes it if its **Output Type** is `soft`. See
     [Settings of the masks](../node.md#settings-of-the-masks).
 
 ## Turn a shape off
