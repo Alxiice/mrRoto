@@ -12,7 +12,13 @@ TextField {
     required property string shown
     property string description
 
+    /// True until another item of the window takes the keyboard.
+    property bool editing: false
+    /// It is null while a menu or another window has the keyboard, so the typed text stays.
+    readonly property Item focusedItem: Window.activeFocusItem
+
     signal submitted(string typed)
+    signal exited()
 
     text: shown
     leftPadding: 8
@@ -40,9 +46,16 @@ TextField {
             event.accepted = true
     }
     onActiveFocusChanged: {
-        if (activeFocus)
+        if (activeFocus && !editing) {
+            editing = true
             Qt.callLater(selectAll)  // The click that gives the focus would undo the selection.
-        else
+        }
+    }
+    onFocusedItemChanged: {
+        if (editing && focusedItem && focusedItem !== root) {
+            editing = false
             text = Qt.binding(() => shown)
+            exited()
+        }
     }
 }

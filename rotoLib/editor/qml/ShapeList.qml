@@ -31,6 +31,8 @@ ListView {
 
     /// True while a box shows the name of the selected shape.
     property bool renaming: false
+    readonly property int selectedShape: shapes.selected
+    onSelectedShapeChanged: renaming = false  // The box disappears without losing the focus.
 
     /// Return how far a row moves to make room for the dragged shape.
     function getShift(index) {

@@ -10,7 +10,7 @@ import numpy as np
 import pytest
 from PySide6.QtCore import (QEvent, QObject, QPoint, QPointF, QRectF, QSettings, Qt,
                             qInstallMessageHandler)
-from PySide6.QtGui import QColor, QGuiApplication, QMouseEvent
+from PySide6.QtGui import QColor, QGuiApplication, QMouseEvent, QWindow
 from PySide6.QtTest import QTest
 
 from rotoLib.editor import backend, frameCache
@@ -166,6 +166,53 @@ def testGainAndGammaBoxes(editor, name, typed, value):
     editor.click(editor.find(f"{name}Button"), 10, 10)
     assert box.property("text") == "1.00"
     assert editor.find(f"{name}Slider").property("value") == 1
+
+
+def leaveAndComeBack(editor):
+    """Use another window for a moment, like the one of Meshroom."""
+    other = QWindow()
+    other.show()
+    other.requestActivate()
+    assert QTest.qWaitForWindowActive(other)
+    editor.window.requestActivate()
+    assert QTest.qWaitForWindowActive(editor.window)
+
+
+def testTypedTextStaysWhenAnotherWindowIsUsed(editor):
+    box = editor.find("GainBox")
+    editor.click(box, 10, 10)
+    QTest.qWait(1)
+    editor.press("2")
+    leaveAndComeBack(editor)
+    assert (box.property("text"), box.property("activeFocus")) == ("2", True)
+    editor.press("5")  # After the 2, which is not selected.
+    editor.press(Qt.Key_Return)
+    assert box.property("value") == 25
+    editor.click(box, 10, 10)
+    QTest.qWait(1)
+    editor.press("3")
+    leaveAndComeBack(editor)
+    editor.press(Qt.Key_Escape)  # Still forgets the text.
+    assert box.property("text") == "25.00"
+
+
+def useMenuThenClickTheImage(editor, box):
+    """Open the menu of a text box, then click the image, which closes the menu."""
+    QTest.mouseClick(editor.window, Qt.RightButton, pos=editor.toWindow(box, 10, 10))
+    QTest.qWait(200)
+    assert not box.property("activeFocus")
+    editor.click(editor.content, 30, 25)
+    editor.window.requestActivate()  # The system does it when the menu closes.
+    QTest.qWait(200)
+
+
+def testClickingTheImageFromTheMenuForgetsTheText(editor):
+    box = editor.find("GainBox")
+    editor.click(box, 10, 10)
+    QTest.qWait(1)
+    editor.press("2")
+    useMenuThenClickTheImage(editor, box)
+    assert (box.property("text"), box.property("value")) == ("1.00", 1)
 
 
 def readPixel(editor):
@@ -1690,6 +1737,25 @@ def testRenamingAShapeInTheList(editor):
     assert not isRenaming(editor) and shapes.data is after
     editor.press(Qt.Key_Delete)  # The keyboard is back to the shortcuts.
     assert getNames(editor) == "0 a"
+
+
+def testRenamingContinuesAfterAnotherWindowIsUsed(editor):
+    openList(editor, 1)
+    startRenaming(editor)
+    editor.press("a")
+    leaveAndComeBack(editor)
+    assert isRenaming(editor)
+    editor.press("b")
+    editor.press(Qt.Key_Return)
+    assert getNames(editor) == "ab"
+    assert not isRenaming(editor)
+
+
+def testClickingTheImageFromTheMenuEndsTheRenaming(editor):
+    openList(editor, 1)
+    startRenaming(editor)
+    useMenuThenClickTheImage(editor, editor.window.activeFocusItem())
+    assert not isRenaming(editor)
 
 
 def testClickingBelowTheListEndsTheRenaming(editor):

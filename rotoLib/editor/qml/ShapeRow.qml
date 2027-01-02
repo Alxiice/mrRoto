@@ -74,10 +74,7 @@ Rectangle {
             objectName: "nameBox"
             shown: root.shape.name
             onSubmitted: typed => root.renamed(typed)
-            onActiveFocusChanged: {
-                if (!activeFocus)
-                    root.renamingEnded()
-            }
+            onExited: root.renamingEnded()
             Component.onCompleted: forceActiveFocus()
         }
     }
