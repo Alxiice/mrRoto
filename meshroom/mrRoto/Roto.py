@@ -106,9 +106,11 @@ By default, the masks only have black and white pixels. A gray pixel becomes whi
         desc.ChoiceParam(
             name="extensionOut",
             label="Mask Extension",
-            description="Format of the masks. The next nodes must look for the same one.",
-            value="exr",
-            values=["exr", "png"],
+            description="Format of the masks. The next nodes must look for the same one.\n"
+                        "With 'match images', it is the one of the images if it is exr, jpg or "
+                        "png, and jpg otherwise.",
+            value="match images",
+            values=["match images", "jpg", "png", "exr"],
             exclusive=True,
         ),
     ]
@@ -125,9 +127,7 @@ By default, the masks only have black and white pixels. A gray pixel becomes whi
             label="Masks",
             description="Mask of each image.",
             semantic="image",
-            value=lambda attr: "{nodeCacheFolder}/"
-                               + ("<FILESTEM>" if attr.node.keepFilename.value else "<VIEW_ID>")
-                               + "." + attr.node.extensionOut.value,
+            value=None,  # Set by processChunk, as the extension can depend on the images.
         ),
     ]
 
@@ -140,7 +140,8 @@ By default, the masks only have black and white pixels. A gray pixel becomes whi
         """Write the masks of one block of images."""
         import numpy as np
         from rotoLib.rasterizer import Output, drawMask
-        from rotoLib.sequence import checkSequence, findMasks, loadViews, readMask, writeMask
+        from rotoLib.sequence import (checkSequence, findMasks, getMaskExtension, loadViews,
+                                      readMask, writeMask)
         from rotoLib.shapes import fromJson
 
         node = chunk.node
@@ -153,6 +154,11 @@ By default, the masks only have black and white pixels. A gray pixel becomes whi
 
         views = loadViews(node.input.evalValue)
         checkSequence(views)
+        extension = (getMaskExtension(views) if node.extensionOut.value == "match images"
+                     else f".{node.extensionOut.value}")
+        # Meshroom replaces the name for each image of the viewer.
+        name = "<FILESTEM>" if node.keepFilename.value else "<VIEW_ID>"
+        node.masks.value = f"{node.output.value}/{name}{extension}"
         views = views[chunk.range.start:chunk.range.end]
         maskPaths = findMasks(masksFolder, views) if masksFolder else {}
         for view in views:
@@ -164,5 +170,5 @@ By default, the masks only have black and white pixels. A gray pixel becomes whi
                 if masksFolder:
                     logger.warning(f"No mask for '{view.path.name}': it starts black.")
             name = view.path.stem if node.keepFilename.value else str(view.viewId)
-            writeMask(Path(node.output.value, f"{name}.{node.extensionOut.value}"),
+            writeMask(Path(node.output.value, name + extension),
                       drawMask(data, view.frame, mask, output=output))

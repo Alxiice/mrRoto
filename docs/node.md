@@ -39,7 +39,7 @@ The paths can have environment variables, like `${ASSETS}/masks`.
 | **Output Type** | `binary`: only black and white. A gray pixel becomes white from 50%. `soft`: the edges and the incoming masks keep their grays |
 | **Invert Masks** | Exchanges black and white, after all the shapes |
 | **Keep Filename** | Names the masks like the images. Otherwise, their name is the view ID |
-| **Mask Extension** | `exr`, or `png` with 8 bits |
+| **Mask Extension** | `match images`: the format of the images if it is EXR, JPG or PNG, and JPG otherwise. Or always `jpg`, `png` or `exr` |
 
 An open editor follows these settings: it always shows the masks that the node will write.
 
@@ -48,6 +48,11 @@ An open editor follows these settings: it always shows the masks that the node w
     They keep every pixel that is not black, even a very dark gray. Use `soft` for other software, like
     a compositing one.
 
+!!! warning "JPG masks are not exact"
+
+    JPG changes some black pixels near the edges, and the nodes of AliceVision keep them. If your
+    images are JPG files, choose `png` or `exr` for exact masks.
+
 ## Outputs
 
 | Attribute | What it gives |
@@ -55,8 +60,8 @@ An open editor follows these settings: it always shows the masks that the node w
 | **Masks Folder** | The folder of the new masks. Connect it to the next nodes |
 | **Masks** | The mask of each image, for the viewer of Meshroom |
 
-The masks have the same sizes as the images. By default, they are EXR files with the names of the
-images.
+The masks have the same sizes as the images. By default, they also have their names and
+their format.
 
 ## Use the masks in the next nodes
 
@@ -64,10 +69,12 @@ Connect **Masks Folder** to the folder of masks of the next node. Then check the
 
 | Setting | Nodes | Value |
 |---|---|---|
-| **Mask Extension** | `FeatureExtraction`, `PrepareDenseScene`, `ExportImages`, `MeshMasking` | The one of the `Roto` node: `exr` by default |
+| **Mask Extension** | `FeatureExtraction`, `PrepareDenseScene`, `ExportImages`, `MeshMasking` | The format of the masks: by default, the one of the images |
 | **Undistort Masks** | `MeshMasking` | On, if the lens has distortion |
 
 !!! danger "Do not forget the extension"
 
-    Their default is `png`, so they do not find the EXR masks of mrRoto. You can also set the **Mask
+    Their default is `png`, so they do not find EXR or JPG masks. You can also set the **Mask
     Extension** of the `Roto` node to `png`.
+
+    `MaskProcessing` and `MaskEroding` only read EXR masks: set it to `exr` for them.

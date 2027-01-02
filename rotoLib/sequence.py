@@ -110,12 +110,22 @@ def readMask(path: str | Path, view: View) -> np.ndarray:
     return pixels[:, :, 0]  # pyright: ignore[reportOptionalSubscript]
 
 
+def getMaskExtension(views: list[View]) -> str:
+    """Return the extension of the first image if a mask can have it, or .jpg.
+
+    All the masks have the same one, as the next nodes only look for one.
+    """
+    extension = views[0].path.suffix.lower()
+    return extension if extension in MASK_EXTENSIONS else ".jpg"
+
+
 def writeMask(path: str | Path, mask: np.ndarray) -> None:
-    """Write a mask in a lossless file with one channel: an EXR, or a PNG with 8 bits."""
+    """Write a mask with one channel: a lossless EXR, or a PNG or a JPG with 8 bits."""
     import OpenImageIO as oiio
     image = oiio.ImageBuf(np.ascontiguousarray(mask[:, :, np.newaxis], dtype=np.float32))
-    isPng = Path(path).suffix == ".png"
-    if not isPng:
-        image.specmod()["compression"] = "zip"
-    if not image.write(str(path), oiio.UINT8 if isPng else oiio.HALF):
+    isExr = Path(path).suffix == ".exr"
+    # A JPG always changes some black pixels, and AliceVision then keeps them. The best quality
+    # changes the fewest. PNG ignores this setting.
+    image.specmod()["compression"] = "zip" if isExr else "jpeg:100"
+    if not image.write(str(path), oiio.HALF if isExr else oiio.UINT8):
         raise OSError(f"Cannot write the mask '{path}': {image.geterror()}")

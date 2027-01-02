@@ -32,7 +32,8 @@ def node(tmp_path):
     attributes = {name: FakeAttribute(str(value)) for name, value in values.items()}
     return SimpleNamespace(**attributes, outputType=FakeAttribute("binary"),
                            maskInvert=FakeAttribute(False),
-                           keepFilename=FakeAttribute(True), extensionOut=FakeAttribute("exr"))
+                           keepFilename=FakeAttribute(True), extensionOut=FakeAttribute("exr"),
+                           masks=FakeAttribute(None))
 
 
 def compute(node, start, end):
@@ -80,15 +81,14 @@ def testSoftAndInvertedMasks(node):
 
 
 def testNamesAndFormatOfTheMasks(node):
-    masks = next(output for output in Roto.outputs if output.name == "masks")
-    attribute = SimpleNamespace(node=node)
-    assert masks.value(attribute) == "{nodeCacheFolder}/<FILESTEM>.exr"
-    node.extensionOut.value = "png"
-    assert compute(node, 0, 2) == {"a.1.png": 0, "a.2.png": 1}
+    for extension, written in (("exr", "exr"), ("jpg", "jpg"), ("match images", "png")):
+        node.extensionOut.value = extension
+        assert compute(node, 0, 2) == {f"a.1.{written}": 0, f"a.2.{written}": 1}
+        assert node.masks.value == f"{node.output.value}/<FILESTEM>.{written}"
     node.keepFilename.value = False
-    assert masks.value(attribute) == "{nodeCacheFolder}/<VIEW_ID>.png"
     views = loadViews(node.input.value)
     assert compute(node, 0, 2) == {f"{views[0].viewId}.png": 0, f"{views[1].viewId}.png": 1}
+    assert node.masks.value == f"{node.output.value}/<VIEW_ID>.png"
 
 
 def testIncomingMaskThatIsTurnedOffIsNotRead(node):
