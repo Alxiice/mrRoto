@@ -25,13 +25,18 @@ CIRCLE_TANGENT: float = 4 / 3 * (np.sqrt(2) - 1)
 
 @dataclass
 class Shape:
-    """A closed outline with its settings. Positions are in pixels of the full size image."""
+    """A closed outline with its settings. Positions are in pixels of the full size image.
+
+    It has two tracks, each with its own keys: "path" and "feather". The methods that change a key
+    change the one of the path, unless another track is given.
+    """
     name: str
     path: Curve  # Values: one row per point.
     kind: str = "bezier"
     operation: str = "add"
     enabled: bool = True
     range: tuple[int, int] | None = None  # First and last frames, or None for all the frames.
+    # Width of the soft edge, in pixels. It is half inside the outline, and half outside.
     feather: Curve = field(default_factory=lambda: Curve({0: Key(np.zeros((1, 1)))}))
 
     @property
@@ -48,68 +53,73 @@ class Shape:
         points = self.path.getValueAt(frame)
         return bsplineToBezier(points) if self.kind == "bspline" else points
 
+    def getFeatherAt(self, frame: float) -> float:
+        """Return the feather at a frame. A smooth curve can go below 0 between two keys."""
+        return max(0.0, self.feather.getValueAt(frame).item())
+
     def getAverageCurve(self, indices: list[int]) -> Curve:
         """Return the curve of averagePosition for these points. It has the same keys."""
         return self._changePoints(lambda points: averagePosition(points, indices)).path
 
-    def copyAndSetKey(self, frame: int, points: np.ndarray) -> "Shape":
-        """Return a copy of the shape that has these points at this frame.
+    def copyAndSetKey(self, frame: int, values: np.ndarray, track: str = "path") -> "Shape":
+        """Return a copy of the shape that has these values at this frame.
 
-        This adds a key at the frame. If there is already one, only its points change, and it
+        This adds a key at the frame. If there is already one, only its values change, and it
         keeps its interpolation.
         """
-        keys: dict[int, Key] = dict(self.path.keys)
-        if frame in keys:
-            keys[frame] = replace(keys[frame], values=points)
-        else:
-            keys[frame] = Key(points)
-        return replace(self, path=Curve(keys))
+        keys: dict[int, Key] = dict(getattr(self, track).keys)
+        keys[frame] = replace(keys[frame], values=values) if frame in keys else Key(values)
+        return replace(self, **{track: Curve(keys)})
 
-    def copyAndDeleteKey(self, frame: int) -> "Shape":
+    def copyAndDeleteKey(self, frame: int, track: str = "path") -> "Shape":
         """Return a copy of the shape, where the key at this frame is deleted.
 
-        The shape must have another key, as a shape without keys has no points.
+        The track must have another key, as it has no values without keys.
         """
-        keys: dict[int, Key] = dict(self.path.keys)
+        keys: dict[int, Key] = dict(getattr(self, track).keys)
         del keys[frame]
-        return replace(self, path=Curve(keys))
+        return replace(self, **{track: Curve(keys)})
 
-    def copyAndMoveKey(self, frame: int, newFrame: int, points: np.ndarray) -> "Shape":
-        """Return a copy of the shape, where a key goes to another frame and has these points.
+    def copyAndMoveKey(self, frame: int, newFrame: int, values: np.ndarray,
+                       track: str = "path") -> "Shape":
+        """Return a copy of the shape, where a key goes to another frame and has these values.
 
         No other key can be at the new frame.
         """
-        keys: dict[int, Key] = dict(self.path.keys)
-        keys[newFrame] = replace(keys.pop(frame), values=points)
-        return replace(self, path=Curve(keys))
+        keys: dict[int, Key] = dict(getattr(self, track).keys)
+        keys[newFrame] = replace(keys.pop(frame), values=values)
+        return replace(self, **{track: Curve(keys)})
 
-    def copyAndSetInterpolation(self, frame: int, interpolation: str) -> "Shape":
+    def copyAndSetInterpolation(self, frame: int, interpolation: str,
+                                track: str = "path") -> "Shape":
         """Return a copy of the shape, where the key at this frame has another interpolation.
 
         A bezier key starts with the handles of the present curve, so that the motion stays the
         same. Only the jump after a constant key becomes a straight line.
         """
         isBezier = interpolation == BEZIER
-        handleIn, handleOut = self.path.getHandles(frame) if isBezier else (None, None)
-        return self._replaceKey(frame, interpolation=interpolation, handleIn=handleIn,
+        curve: Curve = getattr(self, track)
+        handleIn, handleOut = curve.getHandles(frame) if isBezier else (None, None)
+        return self._replaceKey(frame, track, interpolation=interpolation, handleIn=handleIn,
                                 handleOut=handleOut)
 
     def copyAndMoveHandle(self, frame: int, isOut: bool, length: float, slopeChanges: np.ndarray,
-                          oppositeLength: float | None) -> "Shape":
+                          oppositeLength: float | None, track: str = "path") -> "Shape":
         """Return a copy of the shape, where a handle of a bezier key has another length.
 
         The changes are added to its slopes, and to those of the opposite handle, which gets its
         own new length. Without this length, the handle moves alone.
         """
-        key = self.path.keys[frame]
-        handleIn, handleOut = self.path.getHandles(frame)
+        curve: Curve = getattr(self, track)
+        key = curve.keys[frame]
+        handleIn, handleOut = curve.getHandles(frame)
         # The stored handles go first, as the others stop at the next key.
         handles = [key.handleIn or handleIn, key.handleOut or handleOut]
         for index, handle in enumerate(handles):
             newLength = length if index == isOut else oppositeLength
             if handle and newLength is not None:
                 handles[index] = Handle(newLength, handle.slopes + slopeChanges)
-        return self._replaceKey(frame, handleIn=handles[0], handleOut=handles[1])
+        return self._replaceKey(frame, track, handleIn=handles[0], handleOut=handles[1])
 
     def copyAndAddPoint(self, index: int, position: float) -> "Shape":
         """Return a copy with a new point after another one, in all the keys.
@@ -136,10 +146,10 @@ class Shape:
         kept[indices, 2:] = 0
         return self._changePoints(lambda points: points * kept)
 
-    def _replaceKey(self, frame: int, **changes: Any) -> "Shape":
+    def _replaceKey(self, frame: int, track: str, **changes: Any) -> "Shape":
         """Return a copy of the shape, where the key at this frame has other settings."""
-        key = replace(self.path.keys[frame], **changes)
-        return replace(self, path=Curve(self.path.keys | {frame: key}))
+        keys: dict[int, Key] = getattr(self, track).keys
+        return replace(self, **{track: Curve(keys | {frame: replace(keys[frame], **changes)})})
 
     def _changePoints(self, change: Callable[[np.ndarray], np.ndarray]) -> "Shape":
         """Return a copy with a change of the points, in all the keys and their handles.
@@ -190,18 +200,29 @@ def _findShapeChanges(before: Shape | None, after: Shape | None) -> tuple[float,
     if not active:
         return None
     first, last = min(first for first, _ in active), max(last for _, last in active)
-    if before and after and replace(before, name=after.name, path=after.path) == after:
-        # Only the keys changed. Each one changes the curve up to the second key on each side.
-        frames = sorted(before.path.keys | after.path.keys)
-        changed = [index for index, frame in enumerate(frames)
-                   if before.path.keys.get(frame) != after.path.keys.get(frame)]
-        if not changed:
+    if before and after and replace(before, name=after.name, path=after.path,
+                                    feather=after.feather) == after:
+        # Only the keys changed.
+        changes = [found for found in (_findCurveChanges(before.path, after.path),
+                                       _findCurveChanges(before.feather, after.feather)) if found]
+        if not changes:
             return None
-        if changed[0] > 0:
-            first = max(first, frames[max(changed[0] - 2, 0)])
-        if changed[-1] < len(frames) - 1:
-            last = min(last, frames[min(changed[-1] + 2, len(frames) - 1)])
+        first = max(first, min(start for start, _ in changes))
+        last = min(last, max(end for _, end in changes))
     return (first, last) if first <= last else None
+
+
+def _findCurveChanges(before: Curve, after: Curve) -> tuple[float, float] | None:
+    """Return the first and the last frames where a curve may not have the same value, or None."""
+    frames = sorted(before.keys | after.keys)
+    changed = [index for index, frame in enumerate(frames)
+               if before.keys.get(frame) != after.keys.get(frame)]
+    if not changed:
+        return None
+    # A key changes the curve up to the second key on each side.
+    return (frames[max(changed[0] - 2, 0)] if changed[0] > 0 else -inf,
+            frames[min(changed[-1] + 2, len(frames) - 1)] if changed[-1] < len(frames) - 1
+            else inf)
 
 
 def averagePosition(points: np.ndarray, indices: list[int]) -> np.ndarray:

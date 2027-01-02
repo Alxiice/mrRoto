@@ -28,6 +28,9 @@ BOX_TOOLS: dict[str, Callable[[float, float, float, float], np.ndarray]] = {
 # The kind of the shape that each other tool draws, point by point.
 POINT_TOOLS: dict[str, str] = {"Bezier": "bezier", "B-Spline": "bspline"}
 
+# The curves of a shape are the average x (column 0) and y (column 1) of its points, then its
+# feather, which has its own keys.
+FEATHER_COLUMN = 2
 
 # Length of the shortest handle of a key, in frames. Without length, it would have no slope. It is
 # small enough for a handle to look vertical.
@@ -57,11 +60,12 @@ class ShapeEditor(QObject):
         """Return the RotoData to show and to save."""
         return self._history.data
 
-    def copyDataAndSetPoints(self, points: list[list[float]]) -> RotoData:
-        """Return a copy of the data, where the selected shape has these points at all frames."""
+    def copyDataAndSetValues(self, points: list[list[float]], feather: float) -> RotoData:
+        """Return a copy of the data, where the selected shape has these values at all frames."""
         shapes = list(self.data.shapes)
-        path = Curve({0: Key(np.array(points))})
-        shapes[self._selected] = replace(shapes[self._selected], path=path)
+        shapes[self._selected] = replace(shapes[self._selected],
+                                         path=Curve({0: Key(np.array(points))}),
+                                         feather=_makeFeather(0, feather))
         return replace(self.data, shapes=shapes)
 
     @Slot(int)
@@ -134,10 +138,8 @@ class ShapeEditor(QObject):
     @Slot(list, QPointF, int, bool, result="QVariantMap")
     def previewMove(self, controlPoint: list[int], offset: QPointF, frame: int,
                     alone: bool) -> dict[str, Any]:
-        """Return the outline and the points of the selected shape after a move."""
-        shape = self._getMovedShape(controlPoint, offset, frame, alone)
-        return {"path": outlineToSvg(shape.getOutlineAt(frame)),
-                "points": shape.path.getValueAt(frame).tolist()}
+        """Return the selected shape after a move. See _describeShapeAt."""
+        return _describeShapeAt(self._getMovedShape(controlPoint, offset, frame, alone), frame)
 
     @Slot(list, QPointF, int, bool)
     def move(self, controlPoint: list[int], offset: QPointF, frame: int, alone: bool) -> None:
@@ -184,28 +186,44 @@ class ShapeEditor(QObject):
         self._replaceShape(self._selected, shape.copyAndRemoveControlPoints(self._selectedPoints),
                            "remove control points")
 
-    @Slot(int)
-    def toggleKey(self, frame: int) -> None:
-        """Delete the key of the selected shape at this frame, or set one with its current outline.
+    @Slot(float, int, result="QVariantMap")
+    def previewFeather(self, feather: float, frame: int) -> dict[str, Any]:
+        """Return the selected shape after setFeather. See _describeShapeAt."""
+        return _describeShapeAt(self._getShapeWithFeather(feather, frame), frame)
 
-        The only key of a shape stays.
+    @Slot(float, int)
+    def setFeather(self, feather: float, frame: int) -> None:
+        """Change the feather of the selected shape at this frame, which sets a key."""
+        if feather != self.getFeatherAt(frame):
+            self._replaceShape(self._selected, self._getShapeWithFeather(feather, frame),
+                               f"feather {feather:g} at {frame}")
+
+    @Slot(int)
+    @Slot(int, int)
+    def toggleKey(self, frame: int, column: int = 0) -> None:
+        """Delete the key of the selected shape at this frame, or set one with its current values.
+
+        It is a key of the feather for its column, and otherwise one of the outline. The only key
+        of a curve stays.
         """
         if self._selected < 0:
             return
         shape = self.data.shapes[self._selected]
-        if frame not in shape.path.keys:
-            points = shape.path.getValueAt(frame)
-            self._replaceShape(self._selected, shape.copyAndSetKey(frame, points),
-                               f"set a key at {frame}")
-        elif len(shape.path.keys) > 1:
-            self._replaceShape(self._selected, shape.copyAndDeleteKey(frame),
-                               f"delete the key at {frame}")
+        track, prefix = _getTrack(column)
+        curve: Curve = getattr(shape, track)
+        if frame not in curve.keys:
+            self._replaceShape(self._selected,
+                               shape.copyAndSetKey(frame, curve.getValueAt(frame), track),
+                               f"set a {prefix}key at {frame}")
+        elif len(curve.keys) > 1:
+            self._replaceShape(self._selected, shape.copyAndDeleteKey(frame, track),
+                               f"delete the {prefix}key at {frame}")
 
     @Slot(int, int, int, float, int, result="QVariantMap")
     def previewKeyMove(self, key: int, newKey: int, column: int, offset: float,
                        frame: int) -> dict[str, Any]:
         """Return the frame of the key after moveKey, and the shape at the current frame."""
-        newKey = self._fitKeyFrame(key, newKey)
+        newKey = self._fitKeyFrame(key, newKey, column)
         shape = self._getShapeWithMovedKey(key, newKey, column, offset)
         return {"key": newKey} | self._describePreview(shape, frame)
 
@@ -214,14 +232,14 @@ class ShapeEditor(QObject):
         """Move a key of the selected shape, given by its frame, to the closest frame it can go to.
 
         Also add the offset to the x (column 0) or the y (column 1) of the selected points, or of
-        the whole shape. Return the new frame of the key.
+        the whole shape, or to the feather (column 2). Return the new frame of the key.
         """
-        newKey = self._fitKeyFrame(key, newKey)
-        if newKey != key or offset != 0:
-            self._replaceShape(self._selected,
-                               self._getShapeWithMovedKey(key, newKey, column, offset),
-                               f"change the key at {key}" if newKey == key
-                               else f"move the key at {key} to {newKey}")
+        newKey = self._fitKeyFrame(key, newKey, column)
+        _, prefix = _getTrack(column)
+        self._replaceShape(self._selected,
+                           self._getShapeWithMovedKey(key, newKey, column, offset),
+                           f"change the {prefix}key at {key}" if newKey == key
+                           else f"move the {prefix}key at {key} to {newKey}")
         return newKey
 
     @Slot(int, bool, int, QPointF, bool, bool, float, int, result="QVariantMap")
@@ -237,23 +255,25 @@ class ShapeEditor(QObject):
         """Move the end of a handle of a bezier key, by a distance in frames and in values.
 
         The handle is the one of the average x (column 0) or y (column 1) of the selected points,
-        or of the whole shape. Each of these points gets the same change of slope. The opposite
-        handle turns too if they are aligned, unless the handle must move alone. With snap, the
-        angle on the screen is a multiple of 45 degrees. The ratio is the height of one value on
-        the screen, divided by the width of one frame.
+        or of the whole shape, or the one of the feather (column 2). Each of these points gets the
+        same change of slope. The opposite handle turns too if they are aligned, unless the handle
+        must move alone. With snap, the angle on the screen is a multiple of 45 degrees. The ratio
+        is the height of one value on the screen, divided by the width of one frame.
         """
         shape = self._getShapeWithMovedHandle(key, isOut, column, offset, alone, snap, ratio)
-        # The handle may already be at its limit.
-        if shape != self.data.shapes[self._selected]:
-            self._replaceShape(self._selected, shape, f"move a handle at {key}")
+        _, prefix = _getTrack(column)
+        self._replaceShape(self._selected, shape, f"move a {prefix}handle at {key}")
 
     @Slot(int, str)
-    def setInterpolation(self, frame: int, interpolation: str) -> None:
-        """Choose how the selected shape passes through its key at this frame."""
+    @Slot(int, str, int)
+    def setInterpolation(self, frame: int, interpolation: str, column: int = 0) -> None:
+        """Choose how the selected shape passes through its key at this frame. See toggleKey."""
         shape = self.data.shapes[self._selected]
-        if shape.path.keys[frame].interpolation != interpolation:
-            self._replaceShape(self._selected, shape.copyAndSetInterpolation(frame, interpolation),
-                               f"{interpolation} key at {frame}")
+        track, prefix = _getTrack(column)
+        if getattr(shape, track).keys[frame].interpolation != interpolation:
+            self._replaceShape(self._selected,
+                               shape.copyAndSetInterpolation(frame, interpolation, track),
+                               f"{interpolation} {prefix}key at {frame}")
 
     @Slot(str, QRectF, result=str)
     def previewShape(self, tool: str, box: QRectF) -> str:
@@ -452,13 +472,25 @@ class ShapeEditor(QObject):
         shape = self.data.shapes[self._selected]
         return shape.path.getValueAt(frame).tolist() if shape.isActive(frame) else []
 
+    def getFeatherAt(self, frame: int) -> float:
+        """Return the feather of the selected shape at a frame, or 0 without a shape."""
+        return self.data.shapes[self._selected].getFeatherAt(frame) if self._selected >= 0 else 0
+
     @Slot(float, result=list)
-    def getAveragePositionAt(self, frame: float) -> list[float]:
-        """Return the average x and y of the selected points at a frame, or of the whole shape."""
+    def getCurveValuesAt(self, frame: float) -> list[float]:
+        """Return the value of each curve of the selected shape at a frame."""
         if self._selected < 0:
             return []
-        points = self.data.shapes[self._selected].path.getValueAt(frame)
-        return averagePosition(points, self._selectedPoints).tolist()
+        return self._getCurveValuesOf(self.data.shapes[self._selected], frame)
+
+    def _getCurveValuesOf(self, shape: Shape, frame: float) -> list[float]:
+        """Return the average x and y of the selected points of a shape, and its feather.
+
+        Like in the graph, the feather can be below 0 between two keys.
+        """
+        points = shape.path.getValueAt(frame)
+        return [*averagePosition(points, self._selectedPoints).tolist(),
+                shape.feather.getValueAt(frame).item()]
 
     def _findPoints(self, frame: int, smooth: bool) -> list[int]:
         """Return the selected points of a bezier shape that are smooth, or those that are corners.
@@ -506,13 +538,22 @@ class ShapeEditor(QObject):
             points = moveControlPoint(points, index, column, *offset.toTuple(), alone)
         return shape.copyAndSetKey(frame, points)
 
-    def _fitKeyFrame(self, key: int, frame: int) -> int:
+    def _getShapeWithFeather(self, feather: float, frame: int) -> Shape:
+        """Return a copy of the selected shape, with another feather at this frame."""
+        shape = self.data.shapes[self._selected]
+        if len(shape.feather.keys) == 1 and not shape.getFeatherAt(frame):
+            # The first feather is the same on all the frames, and does not grow from 0.
+            return replace(shape, feather=_makeFeather(frame, feather))
+        return shape.copyAndSetKey(frame, np.array([[feather]]), "feather")
+
+    def _fitKeyFrame(self, key: int, frame: int, column: int) -> int:
         """Return the closest frame where a key can go, between its neighbours and in the sequence.
 
         A key that is already outside the sequence can stay there.
         """
         first, last = self._sequenceRange
-        others = self.data.shapes[self._selected].path.keys
+        track, _ = _getTrack(column)
+        others = getattr(self.data.shapes[self._selected], track).keys
         lowest = max([min(first, key), *(other + 1 for other in others if other < key)])
         highest = min([max(last, key), *(other - 1 for other in others if other > key)])
         return max(lowest, min(frame, highest))
@@ -520,22 +561,35 @@ class ShapeEditor(QObject):
     def _getShapeWithMovedKey(self, key: int, newKey: int, column: int, offset: float) -> Shape:
         """Return a copy of the selected shape, with a key moved like in the method moveKey."""
         shape = self.data.shapes[self._selected]
+        track, _ = _getTrack(column)
+        values = self._moveValues(getattr(shape, track).keys[key].values, column, offset)
+        if column == FEATHER_COLUMN:
+            values = np.maximum(values, 0)
+        return shape.copyAndMoveKey(key, newKey, values, track)
+
+    def _moveValues(self, values: np.ndarray, column: int, offset: float) -> np.ndarray:
+        """Return the values of a key after its curve has moved up or down by an offset."""
+        if column == FEATHER_COLUMN:
+            return values + offset
         x, y = (offset, 0) if column == 0 else (0, offset)
-        points = movePoints(shape.path.keys[key].values, x, y,
-                            self._selectedPoints or slice(None))
-        return shape.copyAndMoveKey(key, newKey, points)
+        return movePoints(values, x, y, self._selectedPoints or slice(None))
 
     def _getShapeWithMovedHandle(self, key: int, isOut: bool, column: int, offset: QPointF,
                                  alone: bool, snap: bool, ratio: float) -> Shape:
         """Return a copy of the selected shape, with a handle moved like in moveHandle."""
         shape = self.data.shapes[self._selected]
-        handles = shape.getAverageCurve(self._selectedPoints).getHandles(key)
+        track, _ = _getTrack(column)
+        keys: dict[int, Key] = getattr(shape, track).keys
+        isFeather = column == FEATHER_COLUMN
+        curve = shape.feather if isFeather else shape.getAverageCurve(self._selectedPoints)
+        slopeIndex = 0 if isFeather else column
+        handles = curve.getHandles(key)
         moved, opposite = handles[isOut], handles[not isOut]
         assert moved is not None  # The curves only show the handles that exist.
         # The length goes away from the key, and stops at the next one.
         side = 1 if isOut else -1
-        gap = min(abs(other - key) for other in shape.path.keys if (other - key) * side > 0)
-        slope = float(moved.slopes[column])  # QML cannot read the numbers of NumPy.
+        gap = min(abs(other - key) for other in keys if (other - key) * side > 0)
+        slope = float(moved.slopes.flat[slopeIndex])  # QML cannot read the numbers of NumPy.
         x, y = side * offset.x(), side * offset.y()
         if snap:
             endX, endY = _snapHandle(moved.length + x, moved.length * slope + y, gap, ratio)
@@ -546,27 +600,22 @@ class ShapeEditor(QObject):
 
         oppositeLength = None
         # The slopes are saved with four decimals.
-        if opposite and not alone and np.isclose(slope, opposite.slopes[column], atol=0.001):
-            stored = shape.path.keys[key].handleIn if isOut else shape.path.keys[key].handleOut
+        if (opposite and not alone
+                and np.isclose(slope, opposite.slopes.flat[slopeIndex], atol=0.001)):
+            stored = keys[key].handleIn if isOut else keys[key].handleOut
             # It keeps its size on the screen. With the same length, a steep one would be huge.
             scale = hypot(1, slope * ratio) / hypot(1, (slope + change) * ratio)
             oppositeLength = max((stored or opposite).length * scale, SHORTEST_HANDLE)
-        x, y = (change, 0) if column == 0 else (0, change)
-        changes = movePoints(np.zeros_like(shape.path.keys[key].values), x, y,
-                             self._selectedPoints or slice(None))
-        return shape.copyAndMoveHandle(key, isOut, length, changes, oppositeLength)
+        changes = self._moveValues(np.zeros_like(keys[key].values), column, change)
+        return shape.copyAndMoveHandle(key, isOut, length, changes, oppositeLength, track)
 
     def _describePreview(self, shape: Shape, frame: int) -> dict[str, Any]:
         """Return what a change of the curves shows before it is done, at the current frame.
 
-        It is the outline, the points and the average position of the shape, then its curves.
+        It is the shape, as in _describeShapeAt, then the values of its curves, and the curves.
         """
-        points = shape.path.getValueAt(frame)
-        isActive = shape.isActive(frame)
-        return {"path": outlineToSvg(shape.getOutlineAt(frame)) if isActive else "",
-                "points": points.tolist() if isActive else [],
-                "position": averagePosition(points, self._selectedPoints).tolist(),
-                "curves": self._describeCurvesOf(shape)}
+        return _describeShapeAt(shape, frame) | {"values": self._getCurveValuesOf(shape, frame),
+                                                 "curves": self._describeCurvesOf(shape)}
 
     def _findName(self, baseName: str) -> str:
         """Return the first name that is free: Rectangle 1, Rectangle 2..."""
@@ -587,13 +636,16 @@ class ShapeEditor(QObject):
         """Replace a shape by a copy with other settings. Without a shape, do nothing."""
         if index < 0:
             return
-        shape = self.data.shapes[index]
-        if any(getattr(shape, name) != value for name, value in settings.items()):
-            self._replaceShape(index, replace(shape, **settings), action)
+        self._replaceShape(index, replace(self.data.shapes[index], **settings), action)
 
     def _replaceShape(self, index: int, shape: Shape, action: str) -> None:
-        """Put another shape at this position of the list. The action is for the history."""
+        """Put another shape at this position of the list. The action is for the history.
+
+        Do nothing if the shape is the same, like after a drag that is already at its limit.
+        """
         shapes = list(self.data.shapes)
+        if shape == shapes[index]:
+            return
         name = f"{shapes[index].name}: {action}"
         shapes[index] = shape
         self._change(replace(self.data, shapes=shapes), name)
@@ -646,11 +698,11 @@ class ShapeEditor(QObject):
                  "lastFrame": (shape.range or self._sequenceRange)[1]}
                 for shape in self.data.shapes]
 
-    def _describeKeys(self) -> list[dict[str, Any]]:
+    def _describeKeys(self, track: str) -> list[dict[str, Any]]:
         """Return the frame and the interpolation of the keys of the selected shape, in order."""
         if self._selected < 0:
             return []
-        keys = self.data.shapes[self._selected].path.keys
+        keys = getattr(self.data.shapes[self._selected], track).keys
         return [{"frame": frame, "interpolation": keys[frame].interpolation}
                 for frame in sorted(keys)]
 
@@ -661,8 +713,12 @@ class ShapeEditor(QObject):
         return self._describeCurvesOf(self.data.shapes[self._selected])
 
     def _describeCurvesOf(self, shape: Shape) -> list[dict[str, Any]]:
-        """Return the curves of the average x and y of the selected points. See describeCurves."""
-        return describeCurves(shape.getAverageCurve(self._selectedPoints), *self._sequenceRange)
+        """Return the curves of the average x and y of the selected points, then of the feather.
+
+        See describeCurves.
+        """
+        return [line for curve in (shape.getAverageCurve(self._selectedPoints), shape.feather)
+                for line in describeCurves(curve, *self._sequenceRange)]
 
     items = Property(list, _describeShapes, notify=dataChanged)
     useIncomingMask = Property(bool, lambda self: self.data.useIncomingMask, notify=dataChanged)
@@ -676,8 +732,31 @@ class ShapeEditor(QObject):
     selectedPoints = Property(list, lambda self: self._selectedPoints, notify=selectionChanged)
     drawing = Property("QVariantMap",  # pyright: ignore[reportArgumentType]
                        _describeDrawing, notify=drawingChanged)
-    keys = Property(list, _describeKeys, notify=selectionChanged)
+    keys = Property(list, lambda self: self._describeKeys("path"), notify=selectionChanged)
+    featherKeys = Property(list, lambda self: self._describeKeys("feather"),
+                           notify=selectionChanged)
     curves = Property(list, _describeCurves, notify=selectionChanged)
+
+
+def _getTrack(column: int) -> tuple[str, str]:
+    """Return the track of a shape that has the keys of a curve, and what the history calls it."""
+    return ("feather", "feather ") if column == FEATHER_COLUMN else ("path", "")
+
+
+def _makeFeather(frame: int, feather: float) -> Curve:
+    """Return the curve of a feather that is the same on all the frames, with its only key."""
+    return Curve({frame: Key(np.array([[feather]]))})
+
+
+def _describeShapeAt(shape: Shape, frame: int) -> dict[str, Any]:
+    """Return the outline of a shape at a frame, its points, and its feather.
+
+    The outline and the points are empty if the shape does not change the mask there.
+    """
+    isActive = shape.isActive(frame)
+    return {"path": outlineToSvg(shape.getOutlineAt(frame)) if isActive else "",
+            "points": shape.path.getValueAt(frame).tolist() if isActive else [],
+            "feather": shape.getFeatherAt(frame)}
 
 
 def _snapHandle(x: float, y: float, gap: float, ratio: float) -> tuple[float, float]:

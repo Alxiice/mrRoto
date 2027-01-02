@@ -344,6 +344,22 @@ def testFramesThatChangeAreThoseAroundTheKeys():
                 assert (square.getOutlineAt(frame) == changed.getOutlineAt(frame)).all()
 
 
+def testFramesThatChangeWithTheFeather():
+    keys = {frame: Key(np.array([[float(frame)]])) for frame in (10, 20, 30, 40, 50)}
+    square = Shape("square", Curve({1: Key(makeRectangle(0, 0, 10, 10))}), feather=Curve(keys))
+    softer = replace(square, feather=Curve(keys | {10: Key(np.array([[5.0]]))}))
+    assert findChangedFrames(RotoData(shapes=[square]), RotoData(shapes=[softer])) == (-inf, 30)
+    # The keys of the path and of the feather change together.
+    moved = softer.copyAndSetKey(60, makeRectangle(5, 5, 9, 9))
+    assert findChangedFrames(RotoData(shapes=[square]),
+                             RotoData(shapes=[moved])) == (-inf, inf)
+
+
+def testFeatherIsNeverNegative():
+    shape = makeShape(feather=Curve({0: Key(np.array([[-4.0]])), 10: Key(np.array([[6.0]]))}))
+    assert [shape.getFeatherAt(frame) for frame in (0, 5, 10)] == pytest.approx([0, 1, 6])
+
+
 def testFramesThatChangeWithTheList():
     a, b, c = [Shape(name, Curve({1: Key(makeRectangle(0, 0, 10, 10) + index)}), range=frames)
                for index, (name, frames) in enumerate((("a", (1, 9)), ("b", (20, 25)),

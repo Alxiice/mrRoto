@@ -1,4 +1,6 @@
 """Tests of the masks drawn from shapes."""
+from dataclasses import replace
+
 import numpy as np
 import pytest
 
@@ -85,6 +87,53 @@ def testSoftMaskKeepsTheGrays(shapes):
 def testSoftMaskHasSmoothEdges():
     mask = draw(makeBox(10.25, 0, 30, 48), isSoft=True)
     assert mask[24, 9:12].tolist() == pytest.approx([0, 0.75, 1], abs=0.05)
+
+
+def makeFeather(width):
+    return Curve({1: Key(np.array([[width]]))})
+
+
+def testFeatherIsARampCentredOnTheOutline():
+    row = draw(makeBox(20, -50, 100, 100, feather=makeFeather(10)), isSoft=True)[24]
+    expected = np.clip((np.arange(66) + 0.5 - 20) / 10 + 0.5, 0, 1)
+    assert row == pytest.approx(expected, abs=0.005)
+
+
+def testSmallestFeatherIsTheAntialiasing():
+    box = makeBox(10.25, 5, 30, 20)
+    soft = draw(replace(box, feather=makeFeather(0.5)), isSoft=True)
+    assert soft == pytest.approx(draw(box, isSoft=True), abs=0.01)
+
+
+def testBinaryMaskHasNoFeather():
+    box, other = makeBox(5, 5, 30, 40), makeBox(32, 5, 60, 40)
+    feather = makeFeather(20)
+    assert (draw(replace(box, feather=feather), replace(other, feather=feather))
+            == draw(box, other)).all()
+
+
+def testFeatherOfAShapeOutsideTheImage():
+    """It still reaches the image, with the outline 2 pixels away."""
+    mask = draw(makeBox(-40, -50, -2, 100, feather=makeFeather(10)), isSoft=True)
+    assert mask[24, :5].tolist() == pytest.approx([0.25, 0.15, 0.05, 0, 0], abs=0.005)
+    assert draw(makeBox(-40, -50, -20, 100, feather=makeFeather(10)), isSoft=True).max() == 0
+
+
+def testFeatherIsMixedWithTheShapesBelow():
+    large = makeBox(-50, -50, 100, 100)
+    hole = makeBox(20, -50, 100, 100, operation="subtract", feather=makeFeather(10))
+    half = makeBox(20, -50, 100, 100, feather=makeFeather(10))
+    gray = np.full_like(BLACK, 0.5)
+    ramp = np.clip((np.arange(66) + 0.5 - 20) / 10 + 0.5, 0, 1)
+    assert draw(large, hole, isSoft=True)[24] == pytest.approx(1 - ramp, abs=0.01)
+    assert draw(half, incoming=gray, isSoft=True)[24] == pytest.approx(0.5 + ramp / 2, abs=0.01)
+    assert draw(hole, incoming=gray, isSoft=True)[24] == pytest.approx(0.5 - ramp / 2, abs=0.01)
+
+
+def testFeatherFollowsTheScaleOfTheMask():
+    data = RotoData(shapes=[makeBox(20, -50, 100, 100, feather=makeFeather(20))])
+    small = drawMask(data, 1, BLACK[::2, ::2], (0.5, 0.5), Output(isSoft=True))
+    assert small[12] == pytest.approx(np.clip((np.arange(33) - 9.5) / 10 + 0.5, 0, 1), abs=0.01)
 
 
 def testInvertedMask():

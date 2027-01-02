@@ -12,7 +12,7 @@ from rotoLib.editor.frameCache import FrameCache
 from rotoLib.editor.savedCopies import SavedCopies
 from rotoLib.editor.session import Session
 from rotoLib.editor.shapeEditor import ShapeEditor
-from rotoLib.rasterizer import Output, drawMask
+from rotoLib.rasterizer import SOFT, drawMask
 from rotoLib.sequence import View, findMasks, readMask
 from rotoLib.shapes import RotoData
 
@@ -71,7 +71,6 @@ class Backend(QObject):
         super().__init__()
         self.imageProvider: ImageProvider = ImageProvider()
         self._session: Session = session
-        self._output: Output = session.output
         self._views: dict[int, View] = {view.frame: view for view in views}
         self._maskPaths: dict[int, Path] = self._findMasks()  # By frame.
         self._imageSize: QSize = QSize(views[0].width, views[0].height)
@@ -83,7 +82,7 @@ class Backend(QObject):
         self._shapes: ShapeEditor = ShapeEditor(session.data, list(self._views), historyPath)
         self._savedCopies: SavedCopies | None = savedCopies
         self._cache: FrameCache = FrameCache(self._views, self._maskPaths, self._shapes.data,
-                                             savedCopies, session.output)
+                                             savedCopies)
         self._playbackSize: str = "Half"
         self._savedData: RotoData = self._shapes.data  # What the node has.
         self._sentData: RotoData = self._shapes.data   # What the last save sent.
@@ -98,7 +97,6 @@ class Backend(QObject):
         session.saved.connect(self._onSaved)
         session.refused.connect(lambda reason: self._setSaveStatus(f"Not saved: {reason}"))
         session.blocked.connect(self._setBlockReason)
-        session.outputChanged.connect(self._setOutput)
         self._frame: int  # The current frame.
         self._maskProblem: str  # Why its mask cannot be read, or an empty text.
         self._isMaskPreviewed: bool  # True while the mask is the one of previewMask.
@@ -149,17 +147,17 @@ class Backend(QObject):
         if 0 <= index < len(frames):
             self.showFrame(frames[index])
 
-    @Slot(list)
-    def previewMask(self, points: list[list[float]]) -> None:
-        """Draw the mask with other points for the selected shape, while the user moves them.
+    @Slot(list, float)
+    def previewMask(self, points: list[list[float]], feather: float) -> None:
+        """Draw the mask with other values for the selected shape, while the user changes them.
 
         Without points, draw the real mask again after a preview.
         """
         if points:
             step = max(1, round(self._imageSize.width() / PREVIEW_WIDTH))
             incoming = self.imageProvider.incoming[::step, ::step]
-            mask = drawMask(self._shapes.copyDataAndSetPoints(points), self._frame, incoming,
-                            (1 / step, 1 / step), self._output)
+            data = self._shapes.copyDataAndSetValues(points, feather)
+            mask = drawMask(data, self._frame, incoming, (1 / step, 1 / step), SOFT)
             self._showMask(toBytes(mask))  # The type of the small copies.
             self._isMaskPreviewed = True
         elif self._isMaskPreviewed:
@@ -247,7 +245,7 @@ class Backend(QObject):
         played = self._cache.getPlayed()
         self._isMaskPreviewed = False
         self._showMask(played[1] if played else drawMask(
-            self._shapes.data, self._frame, self.imageProvider.incoming, output=self._output))
+            self._shapes.data, self._frame, self.imageProvider.incoming, output=SOFT))
 
     def _showMask(self, mask: np.ndarray) -> None:
         self.imageProvider.mask = mask
@@ -268,12 +266,6 @@ class Backend(QObject):
         self._cache.setData(self._shapes.data)
         self._drawMask()
         self._showIfSaved()
-
-    def _setOutput(self, output: Output) -> None:
-        """Show the masks with other settings of the node."""
-        self._output = output
-        self._cache.setOutput(output)
-        self._drawMask()
 
     def _onSaved(self) -> None:
         # The shapes may have changed since they were sent.
@@ -352,8 +344,10 @@ class Backend(QObject):
     outlines = Property(list, _describeOutlines, notify=outlinesChanged)
     points = Property(list, lambda self: self._shapes.getPointsAt(self._frame),
                       notify=outlinesChanged)
-    averagePosition = Property(list, lambda self: self._shapes.getAveragePositionAt(self._frame),
-                               notify=outlinesChanged)
+    feather = Property(float, lambda self: self._shapes.getFeatherAt(self._frame),
+                       notify=outlinesChanged)
+    curveValues = Property(list, lambda self: self._shapes.getCurveValuesAt(self._frame),
+                           notify=outlinesChanged)
     shapes = Property(QObject, lambda self: self._shapes, constant=True)
     saveStatus = Property(str, lambda self: self._saveStatus, notify=saveStatusChanged)
     isUnsaved = Property(bool, _isUnsaved, notify=saveStatusChanged)

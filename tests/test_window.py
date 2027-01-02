@@ -122,8 +122,7 @@ def editor(app, tmp_path):
         views.append(View(viewId=frame, frame=frame, path=path, width=64, height=48))
     path = tmp_path / "session.json"
     path.write_text(json.dumps({"nodeName": "Roto_1", "nodeLabel": "Roto", "shapes": "",
-                                "scene": "", "sfmData": "", "masksFolder": str(masksFolder),
-                                "output": {"isSoft": False, "isInverted": False}}))
+                                "scene": "", "sfmData": "", "masksFolder": str(masksFolder)}))
     # The tests do not read or change the settings of the user.
     QSettings.setDefaultFormat(QSettings.IniFormat)
     QSettings.setPath(QSettings.IniFormat, QSettings.UserScope, str(tmp_path))
@@ -148,26 +147,21 @@ def testModesShowTheMaskAndTheImage(editor):
     assert editor.colors() == [gray, gray]
 
 
-def testMaskFollowsTheOutputSettingsOfTheNode(editor):
+def testMasksKeepTheirGrays(editor):
     mask = np.zeros((48, 64), np.float32)
     mask[:, :32] = 0.2
     for frame in FRAMES:
         writeMask(Path(editor.session.masksFolder, f"image.{frame}.exr"), mask)
     editor.backend.reloadMasks()
     editor.press(Qt.Key_2)
-    white, black = (255, 255, 255), (0, 0, 0)
-    for isSoft, isInverted, left, right in (
-            (False, False, black, black), (False, True, white, white),
-            (True, False, (51, 51, 51), black), (True, True, (204, 204, 204), white)):
-        settings = json.dumps({"isSoft": isSoft, "isInverted": isInverted})
-        editor.session.receive(f"output: {settings}")
-        assert editor.colors() == [left, right]
-        editor.waitForImages()
-        for small in editor.backend._cache._masks.values():  # Those of the playback.
-            assert small[12, [8, 24]].tolist() == [left[0], right[0]]
+    gray, black = (51, 51, 51), (0, 0, 0)
+    assert editor.colors() == [gray, black]
+    editor.waitForImages()
+    for small in editor.backend._cache._masks.values():  # Those of the playback.
+        assert small[12, [8, 24]].tolist() == [51, 0]
     editor.setShapes(makeBox(0, 0, 10, 10))
-    editor.backend.previewMask(editor.backend.points)
-    assert editor.colors() == [(204, 204, 204), white]
+    editor.backend.previewMask(editor.backend.points, 0)
+    assert editor.colors() == [gray, black]
 
 
 @pytest.mark.parametrize("name, gray", [("Gain", 140), ("Gamma", 162)])
@@ -1532,10 +1526,10 @@ def openKeys(editor):
     return editor.find("timeline"), shapes
 
 
-def pressTimeline(editor, *frames):
+def pressTimeline(editor, *frames, y=34):
     """Press the button in the timeline at a frame, then move to other ones. Return the last."""
     timeline = editor.find("timeline")
-    first, *others = [editor.toWindow(timeline, timeline.toX(frame), 34) for frame in frames]
+    first, *others = [editor.toWindow(timeline, timeline.toX(frame), y) for frame in frames]
     QTest.mousePress(editor.window, Qt.LeftButton, pos=first)
     for position in others:
         QTest.mouseMove(editor.window, position)
@@ -1572,6 +1566,33 @@ def testDraggingAKeyInTheTimeline(editor):
     for _ in range(2):
         editor.press(Qt.Key_Z, Qt.ControlModifier)
     assert shapes.data is before
+
+
+def testKeysOfTheFeatherInTheTimeline(editor):
+    timeline, shapes = openKeys(editor)
+    bar = editor.find("bar")
+
+    def isPurple(frame):
+        color = editor.window.grabWindow().pixelColor(
+            editor.toWindow(bar, timeline.toX(frame) - bar.x(), 15))
+        return color.getRgb()[:3] == (0xd3, 0xb0, 0xff)
+
+    shapes.toggleKey(1)  # The outline keeps its keys at 1002 and 1006.
+    assert timeline.property("featherFrames").toVariant() == []  # The shape has no feather.
+    shapes.setFeather(10, 1002)
+    shapes.setFeather(20, 1008)
+    assert [frame for frame in range(1002, 1010) if isPurple(frame)] == [1002, 1008]
+    path = shapes.data.shapes[0].path
+    bottom = bar.y() + 17
+    last = pressTimeline(editor, 1002, 1004, y=bottom)  # Below the key of the outline.
+    QTest.mouseRelease(editor.window, Qt.LeftButton, pos=last)
+    assert [key["frame"] for key in shapes.featherKeys] == [1004, 1008]
+    assert shapes.data.shapes[0].path is path
+    shapes.undo()
+    last = pressTimeline(editor, 1002, 1004, y=bar.y() + 7)
+    QTest.mouseRelease(editor.window, Qt.LeftButton, pos=last)
+    assert getKeyFrames(shapes) == [1004, 1006]
+    assert [key["frame"] for key in shapes.featherKeys] == [1002, 1008]
 
 
 def testClickingAKeyInTheTimelineGoesToIt(editor):
@@ -1902,6 +1923,35 @@ def testSettingsOfTheSelectedShape(editor):
     assert shape().range == (1003, 1008)
     editor.click(editor.find("allFramesBox"), 12, 10)
     assert shape().range is None
+
+
+def testFeatherOfTheSelectedShape(editor):
+    shapes, slider = editor.backend.shapes, editor.find("featherSlider")
+    editor.setShapes(makeBox(16, -50, 100, 100))
+    shapes.setUseIncomingMask(False)
+    shapes.select(0)
+    editor.toggleSettings()
+    before = shapes.data
+    center = editor.toWindow(slider, slider.width() / 2, slider.height() / 2)
+    QTest.mousePress(editor.window, Qt.LeftButton,
+                     pos=editor.toWindow(slider, 8, slider.height() / 2))
+    QTest.mouseMove(editor.window, center - QPoint(20, 0))
+    QTest.mouseMove(editor.window, center)
+    assert shapes.data is before
+    assert editor.find("featherBox").property("value") == pytest.approx(30, abs=1)
+    QTest.mouseMove(editor.window, center + QPoint(1, 0))
+    assert editor.backend.getPixelAt(5, 24, "Matte")[0] > 20  # The preview of the soft edge.
+    QTest.mouseRelease(editor.window, Qt.LeftButton, pos=center)
+    assert editor.backend.feather == pytest.approx(30, abs=1)
+    assert 0.05 < editor.backend.getPixelAt(5, 24, "Matte")[0] < 0.3
+    assert len(shapes.historyNames) == 4  # One change for the whole drag.
+    editor.enter("featherBox", "900")
+    assert editor.backend.feather == 500 and slider.property("value") == 60
+    editor.enter("featherBox", "2,5")
+    assert editor.backend.feather == 2.5
+    editor.click(slider, slider.width() / 2, slider.height() / 2)  # Without a drag.
+    assert editor.backend.feather == pytest.approx(30, abs=1)
+    assert slider.property("preview") is None
 
 
 def testSettingsOnlyOpenWithTheirButton(editor):
@@ -2453,6 +2503,45 @@ def testADragThatChangesNothingIsNotInTheHistory(editor):
     assert editor.backend.shapes.data is before
 
 
+def testDraggingTheFeatherInItsCurve(editor):
+    graph, shapes = openCurves(editor), editor.backend.shapes
+    shapes.setFeather(10, 1003)
+    shapes.setFeather(20, 1011)
+    path = shapes.data.shapes[0].path
+    editor.click(findRow(editor, "curveName2"), 8, 8)  # Only the feather is visible.
+    QTest.qWait(1)
+    dragInGraph(editor, graph, (1011, 20), (1009, 15))
+    assert shapes.getFeatherAt(1009) == pytest.approx(15, abs=0.2)
+    assert editor.find("selectedKeyLabel").property("text") == "Key at 1009"
+    editor.click(editor.find("deleteKeyButton"), 10, 10)
+    assert [key["frame"] for key in shapes.featherKeys] == [1003]
+    editor.backend.showFrame(1008)
+    editor.click(editor.find("addKeyButton"), 10, 10)
+    assert [key["frame"] for key in shapes.featherKeys] == [1003, 1008]
+    group = editor.find("curveInterpolationGroup")
+    editor.click(group, group.width() * 0.9, 10)
+    assert shapes.featherKeys[1]["interpolation"] == "bezier"
+    position = editor.toWindow(graph, *findInGraph(graph, 1005, 10))
+    QTest.mouseDClick(editor.window, Qt.LeftButton, pos=position)
+    assert [key["frame"] for key in shapes.featherKeys] == [1003, 1005, 1008]
+    assert shapes.data.shapes[0].path is path
+
+
+def testKeysAreThoseOfTheCurveThatWasClicked(editor):
+    graph, shapes = openCurves(editor), editor.backend.shapes
+    shapes.setFeather(10, 1001)
+    editor.click(findRow(editor, "curveBox2"), 8, 8)  # All the curves are visible.
+    QTest.qWait(1)
+    editor.click(graph, *findInGraph(graph, 1001, 10))
+    assert graph.property("keys") == shapes.featherKeys
+    editor.click(graph, *findInGraph(graph, 1011, 35))
+    assert graph.property("keys") == shapes.keys
+    assert graph.property("selectedFrame") == 1011
+    editor.click(graph, *findInGraph(graph, 1005, 10))  # On the line of the feather, without key.
+    assert graph.property("keys") == shapes.featherKeys
+    assert graph.property("selectedFrame") is None
+
+
 def testKeysOutsideTheSequenceCannotBeDragged(editor):
     graph, shapes = openCurves(editor), editor.backend.shapes
     shapes.toggleKey(1000)
@@ -2460,13 +2549,13 @@ def testKeysOutsideTheSequenceCannotBeDragged(editor):
     editor.find("timeView").setProperty("frames", list(range(1001, 1241)))
     dragInGraph(editor, graph, (1000, 15), (1000, 25))  # It is hidden, but not the next one.
     assert graph.property("selectedFrame") == 1001
-    assert shapes.getAveragePositionAt(1000) == pytest.approx([15, 15])
+    assert shapes.getCurveValuesAt(1000) == pytest.approx([15, 15, 0])
 
 
 def testTheKeyOnTopIsDragged(editor):
     graph, shapes = openCurves(editor), editor.backend.shapes
     dragInGraph(editor, graph, (1001, 15), (1001, 20))  # The keys of x and y are there.
-    assert shapes.getAveragePositionAt(1001) == pytest.approx([15, 20], abs=0.2)
+    assert shapes.getCurveValuesAt(1001) == pytest.approx([15, 20, 0], abs=0.2)
 
 
 def testDraggedKeysStayInTheGraph(editor):

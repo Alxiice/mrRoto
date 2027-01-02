@@ -42,6 +42,20 @@ By default, a shape is on **All frames**. To use it on some of them only:
 
 You can also type the numbers in **Frames**, in the settings. The list shows them next to the name of the shape.
 
+## Soften the edge
+
+The **Feather** is the width of the soft edge, in pixels. Half of it is inside the outline, and half
+outside.
+
+Drag the slider, or type a larger number in the box, up to 500. The first value is the same on all the
+frames. After that, a change sets a key of the feather at the current frame. These keys are not those
+of the outline: change them in the [curves](curves.md).
+
+!!! warning "Only soft masks have a feather"
+
+    The editor always shows it, but the node only writes it if its **Output Type** is `soft`. See
+    [Settings of the masks](../node.md#settings-of-the-masks).
+
 ## Turn a shape off
 
 Uncheck it in the list. It stays there, but no longer changes the mask.

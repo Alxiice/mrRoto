@@ -13,8 +13,8 @@ ColumnLayout {
     id: root
 
     required property var shapes
-    /// Average x and y of the selected points at the current frame, or an empty list.
-    required property var position
+    /// Value of each curve at the current frame, or an empty list.
+    required property var values
     /// Whether each curve is visible.
     required property var visibleCurves
 
@@ -43,7 +43,7 @@ ColumnLayout {
     }
 
     Repeater {
-        model: ["Position X", "Position Y"]
+        model: ["Position X", "Position Y", "Feather"]
 
         RowLayout {
             id: row
@@ -81,7 +81,7 @@ ColumnLayout {
 
             Label {
                 objectName: `curveValue${row.index}`
-                text: root.position.length > 0 ? `${root.position[row.index].toFixed(1)} px` : ""
+                text: root.values.length > 0 ? `${root.values[row.index].toFixed(1)} px` : ""
                 horizontalAlignment: Text.AlignRight
                 Layout.fillWidth: true
             }

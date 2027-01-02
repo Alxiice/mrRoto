@@ -14,7 +14,7 @@ Bar {
     required property var backend
 
     required property bool curvesVisible  // Instead of the timeline.
-    required property bool viewEditing  // True while the mouse edits the shapes in the view.
+    required property bool shapeEditing  // True while the mouse edits the shapes elsewhere.
     /// Height that the window has above its smallest height with the timeline.
     required property int spareHeight
 
@@ -23,18 +23,24 @@ Bar {
     property bool playing: false
     onPlayingChanged: backend.setPlaying(playing)
     /// True while the mouse edits the shapes, or their keys. The editor cannot play meanwhile.
-    readonly property bool editing: viewEditing
+    readonly property bool editing: shapeEditing
         || ((curvesLoader.item as CurvePanel)?.grabbing ?? timeline.grabbing)
     onEditingChanged: if (editing) playing = false
-    property var visibleCurves: [true, true]
+    property var visibleCurves: [true, true, false]
     property int curvesHeight: 220  // The one that the user chose.
     readonly property int smallestCurvesHeight: 150
     /// Height that the curves need above the height of the timeline.
     readonly property int smallestExtraHeight: curvesVisible
         ? smallestCurvesHeight - timeline.implicitHeight : 0
-    /// The shape while its keys or its curves are dragged, or null: its outline and its points.
+    /// The shape while its keys or its curves are dragged, or null: its outline, its points
+    /// and its feather.
     readonly property var preview: (curvesLoader.item as CurvePanel)?.preview ?? timeline.preview
     readonly property var keyFrames: backend.shapes.keys.map(key => key.frame)
+    /// The first key of a shape without feather is not one that the user has set.
+    readonly property var featherFrames: {
+        const keys = backend.shapes.featherKeys
+        return keys.length === 1 && backend.feather === 0 ? [] : keys.map(key => key.frame)
+    }
     readonly property bool onKey: keyFrames.includes(backend.frame)
 
     /// Return the closest height of the curves that fits in the window.
@@ -212,7 +218,7 @@ Bar {
                 sourceComponent: CurveList {
                     objectName: "curveList"
                     shapes: root.backend.shapes
-                    position: root.preview?.position ?? root.backend.averagePosition
+                    values: root.preview?.values ?? root.backend.curveValues
                     visibleCurves: root.visibleCurves
                     onVisibleCurvesChosen: chosen => root.visibleCurves = chosen
                 }
@@ -227,6 +233,7 @@ Bar {
             view: timeView
             shapes: root.backend.shapes
             keyFrames: root.keyFrames
+            featherFrames: root.featherFrames
             readyFrames: root.backend.readyFrames
             updatedFrames: root.backend.updatedFrames
             visible: !root.curvesVisible

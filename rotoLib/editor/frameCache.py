@@ -10,7 +10,7 @@ from PySide6.QtCore import QObject, Signal
 
 from rotoLib.editor.display import readCopy, readImage, readMaskCopy, toBytes
 from rotoLib.editor.savedCopies import SavedCopies
-from rotoLib.rasterizer import Output, drawMask
+from rotoLib.rasterizer import SOFT, drawMask
 from rotoLib.sequence import View
 from rotoLib.shapes import RotoData, findChangedFrames
 
@@ -46,13 +46,12 @@ class FrameCache(QObject):
     _jobDone = Signal(int, int, str, object)
 
     def __init__(self, views: dict[int, View], maskPaths: dict[int, Path], data: RotoData,
-                 savedCopies: SavedCopies | None = None, output: Output = Output()) -> None:
+                 savedCopies: SavedCopies | None = None) -> None:
         """Start without any image. With savedCopies, the copies are also on the disk."""
         super().__init__()
         self._views: dict[int, View] = views  # By frame, like all the others.
         self._maskPaths: dict[int, Path] = maskPaths
         self._data: RotoData = data
-        self._output: Output = output
         self._savedCopies: SavedCopies | None = savedCopies
         self._frame: int = next(iter(views))  # The current frame.
         self._isPlaying: bool = False
@@ -103,16 +102,9 @@ class FrameCache(QObject):
         """Draw the masks again with other shapes, only where they change."""
         changed = findChangedFrames(self._data, data)
         self._data = data
-        if changed:
-            self._redrawMasks(*changed)
-
-    def setOutput(self, output: Output) -> None:
-        """Draw all the masks again with other settings of the node."""
-        self._output = output
-        self._redrawMasks(min(self._views), max(self._views))
-
-    def _redrawMasks(self, first: float, last: float) -> None:
-        """Draw the masks of a range of frames again."""
+        if not changed:
+            return
+        first, last = changed
         self._forgetJobs(MASK)
         self._masks = {frame: mask for frame, mask in self._masks.items()
                        if not first <= frame <= last}
@@ -214,8 +206,7 @@ class FrameCache(QObject):
         if kind == COPY:
             return partial(_readCopies, view, self._maskPaths.get(frame), self._divider,
                            self._savedCopies, threads)
-        return partial(_drawCopyMask, self._data, view, self._copies[frame].incoming,
-                       self._output)
+        return partial(_drawCopyMask, self._data, view, self._copies[frame].incoming)
 
     def _doNow(self, kind: str) -> None:
         """Do a job of the current frame in the main thread."""
@@ -281,10 +272,9 @@ def _readCopies(view: View, maskPath: Path | None, divider: int,
     return Copy(image, incoming)
 
 
-def _drawCopyMask(data: RotoData, view: View, incoming: np.ndarray,
-                  output: Output) -> np.ndarray:
+def _drawCopyMask(data: RotoData, view: View, incoming: np.ndarray) -> np.ndarray:
     """Return the small mask of an image, from the small copy of its incoming mask."""
     height, width = incoming.shape
     mask = drawMask(data, view.frame, incoming / np.float32(255),
-                    (width / view.width, height / view.height), output)
+                    (width / view.width, height / view.height), SOFT)
     return toBytes(mask)

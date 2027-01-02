@@ -4,8 +4,9 @@ import QtQuick
 
 /**
  * Timeline of the visible frames, with the range of the selected shape and a diamond on each of its
- * keys. The line below is green for the frames that are ready for the playback, and orange for those
- * whose mask will be drawn again.
+ * keys. Those of the feather are smaller and lower, as they can be on the same frames.
+ * The line below is green for the frames that are ready for the playback, and orange for those whose
+ * mask will be drawn again.
  * Drag a key to change its frame. A click goes to its frame.
  */
 
@@ -14,6 +15,11 @@ FrameRuler {
 
     required property var shapes
     property var keyFrames: []
+    property var featherFrames: []
+    /// All the keys, with their column for the methods of shapes. The last ones are on top.
+    readonly property var keys: [
+        ...keyFrames.map(frame => ({ frame: frame, column: 0 })),
+        ...featherFrames.map(frame => ({ frame: frame, column: 2 }))]
     required property var readyFrames
     required property var updatedFrames
     /// The shape while a key is dragged, or null. See previewKeyMove.
@@ -21,6 +27,11 @@ FrameRuler {
     readonly property bool grabbing: mouseArea.grabbed !== null  // A key.
 
     implicitHeight: 48
+
+    /// Return the center of the diamonds of a column, from the top of the bar.
+    function toKeyY(column) {
+        return column === 2 ? 15 : 10
+    }
 
     Rectangle {
         id: bar
@@ -52,21 +63,21 @@ FrameRuler {
 
         Repeater {
             // With a number, the diamonds are not created again when the keys change.
-            model: root.keyFrames.length
+            model: root.keys.length
 
             Rectangle {
                 required property int index
-                readonly property int key: root.keyFrames[index] ?? 0
+                readonly property var key: root.keys[index] ?? { frame: 0, column: 0 }
                 readonly property bool dragged: mouseArea.dragging && key === mouseArea.grabbed
-                readonly property int frame: dragged ? root.preview?.key ?? key : key
+                readonly property int frame: dragged ? root.preview?.key ?? key.frame : key.frame
 
                 x: root.toX(frame) - bar.x - width / 2
-                y: (parent.height - height) / 2
-                width: 9
-                height: 9
+                y: root.toKeyY(key.column) - height / 2
+                width: key.column === 2 ? 6 : 9
+                height: width
                 rotation: 45
                 antialiasing: true
-                color: dragged ? "white" : Colors.key
+                color: dragged ? "white" : key.column === 2 ? Colors.curves[2] : Colors.key
                 visible: root.view.contains(frame)
 
                 HoverHandler {
@@ -88,19 +99,20 @@ FrameRuler {
         MouseArea {
             id: mouseArea
 
-            /// Frame of the key under the mouse when the button went down, or null.
+            /// Key under the mouse when the button went down, or null.
             property var grabbed: null
             /// True when the mouse has moved far enough from there.
             property bool dragging: false
             property real start
             property int offset  // Distance from there, in frames.
             readonly property var preview: dragging
-                ? root.shapes.previewKeyMove(grabbed, grabbed + offset, 0, 0, root.view.frame)
+                ? root.shapes.previewKeyMove(grabbed.frame, grabbed.frame + offset, grabbed.column, 0,
+                                             root.view.frame)
                 : null
 
             anchors.fill: parent
             onPressed: mouse => {
-                grabbed = findKey(mouse.x)
+                grabbed = findKey(mouse.x, mouse.y)
                 mouse.accepted = grabbed !== null
                 if (!mouse.accepted)
                     return
@@ -115,18 +127,20 @@ FrameRuler {
             }
             onReleased: {
                 if (dragging)
-                    root.shapes.moveKey(grabbed, grabbed + offset, 0, 0)
+                    root.shapes.moveKey(grabbed.frame, grabbed.frame + offset, grabbed.column, 0)
                 else if (grabbed !== null)
-                    root.frameChosen(root.view.closestFrame(grabbed))
+                    root.frameChosen(root.view.closestFrame(grabbed.frame))
                 cancel()
             }
             onCanceled: cancel()
 
             /// Return the closest visible key under the mouse, or null.
-            function findKey(x) {
-                const distance = key => Math.abs(root.toX(key) - bar.x - x)
-                return root.keyFrames
-                    .filter(key => root.view.contains(key) && distance(key) <= 6)
+            function findKey(x, y) {
+                const toLeft = key => root.toX(key.frame) - bar.x - x
+                // The height only matters between keys that are close to each other.
+                const distance = key => Math.hypot(toLeft(key), root.toKeyY(key.column) - y)
+                return root.keys
+                    .filter(key => root.view.contains(key.frame) && Math.abs(toLeft(key)) <= 6)
                     .sort((first, second) => distance(first) - distance(second))[0] ?? null
             }
 

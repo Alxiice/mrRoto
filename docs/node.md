@@ -37,12 +37,13 @@ The paths can have environment variables, like `${ASSETS}/masks`.
 
 | Attribute | What it does |
 |---|---|
-| **Output Type** | `binary`: only black and white. A gray pixel becomes white from 50%. `soft`: the edges and the incoming masks keep their grays |
+| **Output Type** | `binary`: only black and white. A gray pixel becomes white from 50%. `soft`: the edges, the [feather](editor/combine.md#soften-the-edge) and the incoming masks keep their grays |
 | **Invert Masks** | Exchanges black and white, after all the shapes |
 | **Keep Filename** | Names the masks like the images. Otherwise, their name is the view ID |
 | **Mask Extension** | `match images`: the format of the images if it is EXR, JPG or PNG, and JPG otherwise. Or always `jpg`, `png` or `exr` |
 
-An open editor follows these settings: it always shows the masks that the node will write.
+The editor ignores these settings: it always shows soft masks, which are not inverted. You can change
+them while it is open.
 
 !!! warning "A soft mask is larger for the nodes of AliceVision"
 

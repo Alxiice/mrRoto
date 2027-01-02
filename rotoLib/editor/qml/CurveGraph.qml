@@ -5,7 +5,7 @@ import QtQuick.Controls
 import QtQuick.Shapes
 
 /**
- * Curves of the selected points, below the numbers of the frames. The values fit the height.
+ * Curves of the selected shape, below the numbers of the frames. The values fit the height.
  * Drag a key to change its frame and its value, or the handles of the selected key if it is a
  * bezier one. Double-click a curve to add a key.
  */
@@ -17,8 +17,17 @@ FrameRuler {
     /// Whether each curve is visible.
     required property var visibleCurves
 
-    /// Key that the user has clicked, or null. It belongs to all the curves.
-    readonly property var selectedKey: shapes.keys.find(key => key.frame === selectedFrame) ?? null
+    /// X and Y share their keys, and the feather has its own. The active ones are those that the
+    /// user clicked last, or the only ones that are visible.
+    readonly property bool featherActive: visibleCurves[2]
+        && (featherClicked || !visibleCurves[0] && !visibleCurves[1])
+    property bool featherClicked: false
+    /// Column of an active curve, for the methods of shapes.
+    readonly property int activeColumn: featherActive ? 2 : 0
+    readonly property var keys: featherActive ? shapes.featherKeys : shapes.keys
+    onFeatherActiveChanged: selectedFrame = null
+    /// Active key that the user has clicked, or null.
+    readonly property var selectedKey: keys.find(key => key.frame === selectedFrame) ?? null
     property var selectedFrame: null
     /// Handles of the selected key, if it is a bezier one: its curve, whether the handle is the
     /// outgoing one, its key and its end. A key without a neighbour has no handle on this side.
@@ -26,14 +35,16 @@ FrameRuler {
     readonly property var handles: {
         if (selectedKey?.interpolation !== "bezier" || !view.contains(selectedFrame))
             return []
-        const index = shapes.keys.findIndex(key => key.frame === selectedFrame)
+        const index = keys.findIndex(key => key.frame === selectedFrame)
         const found = []
         curves.forEach((curve, column) => {
+            if (!visibleCurves[column] || !isActive(column))
+                return
             const incoming = curve.handles[index - 1]?.[1]
             const outgoing = curve.handles[index]?.[0]
-            if (visibleCurves[column] && incoming)
+            if (incoming)
                 found.push({ column: column, isOut: false, key: curve.keys[index], end: incoming })
-            if (visibleCurves[column] && outgoing)
+            if (outgoing)
                 found.push({ column: column, isOut: true, key: curve.keys[index], end: outgoing })
         })
         return found
@@ -67,10 +78,16 @@ FrameRuler {
         return (topValue - value) * valueHeight
     }
 
-    /// Add a key at this frame, if there is none, and select it.
-    function addKey(frame) {
-        if (!shapes.keys.some(key => key.frame === frame))
-            shapes.toggleKey(frame)
+    /// Return true if the active keys are those of this curve.
+    function isActive(column) {
+        return (column === 2) === featherActive
+    }
+
+    /// Add a key to a curve at this frame, if there is none, and select it.
+    function addKey(frame, column) {
+        featherClicked = column === 2
+        if (!keys.some(key => key.frame === frame))
+            shapes.toggleKey(frame, column)
         selectedFrame = frame
     }
 
@@ -100,13 +117,13 @@ FrameRuler {
         return found
     }
 
-    /// Return true if one of the visible curves passes near this position.
-    function isOnCurve(x, y) {
+    /// Return the first visible curve that passes near this position, or -1.
+    function findCurve(x, y) {
         // Where a curve is steep, it can be far above the mouse, but close beside it.
-        const positions = [-6, -3, 0, 3, 6].map(offset =>
-            shapes.getAveragePositionAt(toFrame(x + offset)))
-        return visibleCurves.some((visible, column) => {
-            const heights = positions.map(position => toY(position[column]))
+        const values = [-6, -3, 0, 3, 6].map(offset =>
+            shapes.getCurveValuesAt(toFrame(x + offset)))
+        return visibleCurves.findIndex((visible, column) => {
+            const heights = values.map(value => toY(value[column]))
             return visible && y >= Math.min(...heights) - 8 && y <= Math.max(...heights) + 8
         })
     }
@@ -146,6 +163,9 @@ FrameRuler {
                 forceActiveFocus()  // Takes the keyboard back from the text boxes.
                 start = Qt.point(mouse.x, mouse.y)
                 grabbed = root.findKey(mouse.x, mouse.y)
+                const column = grabbed?.column ?? root.findCurve(mouse.x, mouse.y)
+                if (column >= 0)
+                    root.featherClicked = column === 2
                 root.selectedFrame = grabbed?.frame ?? null
             }
             onPositionChanged: mouse => {
@@ -165,8 +185,9 @@ FrameRuler {
             onCanceled: cancel()
             onDoubleClicked: mouse => {
                 const frame = Math.round(root.toFrame(mouse.x))
-                if (!grabbed && root.view.contains(frame) && root.isOnCurve(mouse.x, mouse.y))
-                    root.addKey(frame)
+                const column = root.findCurve(mouse.x, mouse.y)
+                if (!grabbed && root.view.contains(frame) && column >= 0)
+                    root.addKey(frame, column)
             }
 
             /// Apply the current drag to the shape.
@@ -291,6 +312,7 @@ FrameRuler {
                     required property int index
 
                     visible: root.visibleCurves[index]
+                    active: root.isActive(index)
                     keys: root.curves[index]?.keys ?? []
                     color: Colors.curves[index]
                 }
@@ -318,6 +340,7 @@ FrameRuler {
         id: curveKeys
 
         required property var keys
+        required property bool active
         required property color color
 
         Repeater {
@@ -327,8 +350,8 @@ FrameRuler {
             Rectangle {
                 required property int index
                 readonly property var key: curveKeys.keys[index] ?? [0, 0]
-                readonly property bool selected:
-                    key[0] === (root.preview?.key ?? root.selectedFrame)
+                readonly property bool selected: curveKeys.active
+                    && key[0] === (root.preview?.key ?? root.selectedFrame)
 
                 x: root.toX(key[0]) - width / 2
                 y: root.toY(key[1]) - height / 2
