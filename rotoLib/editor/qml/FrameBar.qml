@@ -36,6 +36,11 @@ Bar {
     /// and its feather.
     readonly property var preview: (curvesLoader.item as CurvePanel)?.preview ?? timeline.preview
     readonly property var keyFrames: backend.shapes.keys.map(key => key.frame)
+    /// The first key of a shape without feather is not one that the user has set.
+    readonly property var featherFrames: {
+        const keys = backend.shapes.featherKeys
+        return keys.length === 1 && backend.feather === 0 ? [] : keys.map(key => key.frame)
+    }
     readonly property bool onKey: keyFrames.includes(backend.frame)
 
     /// Return the closest height of the curves that fits in the window.
@@ -228,6 +233,7 @@ Bar {
             view: timeView
             shapes: root.backend.shapes
             keyFrames: root.keyFrames
+            featherFrames: root.featherFrames
             readyFrames: root.backend.readyFrames
             updatedFrames: root.backend.updatedFrames
             visible: !root.curvesVisible

@@ -1526,10 +1526,10 @@ def openKeys(editor):
     return editor.find("timeline"), shapes
 
 
-def pressTimeline(editor, *frames):
+def pressTimeline(editor, *frames, y=34):
     """Press the button in the timeline at a frame, then move to other ones. Return the last."""
     timeline = editor.find("timeline")
-    first, *others = [editor.toWindow(timeline, timeline.toX(frame), 34) for frame in frames]
+    first, *others = [editor.toWindow(timeline, timeline.toX(frame), y) for frame in frames]
     QTest.mousePress(editor.window, Qt.LeftButton, pos=first)
     for position in others:
         QTest.mouseMove(editor.window, position)
@@ -1566,6 +1566,33 @@ def testDraggingAKeyInTheTimeline(editor):
     for _ in range(2):
         editor.press(Qt.Key_Z, Qt.ControlModifier)
     assert shapes.data is before
+
+
+def testKeysOfTheFeatherInTheTimeline(editor):
+    timeline, shapes = openKeys(editor)
+    bar = editor.find("bar")
+
+    def isPurple(frame):
+        color = editor.window.grabWindow().pixelColor(
+            editor.toWindow(bar, timeline.toX(frame) - bar.x(), 15))
+        return color.getRgb()[:3] == (0xd3, 0xb0, 0xff)
+
+    shapes.toggleKey(1)  # The outline keeps its keys at 1002 and 1006.
+    assert timeline.property("featherFrames").toVariant() == []  # The shape has no feather.
+    shapes.setFeather(10, 1002)
+    shapes.setFeather(20, 1008)
+    assert [frame for frame in range(1002, 1010) if isPurple(frame)] == [1002, 1008]
+    path = shapes.data.shapes[0].path
+    bottom = bar.y() + 17
+    last = pressTimeline(editor, 1002, 1004, y=bottom)  # Below the key of the outline.
+    QTest.mouseRelease(editor.window, Qt.LeftButton, pos=last)
+    assert [key["frame"] for key in shapes.featherKeys] == [1004, 1008]
+    assert shapes.data.shapes[0].path is path
+    shapes.undo()
+    last = pressTimeline(editor, 1002, 1004, y=bar.y() + 7)
+    QTest.mouseRelease(editor.window, Qt.LeftButton, pos=last)
+    assert getKeyFrames(shapes) == [1004, 1006]
+    assert [key["frame"] for key in shapes.featherKeys] == [1002, 1008]
 
 
 def testClickingAKeyInTheTimelineGoesToIt(editor):
