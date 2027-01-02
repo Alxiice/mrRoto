@@ -58,12 +58,13 @@ class Editor(QProcess):
 
     def launch(self) -> None:
         """Write the session file and start the process."""
+        sfmData, masksFolder = self.inputs
         session = {
             "nodeName": self.node.getName(),
             "nodeLabel": self.node.label,
             "scene": self.graph.filepath,
-            "sfmData": self.node.input.value,
-            "masksFolder": self.node.masksFolder.value,
+            "sfmData": sfmData,
+            "masksFolder": masksFolder,
             "shapes": self.node.shapes.value,
         }
         self.sessionPath.write_text(json.dumps(session), "utf-8")
@@ -95,8 +96,11 @@ class Editor(QProcess):
         return scene.graph.node(self.node.getName()) if scene.graph is self.graph else None
 
     def _readInputs(self, node) -> tuple[str, str]:
-        """Return the paths that the editor shows. They change with the nodes that write them."""
-        return node.input.value, node.masksFolder.value
+        """Return the paths that the editor shows. They change with the nodes that write them.
+
+        They can have variables, like ${ASSETS}/masks. Only Meshroom can replace them.
+        """
+        return node.input.evalValue, node.masksFolder.evalValue
 
     def _findProblem(self) -> str | None:
         """Return why the editor no longer matches its node, or None."""

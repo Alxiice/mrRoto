@@ -1,5 +1,6 @@
 """Tests of the Meshroom side of the editor, with a fake scene and without starting a process."""
 import json
+import os
 import sys
 from types import SimpleNamespace
 
@@ -9,10 +10,21 @@ from PySide6.QtGui import QUndoStack
 from mrRoto.launcher import Editor
 
 
+class FakeAttribute:
+    """An attribute of a node. Like in Meshroom, its path can have variables."""
+
+    def __init__(self, value):
+        self.value = value
+
+    @property
+    def evalValue(self):
+        return os.path.expandvars(self.value)
+
+
 def makeNode(graph):
     """Return a fake Roto node."""
     values = {"input": "/a.sfm", "masksFolder": "/masks", "shapes": "old"}
-    attributes = {name: SimpleNamespace(value=value) for name, value in values.items()}
+    attributes = {name: FakeAttribute(value) for name, value in values.items()}
     return SimpleNamespace(graph=graph, locked=False, getName=lambda: "Roto_1", **attributes)
 
 
@@ -30,6 +42,21 @@ def editor(app, monkeypatch):
     editor.write = editor.sent.append
     yield editor
     editor.folder.cleanup()
+
+
+def testVariablesOfThePathsAreReplaced(editor, monkeypatch):
+    monkeypatch.setenv("ASSETS", "/assets")
+    node = makeNode(editor.graph)
+    node.input.value, node.masksFolder.value = "${ASSETS}/a.sfm", "${ASSETS}/masks"
+    node.label = "Roto"
+    node.nodeDesc = SimpleNamespace(provider=SimpleNamespace(runtimeEnv={}))
+    editor.graph.filepath = "/scene.mg"
+    other = Editor(node)
+    other.start = lambda program, arguments: None
+    other.launch()
+    session = json.loads(other.sessionPath.read_text("utf-8"))
+    assert (session["sfmData"], session["masksFolder"]) == ("/assets/a.sfm", "/assets/masks")
+    other.folder.cleanup()
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="Qt finds Python itself on Windows.")

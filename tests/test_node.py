@@ -9,9 +9,10 @@ import pytest
 pytest.importorskip("meshroom.core")
 pytest.importorskip("pyalicevision")
 
-from mrRoto.Roto import Roto, RotoShapesParam  # noqa: E402
+from mrRoto.Roto import Roto, RotoShapesParam, countViews  # noqa: E402
 from rotoLib.sequence import View, readMask, writeMask  # noqa: E402
 from rotoLib.shapes import RotoData, toJson  # noqa: E402
+from test_launcher import FakeAttribute  # noqa: E402
 from test_rasterizer import makeBox  # noqa: E402
 from test_sequence import writeSfmData  # noqa: E402
 
@@ -28,8 +29,7 @@ def node(tmp_path):
         writeMask(masksFolder / f"a.{frame}.exr", np.full((48, 64), frame / 4))
     sfmData = writeSfmData(tmp_path / "shot.sfm", [f"a.{frame}.png" for frame in FRAMES])
     values = {"input": sfmData, "masksFolder": masksFolder, "shapes": "", "output": output}
-    return SimpleNamespace(**{name: SimpleNamespace(value=str(value))
-                              for name, value in values.items()})
+    return SimpleNamespace(**{name: FakeAttribute(str(value)) for name, value in values.items()})
 
 
 def compute(node, start, end):
@@ -48,6 +48,13 @@ def compute(node, start, end):
 def testEachChunkWritesItsOwnMasks(node):
     assert compute(node, 0, 2) == {"a.1.exr": 0, "a.2.exr": 1}  # 25% is black, 50% is white.
     assert compute(node, 2, 4) == {"a.3.exr": 0, "a.4.exr": 1}  # No mask is black.
+
+
+def testVariablesOfThePathsAreReplaced(node, tmp_path, monkeypatch):
+    monkeypatch.setenv("ASSETS", str(tmp_path))
+    node.input.value, node.masksFolder.value = "${ASSETS}/shot.sfm", "${ASSETS}/masks"
+    assert countViews(node) == 4
+    assert compute(node, 0, 2) == {"a.1.exr": 0, "a.2.exr": 1}
 
 
 def testWithoutAFolderAllTheMasksAreBlack(node):

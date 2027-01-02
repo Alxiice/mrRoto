@@ -5,9 +5,21 @@ import logging
 from pathlib import Path
 
 from meshroom.core import desc
-from pyalicevision import parallelization as avpar
 
 logger = logging.getLogger("Roto")
+
+
+def countViews(node) -> int:
+    """Return the number of images of a node, which Meshroom shares between its blocks.
+
+    DynamicViewsSize, from AliceVision, does not replace the variables of the path.
+    """
+    from pyalicevision import sfmData, sfmDataIO
+    path = node.input.evalValue
+    data = sfmData.SfMData()
+    if not sfmDataIO.load(data, path, sfmDataIO.VIEWS):
+        raise RuntimeError(f"Cannot read '{path}'.")
+    return max(1, len(data.getViews()))
 
 
 class RotoShapesParam(desc.StringParam):
@@ -36,7 +48,7 @@ black.
 The masks only have black and white pixels. A gray pixel becomes white from 50%.
 """
 
-    size = avpar.DynamicViewsSize("input")
+    size = countViews
     parallelization = desc.Parallelization(blockSize=40)
 
     category = "Masks/Operations"
@@ -99,11 +111,12 @@ The masks only have black and white pixels. A gray pixel becomes white from 50%.
 
         node = chunk.node
         data = fromJson(node.shapes.value)
-        masksFolder = node.masksFolder.value if data.useIncomingMask else ""
+        # With evalValue, a path can have variables, like ${ASSETS}/masks.
+        masksFolder = node.masksFolder.evalValue if data.useIncomingMask else ""
         if masksFolder and not Path(masksFolder).is_dir():
             raise FileNotFoundError(f"The masks folder '{masksFolder}' does not exist.")
 
-        views = loadViews(node.input.value)
+        views = loadViews(node.input.evalValue)
         checkSequence(views)
         views = views[chunk.range.start:chunk.range.end]
         maskPaths = findMasks(masksFolder, views) if masksFolder else {}

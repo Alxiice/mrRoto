@@ -14,6 +14,8 @@ is in the **Masks/Operations** category.
 | **Edit Shapes** | This button opens the editor. The masks can be computed later |
 | **Shapes** | Your shapes, as text. Only the editor changes them. It is an advanced attribute, so it is hidden by default |
 
+The paths can have environment variables, like `${ASSETS}/masks`.
+
 !!! note "Rules for the images"
 
     - Only one sequence for each `Roto` node.
