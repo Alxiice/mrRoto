@@ -156,8 +156,8 @@ def testGainAndGammaChangeTheImage(editor, name, gray):
 
 
 @pytest.mark.parametrize("name, typed, value", [
-    ("Gain", "1,5", 1.5), ("Gain", "0.256", 0.26), ("Gain", "-3", 0), ("Gain", "9999", 1000),
-    ("Gamma", "0", 0.01)])
+    ("Gain", "1,5", 1.5), ("Gain", ".5", 0.5), ("Gain", "2.", 2), ("Gain", "0.256", 0.26),
+    ("Gain", "-3", 0), ("Gain", "9999", 1000), ("Gamma", "0", 0.01)])
 def testGainAndGammaBoxes(editor, name, typed, value):
     box = editor.find(f"{name}Box")
     editor.enter(f"{name}Box", typed)

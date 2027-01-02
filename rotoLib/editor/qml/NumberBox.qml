@@ -15,7 +15,7 @@ TextBox {
     shown: value.toFixed(decimals)
     horizontalAlignment: Text.AlignHCenter
     validator: RegularExpressionValidator {
-        regularExpression: /-?\d+([.,]\d+)?/
+        regularExpression: /-?(\d+[.,]?\d*|[.,]\d+)/
     }
     onSubmitted: typed => entered(Number(Number(typed.replace(",", ".")).toFixed(decimals)))
 }
