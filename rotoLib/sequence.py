@@ -111,9 +111,11 @@ def readMask(path: str | Path, view: View) -> np.ndarray:
 
 
 def writeMask(path: str | Path, mask: np.ndarray) -> None:
-    """Write a mask in a lossless EXR file with one channel."""
+    """Write a mask in a lossless file with one channel: an EXR, or a PNG with 8 bits."""
     import OpenImageIO as oiio
     image = oiio.ImageBuf(np.ascontiguousarray(mask[:, :, np.newaxis], dtype=np.float32))
-    image.specmod()["compression"] = "zip"
-    if not image.write(str(path), oiio.HALF):
+    isPng = Path(path).suffix == ".png"
+    if not isPng:
+        image.specmod()["compression"] = "zip"
+    if not image.write(str(path), oiio.UINT8 if isPng else oiio.HALF):
         raise OSError(f"Cannot write the mask '{path}': {image.geterror()}")

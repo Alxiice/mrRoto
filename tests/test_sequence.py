@@ -77,13 +77,14 @@ def testCaseOfTheNamesDoesNotMatterOnWindows(tmp_path):
     assert findMasks(tmp_path, [VIEW]) == {9: tmp_path / "A.0009.PNG"}
 
 
-def testWrittenMaskIsReadBack(tmp_path):
+@pytest.mark.parametrize("name, step", [("mask.exr", 0), ("mask.png", 1 / 255)])
+def testWrittenMaskIsReadBack(tmp_path, name, step):
     pytest.importorskip("OpenImageIO")
     mask = np.zeros((48, 64), np.float32)
     mask[10:20, 30:40] = 1
     mask[20, 30] = 0.5
-    writeMask(tmp_path / "mask.exr", mask)
-    assert (readMask(tmp_path / "mask.exr", VIEW) == mask).all()
+    writeMask(tmp_path / name, mask)
+    assert readMask(tmp_path / name, VIEW) == pytest.approx(mask, abs=step)
 
 
 def testMaskOfAnotherSizeIsRefused(tmp_path):

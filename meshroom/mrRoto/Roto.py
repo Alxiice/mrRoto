@@ -97,13 +97,27 @@ By default, the masks only have black and white pixels. A gray pixel becomes whi
             description="Exchange black and white in the masks.",
             value=False,
         ),
+        desc.BoolParam(
+            name="keepFilename",
+            label="Keep Filename",
+            description="Name the masks like the images, instead of by view ID.",
+            value=True,
+        ),
+        desc.ChoiceParam(
+            name="extensionOut",
+            label="Mask Extension",
+            description="Format of the masks. The next nodes must look for the same one.",
+            value="exr",
+            values=["exr", "png"],
+            exclusive=True,
+        ),
     ]
 
     outputs = [
         desc.File(
             name="output",
             label="Masks Folder",
-            description="Folder of the masks, named like the images.",
+            description="Folder of the masks.",
             value="{nodeCacheFolder}",
         ),
         desc.File(
@@ -111,7 +125,9 @@ By default, the masks only have black and white pixels. A gray pixel becomes whi
             label="Masks",
             description="Mask of each image.",
             semantic="image",
-            value="{nodeCacheFolder}/<FILESTEM>.exr",
+            value=lambda attr: "{nodeCacheFolder}/"
+                               + ("<FILESTEM>" if attr.node.keepFilename.value else "<VIEW_ID>")
+                               + "." + attr.node.extensionOut.value,
         ),
     ]
 
@@ -147,5 +163,6 @@ By default, the masks only have black and white pixels. A gray pixel becomes whi
                 mask = np.zeros((view.height, view.width), np.float32)
                 if masksFolder:
                     logger.warning(f"No mask for '{view.path.name}': it starts black.")
-            writeMask(Path(node.output.value, view.path.stem + ".exr"),
+            name = view.path.stem if node.keepFilename.value else str(view.viewId)
+            writeMask(Path(node.output.value, f"{name}.{node.extensionOut.value}"),
                       drawMask(data, view.frame, mask, output=output))

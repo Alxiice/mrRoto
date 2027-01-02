@@ -10,7 +10,7 @@ pytest.importorskip("meshroom.core")
 pytest.importorskip("pyalicevision")
 
 from mrRoto.Roto import Roto, RotoShapesParam, countViews  # noqa: E402
-from rotoLib.sequence import View, readMask, writeMask  # noqa: E402
+from rotoLib.sequence import View, loadViews, readMask, writeMask  # noqa: E402
 from rotoLib.shapes import RotoData, toJson  # noqa: E402
 from test_launcher import FakeAttribute  # noqa: E402
 from test_rasterizer import makeBox  # noqa: E402
@@ -31,7 +31,8 @@ def node(tmp_path):
     values = {"input": sfmData, "masksFolder": masksFolder, "shapes": "", "output": output}
     attributes = {name: FakeAttribute(str(value)) for name, value in values.items()}
     return SimpleNamespace(**attributes, outputType=FakeAttribute("binary"),
-                           maskInvert=FakeAttribute(False))
+                           maskInvert=FakeAttribute(False),
+                           keepFilename=FakeAttribute(True), extensionOut=FakeAttribute("exr"))
 
 
 def compute(node, start, end):
@@ -76,6 +77,18 @@ def testSoftAndInvertedMasks(node):
     assert compute(node, 0, 2) == {"a.1.exr": 0.25, "a.2.exr": 0.5}
     node.maskInvert.value = True
     assert compute(node, 0, 2) == {"a.1.exr": 0.75, "a.2.exr": 0.5}
+
+
+def testNamesAndFormatOfTheMasks(node):
+    masks = next(output for output in Roto.outputs if output.name == "masks")
+    attribute = SimpleNamespace(node=node)
+    assert masks.value(attribute) == "{nodeCacheFolder}/<FILESTEM>.exr"
+    node.extensionOut.value = "png"
+    assert compute(node, 0, 2) == {"a.1.png": 0, "a.2.png": 1}
+    node.keepFilename.value = False
+    assert masks.value(attribute) == "{nodeCacheFolder}/<VIEW_ID>.png"
+    views = loadViews(node.input.value)
+    assert compute(node, 0, 2) == {f"{views[0].viewId}.png": 0, f"{views[1].viewId}.png": 1}
 
 
 def testIncomingMaskThatIsTurnedOffIsNotRead(node):
