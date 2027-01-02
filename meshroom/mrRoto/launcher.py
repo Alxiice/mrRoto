@@ -46,7 +46,6 @@ class Editor(QProcess):
         self.node = node
         self.graph = node.graph
         self.inputs = self._readInputs(node)
-        self.output = self._readOutput(node)
         self.problem = None  # Why the editor is blocked, if it is.
         self.folder = TemporaryDirectory(prefix="mrRoto_")
         self.sessionPath = Path(self.folder.name, "session.json")
@@ -66,7 +65,6 @@ class Editor(QProcess):
             "scene": self.graph.filepath,
             "sfmData": sfmData,
             "masksFolder": masksFolder,
-            "output": self.output,
             "shapes": self.node.shapes.value,
         }
         self.sessionPath.write_text(json.dumps(session), "utf-8")
@@ -104,10 +102,6 @@ class Editor(QProcess):
         """
         return node.input.evalValue, node.masksFolder.evalValue
 
-    def _readOutput(self, node) -> dict[str, bool]:
-        """Return the settings that change the values of the masks. See Output."""
-        return {"isSoft": node.outputType.value == "soft", "isInverted": node.maskInvert.value}
-
     def _findProblem(self) -> str | None:
         """Return why the editor no longer matches its node, or None."""
         node = self.findNode()
@@ -120,18 +114,12 @@ class Editor(QProcess):
     def _checkNode(self) -> None:
         """Block the editor when it no longer matches its node, and free it when it does again.
 
-        The output settings do not block it, as the shapes still fit the images.
+        The editor ignores the settings of the masks that the node writes, so they can change.
         """
         problem = self._findProblem()
         if problem != self.problem:
             self.problem = problem
             self.write(f"blocked: {problem}\n".encode() if problem else b"unblocked\n")
-        if problem:
-            return
-        output = self._readOutput(self.findNode())
-        if output != self.output:
-            self.output = output
-            self.write(f"output: {json.dumps(output)}\n".encode())
 
     def bringForward(self) -> None:
         """Show the window of the editor above the others."""

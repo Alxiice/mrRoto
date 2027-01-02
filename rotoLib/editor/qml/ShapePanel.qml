@@ -14,7 +14,6 @@ Pane {
     required property var shapes
     required property int frame
     required property real feather  // Of the selected shape, at this frame.
-    required property bool softMasks  // False if the node writes masks without feather.
 
     /// The selected shape while its feather is dragged, or null. See previewFeather.
     readonly property alias featherPreview: featherSlider.preview
@@ -320,20 +319,8 @@ Pane {
                 }
 
                 Label {
-                    objectName: "featherNote"
-                    text: "Only soft masks show the feather. See Output Type in the node."
-                    visible: !root.softMasks && root.feather > 0
-                    wrapMode: Text.Wrap
-                    font.pixelSize: 11
-                    Layout.fillWidth: true
-                    Layout.preferredWidth: 0  // The text does not widen the column.
-                    Layout.column: 1
-                    Layout.row: 4
-                }
-
-                Label {
                     text: "Key"
-                    Layout.row: 5
+                    Layout.row: 4
                 }
 
                 InterpolationButtons {
@@ -341,7 +328,7 @@ Pane {
                     key: root.key
                     onChosen: mode => root.shapes.setInterpolation(root.frame, mode)
                     Layout.column: 1
-                    Layout.row: 5
+                    Layout.row: 4
                 }
             }
         }

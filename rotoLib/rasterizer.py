@@ -15,6 +15,9 @@ class Output(NamedTuple):
     isInverted: bool = False
 
 
+SOFT = Output(isSoft=True)  # What the editor always shows, whatever the settings of the node.
+
+
 def drawMask(data: RotoData, frame: int, incoming: np.ndarray,
              scale: tuple[float, float] = (1, 1), output: Output = Output()) -> np.ndarray:
     """Return the mask of a frame, from 0 to 1: the incoming mask, changed by the shapes.

@@ -124,7 +124,6 @@ ApplicationWindow {
             shapes: root.backend.shapes
             frame: root.backend.frame
             feather: root.backend.feather
-            softMasks: root.backend.isSoft
             onToolChosen: tool => toolPanel.tool = tool
             Layout.preferredWidth: 270
             Layout.fillHeight: true

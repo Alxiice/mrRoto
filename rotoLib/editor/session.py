@@ -4,8 +4,7 @@ A session file holds the shapes and the paths. Standard input and output carry s
 
 - editor to Meshroom: `saved`, when the shapes are in the file.
 - Meshroom to editor: `ok` or `refused: reason` after a save, `show` to bring the window forward,
-  `blocked: reason` when the node no longer matches the editor, `unblocked` when it does again,
-  `output: {...}` when the output settings of the node change, as in the session file.
+  `blocked: reason` when the node no longer matches the editor, `unblocked` when it does again.
 """
 import json
 import os
@@ -16,12 +15,10 @@ from typing import Any
 
 from PySide6.QtCore import QObject, Signal
 
-from rotoLib.rasterizer import Output
 from rotoLib.shapes import RotoData, fromJson, toJson
 
 REFUSED = "refused: "
 BLOCKED = "blocked: "
-OUTPUT = "output: "
 
 
 class Session(QObject):
@@ -31,7 +28,6 @@ class Session(QObject):
     refused = Signal(str)  # With the reason.
     shown = Signal()
     blocked = Signal(str)  # With the reason, or an empty text when the editor is free again.
-    outputChanged = Signal(Output)
 
     def __init__(self, path: str | Path) -> None:
         super().__init__()
@@ -43,7 +39,6 @@ class Session(QObject):
         self.scene: str = content["scene"]
         self.sfmData: str = content["sfmData"]
         self.masksFolder: str = content["masksFolder"]
-        self.output: Output = Output(**content["output"])  # When the editor opens.
         self.data: RotoData = fromJson(content["shapes"])
 
     def listen(self) -> None:
@@ -69,8 +64,6 @@ class Session(QObject):
             self.blocked.emit(message.removeprefix(BLOCKED))
         elif message == "unblocked":
             self.blocked.emit("")
-        elif message.startswith(OUTPUT):
-            self.outputChanged.emit(Output(**json.loads(message.removeprefix(OUTPUT))))
 
     def _readMessages(self) -> None:
         # Reading sys.stdin would keep it locked, and Python could not exit.

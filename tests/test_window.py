@@ -122,8 +122,7 @@ def editor(app, tmp_path):
         views.append(View(viewId=frame, frame=frame, path=path, width=64, height=48))
     path = tmp_path / "session.json"
     path.write_text(json.dumps({"nodeName": "Roto_1", "nodeLabel": "Roto", "shapes": "",
-                                "scene": "", "sfmData": "", "masksFolder": str(masksFolder),
-                                "output": {"isSoft": False, "isInverted": False}}))
+                                "scene": "", "sfmData": "", "masksFolder": str(masksFolder)}))
     # The tests do not read or change the settings of the user.
     QSettings.setDefaultFormat(QSettings.IniFormat)
     QSettings.setPath(QSettings.IniFormat, QSettings.UserScope, str(tmp_path))
@@ -148,26 +147,21 @@ def testModesShowTheMaskAndTheImage(editor):
     assert editor.colors() == [gray, gray]
 
 
-def testMaskFollowsTheOutputSettingsOfTheNode(editor):
+def testMasksKeepTheirGrays(editor):
     mask = np.zeros((48, 64), np.float32)
     mask[:, :32] = 0.2
     for frame in FRAMES:
         writeMask(Path(editor.session.masksFolder, f"image.{frame}.exr"), mask)
     editor.backend.reloadMasks()
     editor.press(Qt.Key_2)
-    white, black = (255, 255, 255), (0, 0, 0)
-    for isSoft, isInverted, left, right in (
-            (False, False, black, black), (False, True, white, white),
-            (True, False, (51, 51, 51), black), (True, True, (204, 204, 204), white)):
-        settings = json.dumps({"isSoft": isSoft, "isInverted": isInverted})
-        editor.session.receive(f"output: {settings}")
-        assert editor.colors() == [left, right]
-        editor.waitForImages()
-        for small in editor.backend._cache._masks.values():  # Those of the playback.
-            assert small[12, [8, 24]].tolist() == [left[0], right[0]]
+    gray, black = (51, 51, 51), (0, 0, 0)
+    assert editor.colors() == [gray, black]
+    editor.waitForImages()
+    for small in editor.backend._cache._masks.values():  # Those of the playback.
+        assert small[12, [8, 24]].tolist() == [51, 0]
     editor.setShapes(makeBox(0, 0, 10, 10))
     editor.backend.previewMask(editor.backend.points, 0)
-    assert editor.colors() == [(204, 204, 204), white]
+    assert editor.colors() == [gray, black]
 
 
 @pytest.mark.parametrize("name, gray", [("Gain", 140), ("Gamma", 162)])
@@ -1910,8 +1904,6 @@ def testFeatherOfTheSelectedShape(editor):
     shapes.setUseIncomingMask(False)
     shapes.select(0)
     editor.toggleSettings()
-    note = editor.find("featherNote")
-    assert not note.property("visible")
     before = shapes.data
     center = editor.toWindow(slider, slider.width() / 2, slider.height() / 2)
     QTest.mousePress(editor.window, Qt.LeftButton,
@@ -1920,7 +1912,6 @@ def testFeatherOfTheSelectedShape(editor):
     QTest.mouseMove(editor.window, center)
     assert shapes.data is before
     assert editor.find("featherBox").property("value") == pytest.approx(30, abs=1)
-    editor.session.receive('output: {"isSoft": true, "isInverted": false}')
     QTest.mouseMove(editor.window, center + QPoint(1, 0))
     assert editor.backend.getPixelAt(5, 24, "Matte")[0] > 20  # The preview of the soft edge.
     QTest.mouseRelease(editor.window, Qt.LeftButton, pos=center)
@@ -1931,8 +1922,6 @@ def testFeatherOfTheSelectedShape(editor):
     assert editor.backend.feather == 500 and slider.property("value") == 60
     editor.enter("featherBox", "2,5")
     assert editor.backend.feather == 2.5
-    editor.session.receive('output: {"isSoft": false, "isInverted": false}')
-    assert note.property("visible")
     editor.click(slider, slider.width() / 2, slider.height() / 2)  # Without a drag.
     assert editor.backend.feather == pytest.approx(30, abs=1)
     assert slider.property("preview") is None

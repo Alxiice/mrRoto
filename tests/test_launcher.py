@@ -57,7 +57,6 @@ def testVariablesOfThePathsAreReplaced(editor, monkeypatch):
     other.launch()
     session = json.loads(other.sessionPath.read_text("utf-8"))
     assert (session["sfmData"], session["masksFolder"]) == ("/assets/a.sfm", "/assets/masks")
-    assert session["output"] == {"isSoft": False, "isInverted": False}
     other.folder.cleanup()
 
 
@@ -112,11 +111,10 @@ def testChangedInputBlocksUntilItIsBack(editor, name):
     assert editor.sent == [b"blocked: The inputs of the node have changed.\n", b"unblocked\n"]
 
 
-def testOutputSettingsAreSentWithoutBlocking(editor):
-    editor.node.outputType.value = "soft"
+def testSettingsOfTheWrittenMasksAreIgnored(editor):
+    editor.node.outputType.value, editor.node.maskInvert.value = "soft", True
     editor._checkNode()
-    editor._checkNode()
-    assert editor.sent == [b'output: {"isSoft": true, "isInverted": false}\n']
+    assert editor.sent == [] and editor._save() is None
 
 
 def testDeletedNodeBlocksUntilItIsBack(editor):
