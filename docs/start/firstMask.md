@@ -83,7 +83,7 @@ The camera moves at a constant speed, so the rectangle follows the lighthouse wi
 
 !!! warning "Set the mask extension to `exr`"
 
-    mrRoto writes EXR masks. Many nodes look for PNG masks by default, and ignore the others. See
+    mrRoto writes EXR masks by default. Many nodes only look for PNG masks by default. See
     [Use the masks in the next nodes](../node.md#use-the-masks-in-the-next-nodes).
 
 !!! success "Well done!"
