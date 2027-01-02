@@ -13,6 +13,11 @@ Pane {
 
     required property var shapes
     required property int frame
+    required property real feather  // Of the selected shape, at this frame.
+    required property bool softMasks  // False if the node writes masks without feather.
+
+    /// The selected shape while its feather is dragged, or null. See previewFeather.
+    readonly property alias featherPreview: featherSlider.preview
 
     /// False to leave more room for the list.
     property bool settingsOpen: false
@@ -273,8 +278,62 @@ Pane {
                 }
 
                 Label {
-                    text: "Key"
+                    text: "Feather"
                     Layout.row: 3
+                }
+
+                RowLayout {
+                    spacing: 6
+                    Layout.column: 1
+                    Layout.row: 3
+
+                    BarSlider {
+                        id: featherSlider
+                        objectName: "featherSlider"
+
+                        property var preview: null
+
+                        origin: 0
+                        to: 60
+                        stepSize: 0.5
+                        value: root.feather
+                        onMoved: preview = root.shapes.previewFeather(value, root.frame)
+                        onPressedChanged: {
+                            if (!pressed && preview) {
+                                root.shapes.setFeather(value, root.frame)
+                                preview = null
+                            }
+                        }
+                        Layout.fillWidth: true
+                    }
+
+                    NumberBox {
+                        objectName: "featherBox"
+                        value: featherSlider.preview?.feather ?? root.feather
+                        decimals: 1
+                        description: "Width of the soft edge, in pixels. It sets a key of the "
+                            + "feather at this frame."
+                        onEntered: value => root.shapes.setFeather(
+                            Math.max(0, Math.min(value, 500)), root.frame)
+                        Layout.preferredWidth: 60
+                    }
+                }
+
+                Label {
+                    objectName: "featherNote"
+                    text: "Only soft masks show the feather. See Output Type in the node."
+                    visible: !root.softMasks && root.feather > 0
+                    wrapMode: Text.Wrap
+                    font.pixelSize: 11
+                    Layout.fillWidth: true
+                    Layout.preferredWidth: 0  // The text does not widen the column.
+                    Layout.column: 1
+                    Layout.row: 4
+                }
+
+                Label {
+                    text: "Key"
+                    Layout.row: 5
                 }
 
                 InterpolationButtons {
@@ -282,7 +341,7 @@ Pane {
                     key: root.key
                     onChosen: mode => root.shapes.setInterpolation(root.frame, mode)
                     Layout.column: 1
-                    Layout.row: 3
+                    Layout.row: 5
                 }
             }
         }

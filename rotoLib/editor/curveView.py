@@ -6,7 +6,7 @@ from rotoLib.curves import CONSTANT, Curve
 
 
 def describeCurves(curve: Curve, firstFrame: int, lastFrame: int) -> list[dict[str, Any]]:
-    """Return one line to draw for each value of a curve, which must have a single row of values.
+    """Return one line to draw for each value of a curve.
 
     A line has its SVG path, with the frames along x, the lowest and the highest values that it
     needs between the first and the last frame, and the frame and the value of each key. For each
@@ -19,14 +19,14 @@ def describeCurves(curve: Curve, firstFrame: int, lastFrame: int) -> list[dict[s
     ends = [curve.getValueAt(firstFrame), curve.getValueAt(lastFrame)]
 
     def describeLine(column: int) -> dict[str, Any]:
-        keys = [[frame, float(curve.keys[frame].values[column])] for frame in frames]
+        keys = [[frame, float(curve.keys[frame].values.flat[column])] for frame in frames]
         # The value holds before the first key and after the last one.
         path = [f"M{min(firstFrame, frames[0])} {keys[0][1]:.3f}H{frames[0]}"]
-        values = [float(end[column]) for end in ends]
+        values = [float(end.flat[column]) for end in ends]
         values += [value for frame, value in keys if firstFrame <= frame <= lastFrame]
         handles: list[list[list[float]] | None] = []
         for times, points in parts:
-            heights = [float(point[column]) for point in points]
+            heights = [float(point.flat[column]) for point in points]
             if curve.keys[int(times[0])].interpolation == CONSTANT:
                 path.append(f"H{times[3]}V{heights[3]:.3f}")
                 handles.append(None)
@@ -40,4 +40,4 @@ def describeCurves(curve: Curve, firstFrame: int, lastFrame: int) -> list[dict[s
         return {"path": "".join(path), "lowest": min(values), "highest": max(values),
                 "keys": keys, "handles": handles}
 
-    return [describeLine(column) for column in range(len(curve.keys[frames[0]].values))]
+    return [describeLine(column) for column in range(curve.keys[frames[0]].values.size)]

@@ -112,16 +112,19 @@ ApplicationWindow {
             gamma: viewBar.gamma
             outlinesVisible: !root.outlinesHidden && !frameBar.playing
             tool: toolPanel.tool
-            keyPreview: frameBar.preview
+            otherPreview: frameBar.preview ?? shapePanel.featherPreview
             onDrawn: toolPanel.tool = "Select"
             Layout.fillWidth: true
             Layout.fillHeight: true
         }
 
         ShapePanel {
+            id: shapePanel
             objectName: "shapePanel"
             shapes: root.backend.shapes
             frame: root.backend.frame
+            feather: root.backend.feather
+            softMasks: root.backend.isSoft
             onToolChosen: tool => toolPanel.tool = tool
             Layout.preferredWidth: 270
             Layout.fillHeight: true
@@ -146,7 +149,7 @@ ApplicationWindow {
             id: frameBar
             backend: root.backend
             curvesVisible: toolPanel.curvesVisible
-            viewEditing: view.editing
+            shapeEditing: view.editing || shapePanel.featherPreview !== null
             spareHeight: root.height - root.smallestHeight
             width: parent.width
         }

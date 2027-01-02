@@ -17,11 +17,12 @@ Rectangle {
     required property real gamma
     required property bool outlinesVisible
     required property string tool
-    /// The shape while its keys or its curves are dragged, or null.
-    required property var keyPreview
+    /// The shape while its keys, its curves or its feather are dragged, or null.
+    required property var otherPreview
 
-    /// The selected shape while it changes, or null: its outline as an SVG path, and its points.
-    readonly property var preview: toolArea.preview ?? keyPreview
+    /// The selected shape while it changes, or null: its outline as an SVG path, its points and
+    /// its feather.
+    readonly property var preview: toolArea.preview ?? otherPreview
     readonly property bool editing: toolArea.editing
     /// Only the Select tool uses the points.
     readonly property bool pointsVisible: outlinesVisible && tool === "Select"
@@ -63,7 +64,7 @@ Rectangle {
     color: "#16181a"
     clip: true
 
-    onPreviewChanged: backend.previewMask(preview?.points ?? [])
+    onPreviewChanged: backend.previewMask(preview?.points ?? [], preview?.feather ?? 0)
     onWidthChanged: if (fitted) fit()
     onHeightChanged: if (fitted) fit()
 

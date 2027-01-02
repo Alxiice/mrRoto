@@ -15,7 +15,7 @@ QtObject {
     readonly property color ready: "#4fb06a"  // For the playback.
     readonly property color updated: "#ff9a3c"
 
-    readonly property var curves: ["#ff9384", "#9be8a5"]  // Of x and y.
+    readonly property var curves: ["#ff9384", "#9be8a5", "#d3b0ff"]  // Of x, y and the feather.
 
     /// Return the color of a shape, which depends on its operation.
     function shapeColor(operation) {

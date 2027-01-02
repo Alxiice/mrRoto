@@ -65,6 +65,7 @@ class Backend(QObject):
     outlinesChanged = Signal()
     saveStatusChanged = Signal()
     blockReasonChanged = Signal()
+    outputChanged = Signal()
 
     def __init__(self, session: Session, views: list[View],
                  historyPath: Path | None = None, savedCopies: SavedCopies | None = None) -> None:
@@ -149,17 +150,17 @@ class Backend(QObject):
         if 0 <= index < len(frames):
             self.showFrame(frames[index])
 
-    @Slot(list)
-    def previewMask(self, points: list[list[float]]) -> None:
-        """Draw the mask with other points for the selected shape, while the user moves them.
+    @Slot(list, float)
+    def previewMask(self, points: list[list[float]], feather: float) -> None:
+        """Draw the mask with other values for the selected shape, while the user changes them.
 
         Without points, draw the real mask again after a preview.
         """
         if points:
             step = max(1, round(self._imageSize.width() / PREVIEW_WIDTH))
             incoming = self.imageProvider.incoming[::step, ::step]
-            mask = drawMask(self._shapes.copyDataAndSetPoints(points), self._frame, incoming,
-                            (1 / step, 1 / step), self._output)
+            data = self._shapes.copyDataAndSetValues(points, feather)
+            mask = drawMask(data, self._frame, incoming, (1 / step, 1 / step), self._output)
             self._showMask(toBytes(mask))  # The type of the small copies.
             self._isMaskPreviewed = True
         elif self._isMaskPreviewed:
@@ -272,6 +273,7 @@ class Backend(QObject):
     def _setOutput(self, output: Output) -> None:
         """Show the masks with other settings of the node."""
         self._output = output
+        self.outputChanged.emit()
         self._cache.setOutput(output)
         self._drawMask()
 
@@ -352,9 +354,12 @@ class Backend(QObject):
     outlines = Property(list, _describeOutlines, notify=outlinesChanged)
     points = Property(list, lambda self: self._shapes.getPointsAt(self._frame),
                       notify=outlinesChanged)
-    averagePosition = Property(list, lambda self: self._shapes.getAveragePositionAt(self._frame),
-                               notify=outlinesChanged)
+    feather = Property(float, lambda self: self._shapes.getFeatherAt(self._frame),
+                       notify=outlinesChanged)
+    curveValues = Property(list, lambda self: self._shapes.getCurveValuesAt(self._frame),
+                           notify=outlinesChanged)
     shapes = Property(QObject, lambda self: self._shapes, constant=True)
+    isSoft = Property(bool, lambda self: self._output.isSoft, notify=outputChanged)
     saveStatus = Property(str, lambda self: self._saveStatus, notify=saveStatusChanged)
     isUnsaved = Property(bool, _isUnsaved, notify=saveStatusChanged)
     blockReason = Property(str, lambda self: self._blockReason, notify=blockReasonChanged)

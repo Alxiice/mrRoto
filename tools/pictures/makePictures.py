@@ -123,7 +123,7 @@ def addBalloon(editor: Recorder, *frames: int, interpolation: str = "linear") ->
     center = getBalloonCenter(frames[0])
     addBox(editor, "Balloon", "Ellipse", "add", center.x() - 84, center.y() - 92, 168, 184)
     for frame in frames[1:]:
-        offset = getBalloonCenter(frame) - QPointF(*shapes.getAveragePositionAt(frame))
+        offset = getBalloonCenter(frame) - QPointF(*shapes.getCurveValuesAt(frame)[:2])
         shapes.move([], offset, frame, False)
     for frame in frames:
         shapes.setInterpolation(frame, interpolation)
@@ -354,7 +354,7 @@ def gifAnimate(studio: Studio) -> None:
     frame = 1001
     for nextFrame in (1030, 1015):
         editor.drag(findFrame(editor, frame), findFrame(editor, nextFrame), 1.2)
-        position = editor.backend.averagePosition
+        position = editor.backend.curveValues[:2]
         editor.drag(editor.locate((position[0], position[1])),
                     editor.locate(getBalloonCenter(nextFrame).toTuple()))
         frame = nextFrame
@@ -392,7 +392,7 @@ def gifCurves(studio: Studio) -> None:
     editor.startGif(IMAGES / "curves.gif")
     editor.wait(0.8)
     editor.click(editor.locate("curveName1"))
-    height = editor.backend.averagePosition[1]
+    height = editor.backend.curveValues[1]
     for change in (70, -70):
         editor.drag(findKey(editor, 1015, height), findKey(editor, 1015, height + change), 1.2)
         editor.wait(0.5)

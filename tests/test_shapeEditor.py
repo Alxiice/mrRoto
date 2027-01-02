@@ -528,7 +528,7 @@ def testMovingAKeyChangesItsFrameAndTheSelectedPoints(shapes):
     # The preview is what the change gives.
     assert preview["points"] == shapes.getPointsAt(16)
     assert preview["path"] == outlineToSvg(shapes.data.shapes[1].getOutlineAt(16))
-    assert preview["position"] == shapes.getAveragePositionAt(16)
+    assert preview["values"] == shapes.getCurveValuesAt(16)
     assert preview["curves"] == shapes.curves
     shapes.undo()
     assert shapes.data.shapes[1] is shape
@@ -605,7 +605,7 @@ def testHandlesChangeTheSelectedPointsByTheSameSlope(bezierShapes):
     assert (key.values == shape.path.keys[14].values).all()
     # The preview is what the change gives.
     assert preview["points"] == shapes.getPointsAt(16)
-    assert preview["position"] == shapes.getAveragePositionAt(16)
+    assert preview["values"] == shapes.getCurveValuesAt(16)
     assert preview["curves"] == shapes.curves
     shapes.undo()
     shapes.undo()
@@ -733,7 +733,68 @@ def testPreviewOfAnInactiveShapeHasNoOutline(shapes):
     shapes.toggleKey(12)
     preview = shapes.previewKeyMove(12, 13, 0, 1, 18)
     assert (preview["path"], preview["points"]) == ("", [])
-    assert len(preview["curves"]) == 2
+    assert len(preview["curves"]) == 3
+
+
+def testFeatherHasItsOwnKeys(shapes):
+    path = shapes.data.shapes[1].path
+    shapes.setFeather(20, 15)
+    assert [shapes.getFeatherAt(frame) for frame in (10, 15, 20)] == [20] * 3  # The first one.
+    shapes.setFeather(10, 20)
+    assert shapes.getFeatherAt(17) == pytest.approx(16)
+    shapes.moveKey(20, 19, 2, 5)
+    assert [key["frame"] for key in shapes.featherKeys] == [15, 19]
+    assert shapes.getCurveValuesAt(19)[2] == 15
+    shapes.moveKey(19, 19, 2, -50)
+    assert shapes.getFeatherAt(19) == 0
+    shapes.toggleKey(15, 2)
+    shapes.toggleKey(19, 2)  # The only key stays.
+    assert [key["frame"] for key in shapes.featherKeys] == [19]
+    assert shapes.data.shapes[1].path is path
+
+
+def testFeatherCanStartAtZero(shapes):
+    shapes.toggleKey(10, 2)
+    shapes.setFeather(8, 18)
+    assert shapes.getFeatherAt(14) == pytest.approx(4)
+
+
+def testSameFeatherIsNotInTheHistory(shapes):
+    shapes.setFeather(0, 15)
+    assert not shapes.canUndo
+
+
+def testFeatherKeyDraggedBelowZeroIsNotInTheHistory(shapes):
+    shapes.toggleKey(10, 2)
+    before = shapes.data
+    shapes.moveKey(10, 10, 2, -5)
+    assert shapes.data is before
+
+
+def testFeatherOfTheCurvesCanGoBelowZero(shapes):
+    """It is the value that the graph draws, but the mask has no feather there."""
+    for frame, feather in ((1, 20), (10, 0), (30, 20)):
+        shapes.setFeather(feather, frame)
+        shapes.setInterpolation(frame, "smooth", 2)
+    shapes.toggleKey(20, 2)
+    shapes.moveKey(20, 20, 2, -100)
+    shapes.setInterpolation(20, "smooth", 2)
+    assert shapes.getCurveValuesAt(15)[2] < 0 == shapes.getFeatherAt(15)
+
+
+def testPreviewsOfTheFeatherAreWhatTheChangesGive(shapes):
+    preview = shapes.previewFeather(20, 15)
+    assert shapes.getFeatherAt(15) == 0
+    shapes.setFeather(20, 15)
+    assert (preview["feather"], preview["points"]) == (20, shapes.getPointsAt(15))
+    shapes.setFeather(10, 20)
+    shapes.setInterpolation(15, "bezier", 2)
+    move = (15, True, 2, QPointF(1, 6), False, False, 1)
+    preview = shapes.previewHandleMove(*move, 17)
+    shapes.moveHandle(*move)
+    assert preview["values"] == shapes.getCurveValuesAt(17)
+    assert preview["feather"] == shapes.getFeatherAt(17) > 17
+    assert preview["curves"] == shapes.curves
 
 
 def testEachChangeHasAName(shapes):
@@ -757,6 +818,13 @@ def testEachChangeHasAName(shapes):
             (lambda: shapes.moveHandle(15, False, 0, QPointF(0, 1), False, False, 1),
              b + "move a handle at 15"),
             (lambda: shapes.toggleKey(15), b + "delete the key at 15"),
+            (lambda: shapes.setFeather(2.5, 10), b + "feather 2.5 at 10"),
+            (lambda: shapes.toggleKey(15, 2), b + "set a feather key at 15"),
+            (lambda: shapes.setInterpolation(15, "bezier", 2), b + "bezier feather key at 15"),
+            (lambda: shapes.moveHandle(15, False, 2, QPointF(0, 1), False, False, 1),
+             b + "move a feather handle at 15"),
+            (lambda: shapes.moveKey(15, 16, 2, 1), b + "move the feather key at 15 to 16"),
+            (lambda: shapes.toggleKey(16, 2), b + "delete the feather key at 16"),
             (lambda: shapes.addPointAt(QPointF(5, 0), 2, 10), b + "add a point"),
             (lambda: shapes.move([1, 0], QPointF(0, 1), 10, False), b + "move points at 10"),
             (lambda: shapes.move([1, 4], QPointF(0, 1), 10, False), b + "curve a point at 10"),
@@ -798,15 +866,15 @@ def testGoingToAChangeForgetsTheSelectedPoints(shapes):
 
 def testCurvesAreThoseOfTheSelectedPoints(shapes):
     def keyValues():
-        return [[value for _, value in curve["keys"]] for curve in shapes.curves]
+        return [[value for _, value in curve["keys"]] for curve in shapes.curves[:2]]
 
     shapes.move([], QPointF(10, 20), 15, False)
     assert keyValues() == [[4.5, 14.5], [4.5, 24.5]]
-    assert shapes.getAveragePositionAt(8) == pytest.approx([9.5, 14.5])
+    assert shapes.getCurveValuesAt(8) == pytest.approx([9.5, 14.5, 0])
     shapes.selectPoints([0], False)
     assert keyValues() == [[0, 10], [0, 20]]
     shapes.selectPoints([1], True)
     assert keyValues() == [[4.5, 14.5], [0, 20]]
-    assert shapes.getAveragePositionAt(8) == pytest.approx([9.5, 10])
+    assert shapes.getCurveValuesAt(8) == pytest.approx([9.5, 10, 0])
     shapes.select(-1)
-    assert (shapes.curves, shapes.getAveragePositionAt(8)) == ([], [])
+    assert (shapes.curves, shapes.getCurveValuesAt(8)) == ([], [])
