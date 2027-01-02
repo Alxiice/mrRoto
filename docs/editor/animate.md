@@ -36,6 +36,11 @@ and its range as a band: blue if the shape adds to the mask, orange if it remove
     A key cannot go past the next one, or past the previous one. The last key of a shape cannot be
     deleted.
 
+!!! info "The small purple keys are those of the feather"
+
+    You can click and drag them too. To set or delete one, use the [curves](curves.md): ++k++ and the
+    arrows only use the keys of the outline.
+
 ## Choose how the shape moves
 
 Go to a key, open the **Settings** on the right, then choose one of the four buttons of **Key**. The

@@ -30,7 +30,8 @@ Click the name of a curve to show it alone. Drag the bar above the curves to mak
     With some points selected, a drag changes the value of these points only. But the **frame** of the
     key changes for the whole shape.
 
-    The **feather** has its own keys. They are not on the timeline.
+    The **feather** has its own keys. On the timeline, they are smaller and
+    purple.
 
 ## Ease with handles
 
